@@ -148,7 +148,7 @@ That claim is the thing to check when reading this doc, because for most of this
 path, filed as
 [SwiftEffectInference#1](https://github.com/Joseph-Cursio/SwiftEffectInference/issues/1). As of
 2026-08-16 both pin `22342ca` and the claim holds; it is a state that has broken repeatedly, so read
-the pin rather than this sentence. See [The pin divergence](#the-pin-divergence).
+the pin rather than this sentence. See [The pin divergence](#the-pin-divergence--re-opened-and-re-closed-2026-08-08).
 
 ---
 
