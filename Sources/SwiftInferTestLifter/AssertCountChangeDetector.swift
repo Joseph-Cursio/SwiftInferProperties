@@ -36,8 +36,13 @@ import SwiftSyntax
 /// `f(...).count` with no bare-input side. The asymmetric "one
 /// transformed, one bare" requirement rejects both.
 ///
-/// **Out of scope for M5.2:** `#expect(once == twice)` explicit form
-/// (mirrors M2.1's posture); `result.count` where `result`'s binding
+/// **A set is not a transform.** `Set(xs).count == xs.count` says that `xs`
+/// has no duplicates, not that `Set` keeps the count, which is false of any
+/// `xs` that has some. It is the usual way to test for uniqueness: all 28
+/// tests this detector read in 29 repositories were that check, and
+/// `discover` suggested the false law about `Set` as Strong.
+///
+/// **Out of scope for M5.2:** `result.count` where `result`'s binding
 /// initializer is itself another binding chain rather than a direct
 /// function call; non-`.count` invariants (M9).
 public enum AssertCountChangeDetector {
@@ -119,6 +124,7 @@ public enum AssertCountChangeDetector {
         guard let transformBase = countMemberBase(of: transform),
               let transformCall = transformBase.as(FunctionCallExprSyntax.self),
               let callee = transformCall.calledExpression.trailingIdentifierName,
+              !namesSetType(callee),
               let transformArg = transformCall.arguments.first?.expression,
               let transformArgRef = transformArg.as(DeclReferenceExprSyntax.self),
               let inputBase = countMemberBase(of: input),
@@ -142,11 +148,10 @@ public enum AssertCountChangeDetector {
         assertion: AssertionInvocation,
         propertyRegion: [CodeBlockItemSyntax]
     ) -> DetectedCountInvariance? {
-        guard assertion.kind == .xctAssertEqual,
-              assertion.arguments.count == 2,
-              let lhsBaseExpr = countMemberBase(of: assertion.arguments[0]),
+        guard let operands = assertion.equatedOperands,
+              let lhsBaseExpr = countMemberBase(of: operands.lhs),
               let lhsRef = lhsBaseExpr.as(DeclReferenceExprSyntax.self),
-              let rhsBaseExpr = countMemberBase(of: assertion.arguments[1]),
+              let rhsBaseExpr = countMemberBase(of: operands.rhs),
               let rhsRef = rhsBaseExpr.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
@@ -177,6 +182,7 @@ public enum AssertCountChangeDetector {
         guard let transformInit = bindings[transformName],
               let call = transformInit.as(FunctionCallExprSyntax.self),
               let callee = call.calledExpression.trailingIdentifierName,
+              !namesSetType(callee),
               let firstArg = call.arguments.first?.expression,
               let firstArgRef = firstArg.as(DeclReferenceExprSyntax.self),
               firstArgRef.baseName.text == inputName else {
@@ -190,6 +196,12 @@ public enum AssertCountChangeDetector {
     }
 
     // MARK: - Helpers
+
+    /// `Set`, `OrderedSet`, `NSSet`, `IndexSet`: a type named as a set, whose initializer drops
+    /// duplicates. A function such as `makeSet` starts in lower case and is still read.
+    private static func namesSetType(_ callee: String) -> Bool {
+        callee.hasSuffix("Set") && callee.first?.isUppercase == true
+    }
 
     /// If `expr` is a `<base>.count` member access, return the `base`
     /// expression. Otherwise nil. M5 hard-codes the keyPath to `.count`
