@@ -6,8 +6,8 @@
 Emits DocC documentation for the properties in `.swiftinfer/index.json`, gated
 to the **verified** subset: a row is documented only when it has a
 `measured-bothPass` record in `.swiftinfer/verify-evidence.json` (joined by
-identity hash, `0x`-stripped) and, for an interaction invariant, the run tried
-every action.
+identity hash, `0x`-stripped), the code it was measured on hasn't changed since,
+and, for an interaction invariant, the run tried every action.
 
 ## Why verified-only
 
@@ -18,7 +18,7 @@ generator documents exactly the subset the measured-verify pipeline confirmed,
 and nothing weaker. (Inferred-but-unverified rows remain visible through
 `swift-infer query` / `discover`, which are understood as candidate surfaces.)
 
-Three consequences of that principle, baked in:
+Four consequences of that principle, baked in:
 - **A partial pass is left out.** An interaction run can pass without trying
   every action, because the verifier can't build some payloads. It is recorded
   as `measured-bothPass` with `excludedActionCount` above 0. The generated
@@ -26,6 +26,15 @@ Three consequences of that principle, baked in:
   nobody tried may be the one that breaks them. An interaction record with no
   count at all is left out for the same reason. Algebraic laws have no actions,
   so a missing count means nothing there.
+- **A pass on code that has changed is left out.** `docc` checks each pass by the
+  rule `discover` uses (`VerifyEvidenceScoring.stalenessCaveat`): the fingerprint
+  recorded with the evidence must match the code now. It scans the source itself,
+  read-only, because the index's own fingerprints are only as new as the last
+  `swift-infer index`, and the index keeps rows for laws that are gone. An
+  algebraic law is compared by the bodies it names, so an edit elsewhere in the
+  file doesn't matter. An interaction invariant is compared by its whole file, so
+  any edit there does. A record with no fingerprint (from an old version) can't be
+  matched, and is left out; re-run `verify`.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.
@@ -43,13 +52,14 @@ swift-infer docc [--directory <root>] [--index-path <p>] [--evidence-path <p>]
 - Reads the index + verify-evidence, groups verified properties by containing
   type, and writes one DocC **symbol-extension** `.md` per type
   (`# ``Type`` ` + `@DocumentationExtension(mergeBehavior: append)`) plus a
-  single `VerifiedProperties.md` **article** for top-level functions.
+  single `VerifiedProperties.md` **article** for top-level functions. A view
+  model's invariants go on the view model's page.
 - **Non-invasive default:** writes to `<root>/.swiftinfer/docc/` (tool-owned),
   never the source tree. Point `--output` at a real `<Target>.docc/Extensions/`
   directory to feed the pages straight into a DocC catalog.
 - `--dry-run` lists the pages without writing.
-- Partial passes are listed on stdout with the actions they left out, so the
-  author can see why an invariant is missing from the docs. If a page from an
+- Whatever is left out is listed on stdout with the reason: the actions a partial
+  pass never tried, or why a pass can't be matched to the current code. If a page from an
   earlier run would no longer be written, a warning names it; `docc` never
   deletes files.
 - No verified evidence → nothing is written (with a hint to run
@@ -93,7 +103,8 @@ Behavioral properties SwiftInfer verified by executed property tests.
 - `DoccPageBuilder.swift` (pure: gate, jargon mapping, grouping, render, write),
   `SwiftInferCommand.Docc.swift` (the subcommand),
   `VerifyEvidenceLog+PartialPasses.swift` (complete or partial, shared with
-  `report`).
-- `DoccPageBuilderTests` (10 — verified gate, both-surface mapping, grouping,
+  `report`), `CurrentFingerprints.swift` (the read-only scan).
+- `DoccStaleEvidenceTests` (edits, renames and unfingerprinted records, driven
+  through the command), `DoccPageBuilderTests` (verified gate, both-surface mapping, grouping,
   render, file write), `PartialPassConsumerTests` (partial passes, here and in
   `report`, `prove-then-show` and `accept-check-interaction`).

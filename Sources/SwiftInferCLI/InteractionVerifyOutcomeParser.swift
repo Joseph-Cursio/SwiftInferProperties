@@ -57,17 +57,19 @@ public enum InteractionVerifyOutcomeParser {
         case unattributable
     }
 
+    /// Fields are `var` so a fold can copy a result and change one: rebuilding it field by field
+    /// once dropped `trapOrigin`, and no real refutation could reach "expected to hold".
     public struct Result: Equatable, Sendable {
-        public let outcome: VerifyEvidenceOutcome
-        public let totalRuns: Int?
-        public let cleanRuns: Int?
-        public let detail: String?
+        public var outcome: VerifyEvidenceOutcome
+        public var totalRuns: Int?
+        public var cleanRuns: Int?
+        public var detail: String?
         /// V2.0 M8.D.1 — sequence index of the iteration that
         /// trapped, recovered from the stub's stderr trace marker.
         /// `nil` for clean runs, build failures, or non-default-fail
         /// outcomes; also `nil` if the stub trapped before writing
         /// the first marker (e.g., a crash in generator construction).
-        public let failingSequenceIndex: Int?
+        public var failingSequenceIndex: Int?
 
         /// Cycle 136 — which Action cases the run explored, and which it
         /// left out (Phase B non-constructible composition cases).
@@ -75,13 +77,13 @@ public enum InteractionVerifyOutcomeParser {
         /// Its excluded count is carried into
         /// `VerifyEvidence.excludedActionCount` so the discover-side fold can
         /// gate the cycle-135 Finding-G pin-overrule on full coverage.
-        public let coverage: ActionCoverage?
+        public var coverage: ActionCoverage?
 
         /// `0` = full coverage; `nil` = not yet stamped.
         public var excludedActionCount: Int? { coverage?.excluded.count }
 
         /// Set only when `outcome` came from a non-zero exit; `nil` otherwise.
-        public let trapOrigin: TrapOrigin?
+        public var trapOrigin: TrapOrigin?
 
         public init(
             outcome: VerifyEvidenceOutcome,
@@ -268,7 +270,7 @@ public enum InteractionVerifyOutcomeParser {
     /// Tail `n` lines of `text` joined by newlines; useful for surfacing
     /// the most recent stderr lines from a build failure without
     /// dumping the entire `swift build` log.
-    private static func lastLines(_ text: String, count: Int) -> String {
+    static func lastLines(_ text: String, count: Int) -> String {
         text.split { $0 == "\n" || $0 == "\r" }
             .suffix(count)
             .joined(separator: "\n")

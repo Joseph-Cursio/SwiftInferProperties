@@ -11,12 +11,12 @@ struct PartialPassConsumerTests {
 
     // MARK: - docc, end to end from a view model with an action no trial can call
 
-    private static let everyActionDriven = "func rename(_ name: String) { presentedAlert = name }"
+    static let everyActionDriven = "func rename(_ name: String) { presentedAlert = name }"
     private static let oneActionLeftOut = "func present(_ url: URL) { presentedSheet = url.path }"
 
     /// Runs the view-model survey with a canned pass, indexes the target, and hands the package
     /// root to `body`.
-    private static func withVerifiedPackage<T>(actions: String, _ body: (URL) throws -> T) throws -> T {
+    static func withVerifiedPackage<T>(actions: String, _ body: (URL) throws -> T) throws -> T {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("docc-partial-\(UUID().uuidString)")
         let sources = root.appendingPathComponent("Sources/App")
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
@@ -74,9 +74,13 @@ struct PartialPassConsumerTests {
             let path = IndexStore.defaultPath(for: root)
             let loaded = IndexStore.load(from: path, nowTimestamp: "2026-12-23T00:00:00Z")
             let evidence = VerifyEvidenceStore.load(startingFrom: root).log
-            let withheld = DoccPageBuilder.withheld(in: loaded.index, log: evidence)
+            let current = Dictionary(uniqueKeysWithValues: evidence.records.map {
+                ($0.identityHash, $0.subjectFingerprint ?? "")
+            })
+            let gate = DoccPageBuilder.gate(evidence, index: loaded.index, currentFingerprints: current)
+            let withheld = DoccPageBuilder.withheld(in: loaded.index, notes: gate.partial)
             #expect(withheld.count == 1)
-            let note = SwiftInferCommand.Docc.withheldNote(withheld.map(\.line))
+            let note = SwiftInferCommand.Docc.withheldNote(partial: withheld.map(\.line), stale: [])
             #expect(note.contains("Left out 1 invariant that passed without trying every action:"))
             #expect(note.contains("cardinality  PlayerModel"))
             let leftOut = "explored 1 of 2 action types (excluded: present (non-generatable payload))"
@@ -108,9 +112,11 @@ struct PartialPassConsumerTests {
         VerifyEvidence(
             identityHash: hash, template: "idempotence", outcome: .measuredBothPass, detail: detail,
             capturedAt: Date(timeIntervalSince1970: 1_780_000_000), swiftInferVersion: "1.160.0",
-            excludedActionCount: excluded
+            excludedActionCount: excluded, subjectFingerprint: unchanged
         )
     }
+
+    private static let unchanged = "F0"
 
     /// `A` is algebraic; `B` to `D` are interaction rows. All four records say `idempotence`,
     /// which is a template on both surfaces, so the record alone can't tell them apart.
@@ -144,7 +150,10 @@ struct PartialPassConsumerTests {
         let passes = Self.log.passes(in: Self.index)
         #expect(passes.complete.map(\.identityHash) == ["A", "B"])
         #expect(passes.partial.map(\.identityHash) == ["C", "D"])
-        #expect(DoccPageBuilder.verifiedHashes(in: Self.log, index: Self.index) == ["A", "B"])
+        let current = ["A", "B", "C", "D"].reduce(into: [:]) { $0[$1] = Self.unchanged }
+        let gate = DoccPageBuilder.gate(Self.log, index: Self.index, currentFingerprints: current)
+        #expect(gate.verified == ["A", "B"])
+        #expect(gate.partial.keys.sorted() == ["C", "D"])
     }
 
     @Test("report counts partial passes apart and names what each left out")

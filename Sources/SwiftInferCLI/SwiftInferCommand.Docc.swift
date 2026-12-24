@@ -1,10 +1,11 @@
 import ArgumentParser
 import Foundation
+import SwiftInferCore
 
 /// V1.142 — `swift-infer docc` subcommand. Emits DocC documentation for the
 /// **verified** properties in `.swiftinfer/index.json` — those with a
 /// `measured-bothPass` record in `.swiftinfer/verify-evidence.json` that tried
-/// every action. See `DoccPageBuilder` for the gate rationale.
+/// every action, on the code as it is now. See `DoccPageBuilder` for the gate rationale.
 ///
 /// Non-invasive by default: writes to `.swiftinfer/docc/` (tool-owned), not
 /// the user's source tree. Point `--output` at a real `<Target>.docc/
@@ -18,7 +19,7 @@ public extension SwiftInferCommand {
             abstract: "Generate DocC docs for VERIFIED properties only "
                 + "(measured `bothPass` in verify-evidence). Inferred-but-unverified "
                 + "properties are never documented, nor are passes that left "
-                + "some actions untried."
+                + "some actions untried or whose code has changed since."
         )
 
         @Option(
@@ -77,29 +78,24 @@ public extension SwiftInferCommand {
                 FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
             }
 
-            let verified = DoccPageBuilder.verifiedHashes(in: evidenceLoad.log, index: indexLoad.index)
-            let properties = DoccPageBuilder.verifiedProperties(in: indexLoad.index, verified: verified)
-            let pages = DoccPageBuilder.pages(from: properties)
-
             // Default output is tool-owned (never mutate the source tree).
             let packageRoot = resolvedIndex.deletingLastPathComponent().deletingLastPathComponent()
+            let gate = try Self.gate(
+                evidenceLoad.log,
+                index: indexLoad.index,
+                // An `--index-path` elsewhere says nothing about where the source is.
+                packageRoot: SwiftInferCommand.Verify.findPackageRoot(startingFrom: directoryURL) ?? packageRoot
+            )
+            let properties = DoccPageBuilder.verifiedProperties(in: indexLoad.index, verified: gate.verified)
+            let pages = DoccPageBuilder.pages(from: properties)
+
             let outputDir = output.map { URL(fileURLWithPath: $0) }
                 ?? packageRoot.appendingPathComponent(".swiftinfer/docc")
 
-            let withheld = DoccPageBuilder.withheld(in: indexLoad.index, log: evidenceLoad.log)
-            if !withheld.isEmpty {
-                print(Self.withheldNote(withheld.map(\.line)))
-                let stale = Self.stalePages(withheld: withheld.map(\.property), pages: pages, outputDir: outputDir)
-                for page in stale {
-                    FileHandle.standardError.write(Data(
-                        ("warning: \(page.path) is from an earlier run, and nothing in it would be "
-                            + "published now. Delete it.\n").utf8
-                    ))
-                }
-            }
+            let withheldAny = Self.reportWithheld(gate, index: indexLoad.index, pages: pages, outputDir: outputDir)
 
             guard !pages.isEmpty else {
-                guard withheld.isEmpty else {
+                guard !withheldAny else {
                     print("Nothing else is verified, so no pages were written.")
                     return
                 }
@@ -118,10 +114,55 @@ public extension SwiftInferCommand {
             print(Self.summary(properties: properties, pages: pages, outputDir: outputDir, dryRun: false))
         }
 
-        static func withheldNote(_ lines: [String]) -> String {
-            let noun = lines.count == 1 ? "invariant" : "invariants"
-            return (["Left out \(lines.count) \(noun) that passed without trying every action:"]
-                + lines.map { "  \($0)" })
+        /// Check every pass against the source as it is now.
+        private static func gate(
+            _ log: VerifyEvidenceLog,
+            index: IndexStore.Index,
+            packageRoot: URL
+        ) throws -> DoccPageBuilder.Gate {
+            let passed = log.records.filter { $0.outcome == .measuredBothPass }
+            return DoccPageBuilder.gate(
+                log,
+                index: index,
+                currentFingerprints: try CurrentFingerprints.of(
+                    index,
+                    checking: Set(passed.map(\.identityHash)),
+                    packageRoot: packageRoot,
+                    diagnostics: StderrDiagnosticOutput()
+                )
+            )
+        }
+
+        /// Tell the author what was left out, and which old pages still say it. `false` when
+        /// nothing was.
+        private static func reportWithheld(
+            _ gate: DoccPageBuilder.Gate,
+            index: IndexStore.Index,
+            pages: [DoccPage],
+            outputDir: URL
+        ) -> Bool {
+            let partial = DoccPageBuilder.withheld(in: index, notes: gate.partial)
+            let stale = DoccPageBuilder.withheld(in: index, notes: gate.stale)
+            let withheld = partial + stale
+            guard !withheld.isEmpty else { return false }
+            print(withheldNote(partial: partial.map(\.line), stale: stale.map(\.line)))
+            for page in stalePages(withheld: withheld.map(\.property), pages: pages, outputDir: outputDir) {
+                FileHandle.standardError.write(Data(
+                    ("warning: \(page.path) is from an earlier run, and nothing in it would be "
+                        + "published now. Delete it.\n").utf8
+                ))
+            }
+            return true
+        }
+
+        static func withheldNote(partial: [String], stale: [String]) -> String {
+            func section(_ lines: [String], _ singular: String, _ plural: String, _ why: String) -> [String] {
+                guard !lines.isEmpty else { return [] }
+                return ["Left out \(lines.count) \(lines.count == 1 ? singular : plural) \(why):"]
+                    + lines.map { "  \($0)" }
+            }
+            return (section(partial, "invariant", "invariants", "that passed without trying every action")
+                + section(stale, "property", "properties", "whose pass can't be matched to the current code"))
                 .joined(separator: "\n")
         }
 

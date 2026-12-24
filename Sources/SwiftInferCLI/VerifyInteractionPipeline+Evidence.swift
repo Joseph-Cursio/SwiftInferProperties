@@ -112,21 +112,12 @@ extension VerifyInteractionPipeline {
             total: candidate.actionCases.count,
             excluded: ActionSequenceStubEmitter.excludedCaseNames(candidate)
         )
-        let note = candidate.carrierKind == .tca ? coverage.disclosure : nil
-        let detail: String?
-        if let note {
-            detail = result.detail.map { "\($0) | \(note)" } ?? note
-        } else {
-            detail = result.detail
+        var folded = result
+        folded.coverage = coverage
+        if candidate.carrierKind == .tca, let note = coverage.disclosure {
+            folded.detail = result.detail.map { "\($0) | \(note)" } ?? note
         }
-        return InteractionVerifyOutcomeParser.Result(
-            outcome: result.outcome,
-            totalRuns: result.totalRuns,
-            cleanRuns: result.cleanRuns,
-            detail: detail,
-            failingSequenceIndex: result.failingSequenceIndex,
-            coverage: coverage
-        )
+        return folded
     }
 
     /// TestStore Trace Mining (Slice 2) — append a replay-then-extend note to
@@ -134,8 +125,6 @@ extension VerifyInteractionPipeline {
     /// developer-authored orderings were checked ahead of random generation
     /// (explainability, PRD §4.5). No-op when nothing was mined
     /// (`seedTraceCount == 0`) — preserves the un-mined verdict text exactly.
-    /// Preserves every other `Result` field (notably `coverage`,
-    /// which the discover-side full-coverage gate reads).
     static func foldSeedTraceDisclosure(
         _ result: InteractionVerifyOutcomeParser.Result,
         seedTraceCount: Int
@@ -146,14 +135,8 @@ extension VerifyInteractionPipeline {
         let noun = seedTraceCount == 1 ? "trace" : "traces"
         let note = "replay-then-extend: checked \(seedTraceCount) developer-authored "
             + "\(noun) before random generation"
-        let detail = result.detail.map { "\($0) | \(note)" } ?? note
-        return InteractionVerifyOutcomeParser.Result(
-            outcome: result.outcome,
-            totalRuns: result.totalRuns,
-            cleanRuns: result.cleanRuns,
-            detail: detail,
-            failingSequenceIndex: result.failingSequenceIndex,
-            coverage: result.coverage
-        )
+        var folded = result
+        folded.detail = result.detail.map { "\($0) | \(note)" } ?? note
+        return folded
     }
 }

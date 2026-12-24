@@ -61,13 +61,14 @@ struct DoccPageBuilderTests {
             outcome: outcome,
             detail: nil,
             capturedAt: Date(timeIntervalSince1970: 1_780_000_000),
-            swiftInferVersion: "1.142.0"
+            swiftInferVersion: "1.142.0",
+            subjectFingerprint: "F0"
         )
     }
 
     // MARK: - The verified gate
 
-    @Test("V1.142 — verifiedHashes keeps only measured-bothPass")
+    @Test("V1.142 — the gate keeps only measured-bothPass")
     func verifiedGate() {
         let log = VerifyEvidenceLog(records: [
             Self.evidence("AAAA000000000001", .measuredBothPass),
@@ -76,7 +77,10 @@ struct DoccPageBuilderTests {
             Self.evidence("DDDD000000000004", .measuredEdgeCaseAdvisory),
         ])
         let index = IndexStore.Index(updatedAt: "2026-07-01T00:00:00Z", entries: [])
-        #expect(DoccPageBuilder.verifiedHashes(in: log, index: index) == ["AAAA000000000001"])
+        let current = log.records.reduce(into: [:]) { $0[$1.identityHash] = "F0" }
+        let gate = DoccPageBuilder.gate(log, index: index, currentFingerprints: current)
+        #expect(gate.verified == ["AAAA000000000001"])
+        #expect(gate.stale.isEmpty)
     }
 
     @Test("V1.142 — only verified rows become properties; unverified are excluded")
@@ -172,6 +176,18 @@ struct DoccPageBuilderTests {
         #expect(refint?.consequence.contains("never dangles") == true)
         #expect(refint?.consequence.contains("sel ⊆ items") == true)   // predicate carried
         #expect(props.first { $0.container == "Router" }?.headline == "Mutual exclusion")
+    }
+
+    @Test("a free-function reducer has no type page")
+    func freeReducerGoesToTheArticle() {
+        let index = IndexStore.Index(
+            updatedAt: "2026-07-01T00:00:00Z", entries: [],
+            interactionEntries: [
+                Self.interaction(hash: "0x12", family: "cardinality", reducer: "reduce", predicate: "≤1 modal"),
+            ]
+        )
+        let props = DoccPageBuilder.verifiedProperties(in: index, verified: ["12"])
+        #expect(DoccPageBuilder.pages(from: props).map(\.fileName) == ["VerifiedProperties.md"])
     }
 
     // MARK: - Grouping + rendering
