@@ -45,8 +45,10 @@ public struct DetectedIdempotence: Equatable, Sendable {
 ///   #expect(normalize(normalize(input)) == normalize(input))
 ///   ```
 ///
-/// **Single-callee invariant.** Outer `f`, inner `f`, and (in the explicit
-/// form) both `let` bindings must reference the same callee name. A
+/// The law can be split at any other point too (`SlicedTestBody.firstReading`).
+///
+/// **Single-callee invariant.** Outer `f` and inner `f` must be the same
+/// callee name. A
 /// `XCTAssertEqual(normalize(canonicalize(s)), canonicalize(s))` is
 /// rejected — different callees aren't a double-apply, they're a
 /// composition.
@@ -61,16 +63,7 @@ public enum AssertAfterDoubleApplyDetector {
 
     /// Idempotence (`f(f(x)) == f(x)`) asserted by `slice`, collapsed or across three lines.
     public static func detect(in slice: SlicedTestBody) -> [DetectedIdempotence] {
-        guard let assertion = slice.assertion else {
-            return []
-        }
-        if let collapsed = detectCollapsed(assertion: assertion) {
-            return [collapsed]
-        }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
-            return [explicit]
-        }
-        return []
+        slice.firstReading(detectCollapsed).map { [$0] } ?? []
     }
 
     // MARK: - Collapsed shape
@@ -148,65 +141,6 @@ public enum AssertAfterDoubleApplyDetector {
               let singleArg = singleCall.arguments.first?.expression,
               let singleInput = singleArg.as(DeclReferenceExprSyntax.self),
               singleInput.baseName.text == innerInput.baseName.text else {
-            return nil
-        }
-        return DetectedIdempotence(
-            calleeName: outerName,
-            inputBindingName: innerInput.baseName.text,
-            assertionLocation: location
-        )
-    }
-
-    // MARK: - Explicit shape
-
-    /// `let once = f(x); let twice = f(once); XCTAssertEqual(once, twice)`
-    /// — three-statement shape.
-    private static func detectExplicit(
-        assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> DetectedIdempotence? {
-        guard let operands = assertion.equatedOperands,
-              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
-              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let bindings = propertyRegion.bindingInitializers()
-        if let detected = explicitDoubleApply(
-            singleName: lhsRef.baseName.text,
-            doubleName: rhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        ) {
-            return detected
-        }
-        return explicitDoubleApply(
-            singleName: rhsRef.baseName.text,
-            doubleName: lhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        )
-    }
-
-    /// `doubleName`'s binding initializer is `f(singleName)`.
-    /// `singleName`'s binding initializer is `f(<input>)`. The two `f`s
-    /// must match.
-    private static func explicitDoubleApply(
-        singleName: String,
-        doubleName: String,
-        bindings: [String: ExprSyntax],
-        location: SwiftInferCore.SourceLocation
-    ) -> DetectedIdempotence? {
-        guard let doubleInit = bindings[doubleName],
-              let outerCall = doubleInit.as(FunctionCallExprSyntax.self),
-              let outerName = outerCall.calledExpression.trailingIdentifierName,
-              let outerArg = outerCall.arguments.first?.expression,
-              let outerArgRef = outerArg.as(DeclReferenceExprSyntax.self),
-              outerArgRef.baseName.text == singleName,
-              let singleInit = bindings[singleName],
-              let innerCall = singleInit.as(FunctionCallExprSyntax.self),
-              innerCall.appliesSameFunction(as: outerCall),
-              let innerArg = innerCall.arguments.first?.expression,
-              let innerInput = innerArg.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
         return DetectedIdempotence(

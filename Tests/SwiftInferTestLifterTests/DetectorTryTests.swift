@@ -20,7 +20,7 @@ struct LawExample: CustomTestStringConvertible, Sendable {
 
 /// Every detector matches calls, and a `try` hides the call after it. `RoundTripTryTests` covers round
 /// trips; these cover the other laws, stated and refuted.
-@Suite("How a law can be written: with `try`, over several lines, with an input made by a call")
+@Suite("How a law can be written: with `try`, or with an input made by a call")
 struct DetectorTryTests {
 
     static let stated = [
@@ -63,82 +63,6 @@ struct DetectorTryTests {
                 XCTAssertEqual(mine, try oracle(text))
         """),
     ]
-
-    @Test("A law written over several lines is read when `#expect` compares the results", arguments: [
-        LawExample("round-trip", "encode", "decode", body: """
-        let encoded = encode(value)
-                let decoded = decode(encoded)
-                #expect(decoded == value)
-        """),
-        LawExample("round-trip", "encode", "decode", body: """
-        let encoded = try encode(value)
-                let decoded = try decode(encoded)
-                #expect(value == decoded, "lost something")
-        """),
-        LawExample("idempotence", "clean", body: """
-        let once = clean(x)
-                let twice = clean(once)
-                #expect(once == twice)
-        """),
-        LawExample("commutativity", "merge", body: """
-        let one = merge(a, b)
-                let other = merge(b, a)
-                #expect(one == other)
-        """),
-        LawExample("invariant-preservation", "sort", body: """
-        let sorted = sort(xs)
-                #expect(sorted.count == xs.count)
-        """),
-        LawExample("associativity", "add", body: """
-        let forwards = xs.reduce(0, add)
-                let backwards = xs.reversed().reduce(0, add)
-                #expect(forwards == backwards)
-        """),
-    ])
-    func readsExpectOverBindings(example: LawExample) {
-        let found = Self.detections(example.body)
-        #expect(found.lifted.map(\.crossValidationKey) == [example.key])
-        #expect(found.counterSignals.isEmpty)
-    }
-
-    @Test("Comparing two bindings states no law by itself", arguments: [
-        """
-        let encoded = encode(value)
-                let decoded = decode(encoded)
-                #expect(decoded == expected)
-        """,
-        """
-        let encoded = encode(value)
-                let decoded = decode(encoded)
-                #expect(decoded != other)
-        """,
-        """
-        let once = clean(x)
-                let again = clean(x)
-                #expect(once == again)
-        """,
-        """
-        let one = merge(a, b)
-                let same = merge(a, b)
-                #expect(one == same)
-        """,
-        // `buffer` is where the bytes go, not what is read back.
-        """
-        let buffer = allocate(size)
-                let copied = data.copyBytes(to: buffer)
-                #expect(copied == size)
-        """,
-        "XCTAssertEqual(data.copyBytes(into: allocate(size)), size)",
-        // These say that `xs` has no duplicates, not that `Set` keeps the count.
-        """
-        let distinct = Set(xs)
-                #expect(distinct.count == xs.count)
-        """,
-        "XCTAssertEqual(OrderedSet(xs).count, xs.count)",
-    ])
-    func bindingsAloneAreNoLaw(body: String) {
-        #expect(Self.detections(body) == TestLifter.Detections())
-    }
 
     @Test("A stated law is read", arguments: stated)
     func readsStatedLaw(example: LawExample) {

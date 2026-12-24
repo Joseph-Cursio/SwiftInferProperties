@@ -451,10 +451,9 @@ The slicing pass anchors on the terminal assertion (`XCTAssert*` / `#expect` / `
 
 ### 7.3 Pattern Recognition
 
-Seven detectors run over the sliced property region. Each reads through `try`, `try?` and `try!`, but not `await`. The explicit shapes are read with `XCTAssertEqual` and with `#expect(lhs == rhs)`.
+Seven detectors run over the sliced property region. Each reads through `try`, `try?` and `try!`, but not `await`. The explicit shapes are read with `XCTAssertEqual` and with `#expect(lhs == rhs)`, and each `let` can hold any part of the law (`let y = f(x)` then `g(y) == x`, or `let z = g(f(x))` then `z == x`).
 
 A `let` or `var` stands for its initializer only while nothing changes it, or a name its initializer reads, before the assertion. An assignment (to the name, a member or an element), a compound assignment, `&name` and any method called on a `var` count as a change, since the syntax can't tell a mutating method from another.
-
 
 - **Round-trip** (`AssertAfterTransformDetector`): `decode(encode(x)) == x` collapsed and explicit two-binding shapes.
 - **Idempotence** (`AssertAfterDoubleApplyDetector`): `f(f(x)) == f(x)` collapsed and explicit two-binding shapes; single-callee invariant rejects different-callee compositions. The calls must also have the same labels, other arguments and receiver: `step(step(s, .load), .noop) == step(s, .load)` is about two functions of `s`. The same goes for a round trip of a function with itself, and for the refuted form.

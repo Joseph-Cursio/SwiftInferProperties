@@ -71,16 +71,10 @@ public enum AssertAfterTransformDetector {
 
     /// Round-trips (`backward(forward(x)) == x`) asserted by `slice`, collapsed or across three lines.
     public static func detect(in slice: SlicedTestBody) -> [DetectedRoundTrip] {
-        guard let assertion = slice.assertion else {
+        guard let found = slice.firstReading(detectCollapsed) else {
             return []
         }
-        if let collapsed = detectCollapsed(assertion: assertion) {
-            return [collapsed]
-        }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
-            return [explicit]
-        }
-        return []
+        return [naming(recoveredIn: slice.assertion, found)]
     }
 
     // MARK: - Collapsed shape
@@ -153,7 +147,7 @@ public enum AssertAfterTransformDetector {
               let outerArg = outerCall.consumedValueExpression,
               let innerCall = outerArg.as(FunctionCallExprSyntax.self),
               !outerCall.readsOffValue(answeredBy: innerCall),
-              !outerCall.writesToFirstArgument,
+              !outerCall.firstArgumentIsAPlace,
               let forwardName = innerCall.calledExpression.trailingIdentifierName,
               forwardName != backwardName || innerCall.appliesSameFunction(as: outerCall),
               let innerArg = innerCall.consumedValueExpression,
@@ -171,70 +165,21 @@ public enum AssertAfterTransformDetector {
         )
     }
 
-    // MARK: - Explicit shape
-
-    /// `let intermediate = forward(input); let recovered =
-    /// backward(intermediate); XCTAssertEqual(input, recovered)` —
-    /// three-statement shape.
-    private static func detectExplicit(
-        assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> DetectedRoundTrip? {
-        guard let operands = assertion.equatedOperands,
-              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
-              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let bindings = propertyRegion.bindingInitializers()
-        if let detected = explicitRoundTrip(
-            inputName: lhsRef.baseName.text,
-            recoveredName: rhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        ) {
-            return detected
-        }
-        // Try the swapped argument order — `XCTAssertEqual(recovered, input)`.
-        return explicitRoundTrip(
-            inputName: rhsRef.baseName.text,
-            recoveredName: lhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        )
-    }
-
-    /// `recovered`'s binding initializer is `backward(intermediate)`.
-    /// `intermediate`'s binding initializer is `forward(input)`. The
-    /// `input` name from the assertion side must match `forward`'s
-    /// argument identifier. Returns the round-trip if all hold.
-    private static func explicitRoundTrip(
-        inputName: String,
-        recoveredName: String,
-        bindings: [String: ExprSyntax],
-        location: SwiftInferCore.SourceLocation
-    ) -> DetectedRoundTrip? {
-        guard let recoveredInit = bindings[recoveredName],
-              let outerCall = recoveredInit.as(FunctionCallExprSyntax.self),
-              let backwardName = outerCall.calledExpression.trailingIdentifierName,
-              let intermediateArg = outerCall.consumedValueExpression,
-              let intermediateRef = intermediateArg.as(DeclReferenceExprSyntax.self),
-              let intermediateInit = bindings[intermediateRef.baseName.text],
-              let innerCall = intermediateInit.as(FunctionCallExprSyntax.self),
-              !outerCall.readsOffValue(answeredBy: innerCall),
-              !outerCall.writesToFirstArgument,
-              let forwardName = innerCall.calledExpression.trailingIdentifierName,
-              forwardName != backwardName || innerCall.appliesSameFunction(as: outerCall),
-              let inputArg = innerCall.consumedValueExpression,
-              let inputRef = inputArg.as(DeclReferenceExprSyntax.self),
-              inputRef.baseName.text == inputName else {
-            return nil
-        }
+    /// `found` with the name that `assertion` compares with the input, if it has one.
+    private static func naming(
+        recoveredIn assertion: AssertionInvocation?,
+        _ found: DetectedRoundTrip
+    ) -> DetectedRoundTrip {
+        guard let operands = assertion?.equatedOperands else { return found }
+        let recovered = [operands.lhs, operands.rhs]
+            .compactMap { $0.as(DeclReferenceExprSyntax.self)?.baseName.text }
+            .first { $0 != found.inputBindingName }
         return DetectedRoundTrip(
-            forwardCallee: forwardName,
-            backwardCallee: backwardName,
-            inputBindingName: inputName,
-            recoveredBindingName: recoveredName,
-            assertionLocation: location
+            forwardCallee: found.forwardCallee,
+            backwardCallee: found.backwardCallee,
+            inputBindingName: found.inputBindingName,
+            recoveredBindingName: recovered,
+            assertionLocation: found.assertionLocation
         )
     }
 }

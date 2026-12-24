@@ -79,7 +79,7 @@ Feature: Which test assertions TestLifter reads as a round trip
         | test  | forward | backward |
         | twice | reverse | reverse  |
 
-  Rule: Or each step can have a `let` of its own
+  Rule: Or it can be split over several lines
 
     Scenario: Two bindings, then XCTAssertEqual or `#expect`
       Given the test file:
@@ -110,19 +110,31 @@ Feature: Which test assertions TestLifter reads as a round trip
         | testOriginalFirst | encode  | decode   |
         | roundTrip         | encode  | decode   |
 
-    # §7.3 names only "collapsed and explicit two-binding shapes", and this is between them. Should it be read?
-    @undecided
-    Scenario: One binding for both calls isn't read
+    Scenario: One `let` can hold any part of it
       Given the test file:
         """swift
+        @Test func forwardOnly() {
+          let encoded = encode(original)
+          #expect(decode(encoded) == original)
+        }
+
+        @Test func both() {
+          let recovered = decode(encode(original))
+          #expect(recovered == original)
+        }
+
         final class CoderTests: XCTestCase {
-          func testRoundTrip() {
+          func testBoth() {
             let recovered = decode(encode(original))
             XCTAssertEqual(recovered, original)
           }
         }
         """
-      Then TestLifter reads no round trip
+      Then TestLifter reads these round trips:
+        | test        | forward | backward |
+        | forwardOnly | encode  | decode   |
+        | both        | encode  | decode   |
+        | testBoth    | encode  | decode   |
 
   Rule: Anything else is not a round trip
 
