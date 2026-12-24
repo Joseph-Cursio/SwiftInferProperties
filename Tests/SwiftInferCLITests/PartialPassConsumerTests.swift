@@ -89,24 +89,6 @@ struct PartialPassConsumerTests {
         }
     }
 
-    @Test("docc reports a page of its own that it would no longer write, and no one else's")
-    func doccReportsStalePages() throws {
-        let output = FileManager.default.temporaryDirectory.appendingPathComponent("docc-stale-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: output) }
-        func property(_ container: String) -> DoccProperty {
-            DoccProperty(container: container, headline: "Mutual exclusion", consequence: "c")
-        }
-        let withheld = ["Router", "Written", "Rewritten", "Absent"].map(property)
-        try DoccPageBuilder.write(DoccPageBuilder.pages(from: [property("Router"), property("Rewritten")]), to: output)
-        try "# ``Written`` by hand".write(
-            to: output.appendingPathComponent("Written.md"), atomically: true, encoding: .utf8
-        )
-        let stale = SwiftInferCommand.Docc.stalePages(
-            withheld: withheld, pages: DoccPageBuilder.pages(from: [property("Rewritten")]), outputDir: output
-        )
-        #expect(stale.map(\.lastPathComponent) == ["Router.md"])
-    }
-
     // MARK: - The split every reader of the log shares
 
     private static func record(_ hash: String, excluded: Int?, detail: String? = nil) -> VerifyEvidence {

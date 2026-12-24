@@ -157,8 +157,37 @@ struct DoccStaleEvidenceTests {
                 from: IndexStore.defaultPath(for: root), nowTimestamp: ""
             ).index.entries.first)
             entry.location = elsewhere.appendingPathComponent("Row.swift").path + ":3"
-            let roots = CurrentFingerprints.scanRoots(for: [entry], packageRoot: root)
-            #expect(roots.map(\.lastPathComponent) == ["GRDB", "Sources"])
+            let scanned = CurrentFingerprints.scanRoot(for: entry.location, packageRoot: root)
+            #expect(scanned.lastPathComponent == "GRDB")
+        }
+    }
+
+    @Test("a withheld invariant names the file and the command that would measure it again", arguments: [
+        (true, "a DIFFERENT version of the file the subject is declared in"),
+        (false, "there is no file where the index recorded it"),
+    ])
+    func interactionNote(edited: Bool, reason: String) throws {
+        try PartialPassConsumerTests.withVerifiedPackage(
+            actions: PartialPassConsumerTests.everyActionDriven
+        ) { root in
+            let file = root.appendingPathComponent("Sources/App/PlayerModel.swift")
+            if edited {
+                try Self.replace("import Observation", with: "import Observation\n// edited", in: file)
+            } else {
+                try FileManager.default.removeItem(at: file)
+            }
+            let index = IndexStore.load(from: IndexStore.defaultPath(for: root), nowTimestamp: "").index
+            let log = VerifyEvidenceStore.load(startingFrom: root).log
+            let current = try CurrentFingerprints.of(
+                index, checking: Set(log.records.map(\.identityHash)), packageRoot: root,
+                diagnostics: SilentDiagnostics()
+            )
+            let note = try #require(
+                DoccPageBuilder.gate(log, index: index, currentFingerprints: current).stale.values.first
+            )
+            #expect(note.contains(reason), "\(note)")
+            #expect(!edited || note.contains("re-run `swift-infer verify-interaction`"), "\(note)")
+            #expect(!note.contains("function"), "\(note)")
         }
     }
 }

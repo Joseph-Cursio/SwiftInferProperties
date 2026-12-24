@@ -21,7 +21,9 @@ struct ProveThenShowInteractionEvidenceTests {
     )
 
     /// A run that trapped at sequence 7, rendered as a `.likely` pick.
-    private static func rendered(stderr: String) -> String {
+    private static func rendered(
+        stderr: String, coverage: ActionCoverage = ActionCoverage(of: candidate, family: .idempotence, alphabet: [])
+    ) -> String {
         let parsed = InteractionVerifyOutcomeParser.parseRunOutput(
             binaryExitCode: 5,
             stdout: "",
@@ -30,7 +32,7 @@ struct ProveThenShowInteractionEvidenceTests {
         let folded = VerifyInteractionPipeline.foldSeedTraceDisclosure(
             VerifyInteractionPipeline.foldPartialExplorationDisclosure(
                 parsed,
-                coverage: ActionCoverage(of: candidate, family: .idempotence, alphabet: [])
+                coverage: coverage
             ),
             seedTraceCount: 2
         )
@@ -62,6 +64,23 @@ struct ProveThenShowInteractionEvidenceTests {
     func subjectTrapStaysDisproven() {
         let out = Self.rendered(stderr: "Fatal error: Index out of range")
         #expect(out.contains("Expected-to-hold 0 · Disproven 1"), "\(out)")
+        let why = "[a Likely pick, but the run stopped in the subject's own code, not in the check]"
+        #expect(out.contains(why), "\(out)")
+    }
+
+    @Test("a likely pick refuted by a partial run says that's why it isn't expected to hold")
+    func partialRefutationSaysWhy() {
+        let out = Self.rendered(
+            stderr: ActionSequenceStubEmitter.invariantViolationMarker,
+            coverage: ActionCoverage(total: 2, excluded: ["child"])
+        )
+        #expect(out.contains("Expected-to-hold 0 · Disproven 1"), "\(out)")
+        #expect(
+            out.contains(
+                "[a Likely pick, but from a partial exploration: explored 1 of 2 action types (excluded: child)]"
+            ),
+            "\(out)"
+        )
     }
 
     // MARK: - View models
@@ -87,8 +106,38 @@ struct ProveThenShowInteractionEvidenceTests {
 
     /// A model that can be run, one that can't be constructed, and a presenter. No reducers, so
     /// nothing here starts a build.
+    private static let models = """
+    import Observation
+    @Observable public final class PlayerModel {
+        var presentedSheet: String?
+        var presentedAlert: String?
+        public init() {}
+        public func reset() { presentedSheet = nil; presentedAlert = nil }
+        public func rename(_ name: String) { presentedAlert = name }
+    }
+    @Observable public final class SealedModel {
+        var presentedSheet: String?
+        var presentedAlert: String?
+        public init(token: Int) {}
+        public func close() { presentedSheet = nil }
+    }
+    protocol ProfileViewProtocol { func display(_ text: String) }
+    final class ProfilePresenter {
+        private var count: Int = 0
+        private let view: ProfileViewProtocol
+        init(view: ProfileViewProtocol) { self.view = view }
+        func refresh() { count += 1; view.display("hi") }
+    }
+    """
+
     private static func render(
         outcome: VerifyOutcome, family: String? = nil
+    ) async throws -> (text: String, evidence: [VerifyEvidence]) {
+        try await render(models, family: family) { _, _, _ in outcome }
+    }
+
+    private static func render(
+        _ source: String, family: String? = nil, runner: @escaping ViewModelVerifyInteractionPipeline.VerifyRunner
     ) async throws -> (text: String, evidence: [VerifyEvidence]) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("pts-vm-\(UUID().uuidString)")
         let sources = root.appendingPathComponent("Sources/App")
@@ -96,32 +145,11 @@ struct ProveThenShowInteractionEvidenceTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try "// swift-tools-version: 6.1\nimport PackageDescription\nlet package = Package(name: \"P\")"
             .write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-        try """
-        import Observation
-        @Observable public final class PlayerModel {
-            var presentedSheet: String?
-            var presentedAlert: String?
-            public init() {}
-            public func reset() { presentedSheet = nil; presentedAlert = nil }
-            public func rename(_ name: String) { presentedAlert = name }
-        }
-        @Observable public final class SealedModel {
-            var presentedSheet: String?
-            var presentedAlert: String?
-            public init(token: Int) {}
-            public func close() { presentedSheet = nil }
-        }
-        protocol ProfileViewProtocol { func display(_ text: String) }
-        final class ProfilePresenter {
-            private var count: Int = 0
-            private let view: ProfileViewProtocol
-            init(view: ProfileViewProtocol) { self.view = view }
-            func refresh() { count += 1; view.display("hi") }
-        }
-        """.write(to: sources.appendingPathComponent("App.swift"), atomically: true, encoding: .utf8)
+        try source.write(to: sources.appendingPathComponent("App.swift"), atomically: true, encoding: .utf8)
         let survey = try await ProveThenShowInteractionSurvey.collect(
-            target: "App", familyFilter: family, workingDirectory: root, userModuleName: "App", maxParallel: 1
-        ) { _, _, _ in outcome }
+            target: "App", familyFilter: family, workingDirectory: root, userModuleName: "App", maxParallel: 1,
+            viewModelRunner: runner
+        )
         #expect(survey.warnings.isEmpty, "\(survey.warnings)")
         return (
             ProveThenShowRenderer.render(interactionEntries: survey.entries),
@@ -156,6 +184,57 @@ struct ProveThenShowInteractionEvidenceTests {
         let log = "build failed: " + (1...40).map { "line \($0)" }.joined(separator: "\n")
         let broken = try await Self.render(outcome: .error(reason: log))
         #expect(broken.text.contains("· cardinality  PlayerModel   (line 33 "), "\(broken.text)")
+    }
+
+    /// Two counts over two lists, and two flags over two tasks.
+    private static let severalOfEachFamily = """
+    import Observation
+    @Observable public final class LibraryModel {
+        var albums: [String] = []
+        var tracks: [String] = []
+        var albumCount: Int = 0
+        var trackCount: Int = 0
+        var retryCount: Int = 0
+        var isLoading: Bool = false
+        var loadingTask: String?
+        var isSaving: Bool = false
+        var savingTask: String?
+        public init() {}
+        public func clear() { albums = []; tracks = [] }
+    }
+    """
+
+    @Test("each count and each flag is checked on its own, so a refuted one says so")
+    func severalInvariantsOfOneFamily() async throws {
+        let (text, evidence) = try await Self.render(Self.severalOfEachFamily) { stub, _, _ in
+            stub.contains("probe.trackCount == probe.tracks.count")
+                || stub.contains("probe.isSaving == (probe.savingTask != nil)")
+                ? .defaultFails(trial: 2, input: "", forwardResult: "", inverseResult: "")
+                : .bothPass(defaultTrials: 10, edgeTrials: 0, edgeSampled: 0)
+        }
+        #expect(text.contains("Proven 2 · Expected-to-hold 0 · Disproven 2"), "\(text)")
+        #expect(!text.contains("doesn't say which"), "\(text)")
+        #expect(
+            text.contains("? conservation  LibraryModel   (LibraryModel: 'retryCount' names none of albums, tracks"),
+            "\(text)"
+        )
+        #expect(evidence.filter { $0.outcome == .measuredDefaultFails }.count == 2, "\(evidence)")
+    }
+
+    private struct Hung: Error {}
+
+    @Test("a view-model run that never finished is Inconclusive, as a reducer's is")
+    func hungViewModelRun() async throws {
+        let (text, _) = try await Self.render(Self.models) { _, _, _ in throw Hung() }
+        #expect(text.contains("· cardinality  PlayerModel   (verifier run failed — Hung()"), "\(text)")
+        #expect(text.contains("? cardinality  SealedModel"), "\(text)")
+    }
+
+    @Test("verify-interaction --all doesn't promise a view-model result that no check gives")
+    func viewModelRowsInTheReducerSurvey() {
+        let idempotence = VerifyInteractionSurvey.viewModelReason(.idempotence)
+        #expect(idempotence == "unsupported-template: no view-model check for idempotence yet")
+        #expect(VerifyInteractionSurvey.viewModelReason(.cardinality).contains("listed separately"))
     }
 
     @Test("--family narrows the view models too")

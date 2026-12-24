@@ -73,6 +73,7 @@ public enum DoccPageBuilder {
         index: IndexStore.Index,
         currentFingerprints: [String: String]
     ) -> Gate {
+        let interactions = Set(index.interactionEntries.map { normalizeHash($0.identityHash) })
         let dedupes = Set(index.entries.filter { $0.dedupeBody != nil }.map { normalizeHash($0.identityHash) })
         let passes = log.passes(in: index)
         var gate = Gate()
@@ -80,11 +81,16 @@ public enum DoccPageBuilder {
             for record in records {
                 let hash = record.identityHash
                 let current = currentFingerprints[hash]
-                if let caveat = VerifyEvidenceScoring.stalenessCaveat(
-                    evidence: record, current: current, readsDedupeRoute: dedupes.contains(hash)
-                ) {
+                let isInteraction = interactions.contains(hash)
+                let caveat = isInteraction
+                    ? VerifyEvidenceScoring.interactionStalenessCaveat(evidence: record, current: current)
+                    : VerifyEvidenceScoring.stalenessCaveat(
+                        evidence: record, current: current, readsDedupeRoute: dedupes.contains(hash)
+                    )
+                if let caveat {
                     let isGone = current == nil && record.subjectFingerprint != nil
-                    gate.stale[hash] = isGone ? goneNote : caveat
+                    let gone = isInteraction ? goneFileNote : goneNote
+                    gate.stale[hash] = isGone ? gone : caveat
                 } else if isComplete {
                     gate.verified.insert(hash)
                 } else {
@@ -99,6 +105,10 @@ public enum DoccPageBuilder {
     /// author looking for a broken scan.
     private static let goneNote = "the current source no longer has this law: its code was removed, "
         + "renamed, or changed so that the law isn't proposed any more"
+
+    /// An invariant is looked up by its file, so that is all that can be missing.
+    private static let goneFileNote = "there is no file where the index recorded it: it was moved, renamed "
+        + "or removed. Re-run `swift-infer index`"
 
     /// The indexed laws `notes` is about, as they would have been published,
     /// each with a line for the author.
@@ -157,7 +167,7 @@ public enum DoccPageBuilder {
             let forType = properties.filter { $0.container == container }
             pages.append(
                 DoccPage(
-                    fileName: "\(bareTypeName(container)).md",
+                    fileName: fileName(for: container),
                     markdown: renderTypePage(container: container, properties: forType)
                 )
             )
@@ -165,10 +175,14 @@ public enum DoccPageBuilder {
         let free = properties.filter { $0.container == nil }
         if !free.isEmpty {
             pages.append(
-                DoccPage(fileName: "VerifiedProperties.md", markdown: renderArticle(properties: free))
+                DoccPage(fileName: fileName(for: nil), markdown: renderArticle(properties: free))
             )
         }
         return pages
+    }
+
+    static func fileName(for container: String?) -> String {
+        "\(container.map(bareTypeName) ?? "VerifiedProperties").md"
     }
 
     /// Write `pages` into `directory` (created on demand), returning the
@@ -219,7 +233,7 @@ public enum DoccPageBuilder {
         "conservation": ("Conserved count", "A stored count stays in sync with the collection it counts."),
     ]
 
-    private static func algebraicProperty(_ entry: SemanticIndexEntry) -> DoccProperty {
+    static func algebraicProperty(_ entry: SemanticIndexEntry) -> DoccProperty {
         let symbol = entry.primaryFunctionName
         let secondary = entry.secondaryFunctionName ?? "its inverse"
         let described = algebraicDescriptions[entry.templateName]
@@ -230,7 +244,7 @@ public enum DoccPageBuilder {
         return DoccProperty(container: entry.typeName, headline: described.headline, consequence: consequence)
     }
 
-    private static func interactionProperty(_ entry: InteractionIndexEntry) -> DoccProperty {
+    static func interactionProperty(_ entry: InteractionIndexEntry) -> DoccProperty {
         let described = interactionDescriptions[entry.family]
             ?? ("Verified invariant", "SwiftInfer verified a `\(entry.family)` invariant.")
         let consequence = "\(described.template) `\(entry.predicate)`"
@@ -279,8 +293,12 @@ public enum DoccPageBuilder {
 
     private static func bulletList(_ properties: [DoccProperty]) -> String {
         properties
-            .map { "- **\($0.headline)** — \($0.consequence)" }
+            .map(bullet)
             .joined(separator: "\n")
+    }
+
+    static func bullet(_ property: DoccProperty) -> String {
+        "- **\(property.headline)** — \(property.consequence)"
     }
 
     /// How a page says `docc` wrote it.
@@ -293,7 +311,7 @@ public enum DoccPageBuilder {
 
     // MARK: - Helpers
 
-    private static func normalizeHash(_ hash: String) -> String {
+    static func normalizeHash(_ hash: String) -> String {
         hash.hasPrefix("0x") ? String(hash.dropFirst(2)) : hash
     }
 
@@ -303,8 +321,11 @@ public enum DoccPageBuilder {
     /// itself, which is also its state.
     private static func container(of entry: InteractionIndexEntry) -> String? {
         let name = entry.reducerQualifiedName
-        if name == entry.stateTypeName { return name }
-        return name.lastIndex(of: ".").map { String(name[..<$0]) }
+        return name == entry.stateTypeName ? name : enclosingName(name)
+    }
+
+    static func enclosingName(_ name: String) -> String? {
+        name.lastIndex(of: ".").map { String(name[..<$0]) }
     }
 
     /// Strip a generic argument list so the DocC symbol link + filename use

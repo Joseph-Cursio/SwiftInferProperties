@@ -99,6 +99,42 @@ public enum ViewModelVerifyEvidence {
         )
     }
 
+    /// Replace any verdict recorded for `suggestions`, whose check has since been judged unsound.
+    /// Left in place it would keep promoting, or suppressing, an invariant nothing measured.
+    ///
+    /// Only a verdict on the code as it is now. One on other code is stale, or about a view model
+    /// of the same name in another target, which shares its identity.
+    static func withdraw(
+        _ suggestions: [InteractionInvariantSuggestion],
+        packageRoot: URL,
+        now: Date = Date()
+    ) -> (withdrawn: [InteractionInvariantSuggestion], warnings: [String]) {
+        let measured = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records
+            .filter { $0.outcome != .architecturalCoveragePending }
+        let withdrawn = suggestions.filter { suggestion in
+            guard let record = measured.first(where: { $0.identityHash == suggestion.identity.normalized }),
+                  let current = InteractionSubjectFingerprint.of(location: suggestion.reducerLocation) else {
+                return false
+            }
+            return record.subjectFingerprint == current
+        }
+        let warnings = VerifyEvidenceRecorder.recordBatch(
+            withdrawn.map {
+                VerifyEvidence(
+                    identityHash: $0.identity.normalized,
+                    template: $0.family.rawValue,
+                    outcome: .architecturalCoveragePending,
+                    detail: "MVVM view-model verify | an earlier verdict was withdrawn: its check isn't made any more",
+                    capturedAt: now,
+                    swiftInferVersion: VerifyEvidenceRecorder.swiftInferVersion,
+                    subjectFingerprint: InteractionSubjectFingerprint.of(location: $0.reducerLocation)
+                )
+            },
+            packageRoot: packageRoot
+        )
+        return (withdrawn, warnings)
+    }
+
     /// Batch upsert — one read-modify-write for a whole survey, mirroring
     /// `VerifyInteractionPipeline.recordEvidenceBatch`. The survey calls this
     /// once after collecting every outcome rather than recording per entry,

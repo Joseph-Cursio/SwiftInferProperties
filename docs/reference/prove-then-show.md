@@ -35,7 +35,9 @@ rides `verify-interaction --all` over the reducer / MVVM invariant families
 *failed* is dropped, and a reducer that couldn't be constructed lands in
 Unverifiable. A view model is run by its own survey
 (`ViewModelVerifyInteractionSurvey`), and each survey records evidence only for
-the carriers it can run. An invariant neither can check (idempotence on a view
+the carriers it can run. Each count, flag and selection of a view model gets its own
+check. A count is checked against the list it names (`trackCount` against `tracks`),
+or against the only list there is; otherwise it is Unverifiable. An invariant neither can check (idempotence on a view
 model, output calls of a VIPER / MVP role) is Unverifiable, with the reason on
 its row. A shared row-based renderer serves both; the algebraic and
 interaction surveys already speak the same 5-outcome vocabulary.
@@ -46,7 +48,7 @@ interaction surveys already speak the same 5-outcome vocabulary.
 |---|---|---|
 | **Proven** | `measured-bothPass` — held under an executed property test | **surface these** |
 | **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage. On the interaction surface the invariant check itself must have failed: a trap in the subject's own code stays in Disproven | **read these first** — and read both readings |
-| **Disproven** | `measured-defaultFails` on a lower-confidence pick | a guess that did not survive |
+| **Disproven** | `measured-defaultFails` on a lower-confidence pick, or on a stronger one that misses a condition above; its row says which | a guess that did not survive |
 | **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
 
@@ -109,7 +111,7 @@ Prove-then-show — 2 pick(s) tested
 PROVEN — surface these (verified by an executed property test)
   ✓ Level  commutativity  join(_:_:)
 
-DISPROVEN — a low-confidence guess that execution refuted
+DISPROVEN — a low-confidence guess that execution refuted, or a stronger one for the reason on its row
   ✗ Level  commutativity  combine(_:_:)   [counterexample: (medium, low)]
 ```
 

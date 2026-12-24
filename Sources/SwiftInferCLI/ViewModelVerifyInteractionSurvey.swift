@@ -21,61 +21,10 @@ enum ViewModelVerifyInteractionSurvey {
     struct Entry: Equatable, Sendable {
         let typeName: String
         let family: String
-        /// The state field checked, where a model can have several (its selections).
+        /// The state field checked, in the families where a model can have several: its
+        /// selections, counts and flags.
         var subject: String?
         let result: ViewModelVerifyInteractionPipeline.StepResult
-    }
-
-    /// Run a predicate, or say why there is none to run.
-    enum CheckAction: Equatable {
-        case verify(predicate: String, exercisedWhen: String?)
-        case skip(reason: String)
-    }
-
-    /// One invariant a candidate exposes, and what to do about it.
-    struct FamilyCheck: Equatable {
-        let family: String
-        var subject: String?
-        let action: CheckAction
-    }
-
-    /// The checks a candidate exposes. A family that doesn't apply is omitted.
-    ///
-    /// Referential integrity gets one entry per selection field, so a model with
-    /// `selectedAlbumID` and `selectedTrackID` can't pass on the strength of one.
-    ///
-    /// `identifiable` is required, with no default: without one
-    /// `ViewModelRefintResolver` ignores a selected ID, and this survey once left
-    /// it out and said nothing (#756).
-    static func familyChecks(
-        for candidate: ViewModelCandidate,
-        identifiable: IdentifiableResolver
-    ) -> [FamilyCheck] {
-        let refint = ViewModelRefintResolver.checks(candidate, identifiable: identifiable).map { check in
-            switch check {
-            case let .check(resolved):
-                FamilyCheck(
-                    family: "referential-integrity",
-                    subject: resolved.selectionField,
-                    action: .verify(predicate: resolved.predicate, exercisedWhen: resolved.exercisedWhen)
-                )
-
-            case let .declined(selectionField, reason):
-                FamilyCheck(
-                    family: "referential-integrity",
-                    subject: selectionField,
-                    action: .skip(reason: reason)
-                )
-            }
-        }
-        let others: [(String, String?)] = [
-            ("cardinality", ViewModelCardinalityResolver.resolve(candidate)),
-            ("biconditional", ViewModelBiconditionalResolver.resolve(candidate)),
-            ("conservation", ViewModelConservationResolver.resolve(candidate)),
-        ]
-        return refint + others.compactMap { family, predicate in
-            predicate.map { FamilyCheck(family: family, action: .verify(predicate: $0, exercisedWhen: nil)) }
-        }
     }
 
     /// Verify every resolvable (candidate × family) through the M1′ pipeline.
@@ -198,8 +147,11 @@ enum ViewModelVerifyInteractionSurvey {
         // the promotion was render-only — it lived in the terminal and died
         // there. Best-effort by design (a store failure must not fail a verify
         // run), which is also why the warnings are surfaced rather than dropped.
-        let folded = foldBack(candidates: candidates, entries: entries)
-        let warnings = ViewModelVerifyEvidence.recordBatch(folded.paired, packageRoot: packageRoot)
+        var folded = foldBack(candidates: candidates, entries: entries)
+        var warnings = ViewModelVerifyEvidence.recordBatch(folded.paired, packageRoot: packageRoot)
+        let withdrawal = ViewModelVerifyEvidence.withdraw(folded.declined, packageRoot: packageRoot)
+        folded.withdrawn = withdrawal.withdrawn
+        warnings += withdrawal.warnings
         return LiveSurvey(candidates: candidates, entries: entries, folded: folded, warnings: warnings)
     }
 
@@ -217,6 +169,12 @@ enum ViewModelVerifyInteractionSurvey {
     struct FoldBack {
         var paired: [ViewModelVerifyEvidence.Verdict] = []
         var unpairable: [UnpairableVerdict] = []
+        /// Invariants there is no way to check. A verdict recorded for one on the same code came
+        /// from a check since judged unsound: a count compared with the wrong list, or an action
+        /// driven without waiting for the work it starts.
+        var declined: [InteractionInvariantSuggestion] = []
+        /// Those of `declined` that had such a verdict in the store.
+        var withdrawn: [InteractionInvariantSuggestion] = []
     }
 
     /// Pair each *ran* verdict with the suggestion whose identity it measured.
@@ -234,10 +192,9 @@ enum ViewModelVerifyInteractionSurvey {
     ///
     /// **The exactly-one rule is a soundness gate, not caution.**
     /// `referentialIntegrity`, `conservation` and `biconditional` may each
-    /// surface *several* suggestions for one candidate, while the resolvers
-    /// return at most one predicate per family — so `(type, family)` does not
-    /// identify an invariant. (Referential integrity checks each selection and
-    /// names it in `Entry.subject`, which does.) Recording under an ambiguous key would attach a
+    /// surface *several* suggestions for one candidate, so `(type, family)` does
+    /// not identify an invariant. `Entry.subject` names the field that was
+    /// checked, which does. Recording under an ambiguous key would attach a
     /// measured verdict to a law that was never run, promoting it to
     /// `.verified` on someone else's evidence. Withholding under-claims; the
     /// alternative over-claims, and only one of those is recoverable.
@@ -249,6 +206,10 @@ enum ViewModelVerifyInteractionSurvey {
         let byName = Dictionary(uniqueKeysWithValues: candidates.map { ($0.typeName, $0) })
         var out = FoldBack()
         for entry in entries {
+            if case .skipped = entry.result, let candidate = byName[entry.typeName] {
+                let matches = suggestions(checkedBy: entry, of: candidate, firstSeenAt: firstSeenAt)
+                if matches.count == 1 { out.declined += matches }
+            }
             guard case let .ran(outcome, coverage) = entry.result else { continue }
             guard let candidate = byName[entry.typeName] else {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: 0))
@@ -278,7 +239,8 @@ enum ViewModelVerifyInteractionSurvey {
         )
         .filter { invariant, _ in
             invariant.family.rawValue == entry.family
-                && (entry.subject.map { invariant.subjects == [$0] } ?? true)
+                // A flag's invariant names its Optional second.
+                && (entry.subject.map { invariant.subjects.first == $0 } ?? true)
         }
         .map(\.1)
     }
@@ -305,6 +267,9 @@ enum ViewModelVerifyInteractionSurvey {
 
         case let .skipped(reason):
             return "skipped — \(reason)"
+
+        case let .failed(reason):
+            return "ERROR (\(reason))"
         }
     }
 
@@ -336,6 +301,12 @@ enum ViewModelVerifyInteractionSurvey {
                 lines.append(
                     "  evidence: \(verdict.suggestion.reducerQualifiedName).\(verdict.suggestion.family.rawValue) "
                         + "stays at Possible — lifting it takes a pass over every action"
+                )
+            }
+            for suggestion in folded.withdrawn {
+                lines.append(
+                    "  evidence: withdrew an earlier verdict on \(suggestion.reducerQualifiedName)"
+                        + ".\(suggestion.family.rawValue) — it came from a check that isn't made any more"
                 )
             }
             // Disclosed, never silent: a verdict that was measured and then
