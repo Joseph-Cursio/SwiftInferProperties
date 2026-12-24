@@ -108,7 +108,7 @@ public enum InteractionVerifyEvidenceScoring {
         let newScore = suggestion.score + VerifyEvidenceScoring.verifyBothPassWeight
         let gatedTier = suggestion.family.tier(forScore: newScore)
         let overruled = suggestion.family.swiftProjectLintDeferral != nil
-            && evidence.excludedActionCount == 0
+            && evidence.triedEveryAction
         let effectiveTier = overruled ? Tier(score: newScore) : gatedTier
         let note = "Verify: bothPass — " + (evidence.detail ?? "property held at execution")
             + (overruled

@@ -29,6 +29,8 @@ enum ProveThenShowRenderer {
         var coverage: RefutedExpectation.Coverage = .notApplicable
         /// What the refutation is known to have been caused by.
         var attribution: RefutedExpectation.Attribution = .notApplicable
+        /// For proven rows — the actions the run never tried, or `nil` when it tried them all.
+        var partialNote: String?
     }
 
     // MARK: - Algebraic surface
@@ -91,7 +93,8 @@ enum ProveThenShowRenderer {
             // over", so an artifact never reaches a section headed "read these first".
             // The algebraic surface needs no equivalent — its outcome partition does the
             // same work, since a trap there is `measuredError`.
-            attribution: attribution(of: entry.result.trapOrigin)
+            attribution: attribution(of: entry.result.trapOrigin),
+            partialNote: entry.result.coverage?.disclosure
         )
     }
 
@@ -146,16 +149,19 @@ enum ProveThenShowRenderer {
             $0.outcome == .measuredEdgeCaseAdvisory || $0.outcome == .measuredError
         }
 
+        let partial = proven.filter { $0.partialNote != nil }.count
+        let partialTally = partial == 0 ? "" : " (\(partial) partial)"
+
         var lines = ["Prove-then-show — \(rows.count) pick(s) tested", ""]
         lines.append(
-            "  Proven \(proven.count) · Expected-to-hold \(expectedToHold.count) "
+            "  Proven \(proven.count)\(partialTally) · Expected-to-hold \(expectedToHold.count) "
                 + "· Disproven \(disproven.count) · Unverifiable \(unverifiable.count) "
                 + "· Inconclusive \(inconclusive.count)"
         )
         lines.append("")
         lines += section(
             "PROVEN — surface these (verified by an executed property test)",
-            proven, marker: "✓"
+            proven, marker: "✓", showPartialNote: true
         )
         lines += expectedToHoldSection(expectedToHold)
         lines += section(
@@ -215,7 +221,8 @@ enum ProveThenShowRenderer {
         _ rows: [Row],
         marker: String,
         showCounterexample: Bool = false,
-        showDetail: Bool = false
+        showDetail: Bool = false,
+        showPartialNote: Bool = false
     ) -> [String] {
         guard !rows.isEmpty else { return [] }
         var lines = [header]
@@ -225,6 +232,8 @@ enum ProveThenShowRenderer {
                 line += "   [counterexample: \(example)]"
             } else if showDetail, let detail = row.detail {
                 line += "   (\(detail))"
+            } else if showPartialNote, let note = row.partialNote {
+                line += "   (\(note))"
             }
             lines.append(line)
         }

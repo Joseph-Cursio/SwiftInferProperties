@@ -111,7 +111,7 @@ struct InjectedClockPropertyTests {
         ) { instant, outcome, family in
             let evidence = VerifyInteractionPipeline.makeEvidence(
                 invariant: Self.suggestion(family),
-                result: .init(outcome: outcome, detail: nil, excludedActionCount: 0),
+                result: .init(outcome: outcome, detail: nil, coverage: ActionCoverage(total: 1, excluded: [])),
                 now: instant
             )
             #expect(evidence.capturedAt == instant)

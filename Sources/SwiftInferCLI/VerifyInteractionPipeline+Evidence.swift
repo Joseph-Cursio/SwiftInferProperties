@@ -98,7 +98,7 @@ extension VerifyInteractionPipeline {
     ///      into the verdict `detail` so it rides through to the evidence
     ///      record + render. No note when nothing was excluded (full
     ///      exploration) or for non-`.tca` carriers.
-    ///   2. **Coverage stamp (all carriers).** Stamp `excludedActionCount`
+    ///   2. **Coverage stamp (all carriers).** Stamp `coverage`
     ///      on every result so the discover-side fold can gate the cycle-135
     ///      Finding-G pin-overrule on *full* coverage.
     ///      `excludedCaseNames` is `0` for non-`.tca` CaseIterable reducers
@@ -108,11 +108,11 @@ extension VerifyInteractionPipeline {
         _ result: InteractionVerifyOutcomeParser.Result,
         candidate: ReducerCandidate
     ) -> InteractionVerifyOutcomeParser.Result {
-        let excluded = ActionSequenceStubEmitter.excludedCaseNames(candidate)
-        var note: String?
-        if candidate.carrierKind == .tca {
-            note = ActionCoverage(total: candidate.actionCases.count, excluded: excluded).disclosure
-        }
+        let coverage = ActionCoverage(
+            total: candidate.actionCases.count,
+            excluded: ActionSequenceStubEmitter.excludedCaseNames(candidate)
+        )
+        let note = candidate.carrierKind == .tca ? coverage.disclosure : nil
         let detail: String?
         if let note {
             detail = result.detail.map { "\($0) | \(note)" } ?? note
@@ -125,7 +125,7 @@ extension VerifyInteractionPipeline {
             cleanRuns: result.cleanRuns,
             detail: detail,
             failingSequenceIndex: result.failingSequenceIndex,
-            excludedActionCount: excluded.count
+            coverage: coverage
         )
     }
 
@@ -134,7 +134,7 @@ extension VerifyInteractionPipeline {
     /// developer-authored orderings were checked ahead of random generation
     /// (explainability, PRD §4.5). No-op when nothing was mined
     /// (`seedTraceCount == 0`) — preserves the un-mined verdict text exactly.
-    /// Preserves every other `Result` field (notably `excludedActionCount`,
+    /// Preserves every other `Result` field (notably `coverage`,
     /// which the discover-side full-coverage gate reads).
     static func foldSeedTraceDisclosure(
         _ result: InteractionVerifyOutcomeParser.Result,
@@ -153,7 +153,7 @@ extension VerifyInteractionPipeline {
             cleanRuns: result.cleanRuns,
             detail: detail,
             failingSequenceIndex: result.failingSequenceIndex,
-            excludedActionCount: result.excludedActionCount
+            coverage: result.coverage
         )
     }
 }

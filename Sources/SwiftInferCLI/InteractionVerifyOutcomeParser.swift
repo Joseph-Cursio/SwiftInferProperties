@@ -69,13 +69,16 @@ public enum InteractionVerifyOutcomeParser {
         /// the first marker (e.g., a crash in generator construction).
         public let failingSequenceIndex: Int?
 
-        /// Cycle 136 — Action cases excluded from exploration (Phase B
-        /// non-constructible composition cases). `0` = full coverage;
+        /// Cycle 136 — which Action cases the run explored, and which it
+        /// left out (Phase B non-constructible composition cases).
         /// `nil` = not yet stamped (pre-`foldPartialExplorationDisclosure`).
-        /// Stamped in `executeAndParse` and carried into
+        /// Its excluded count is carried into
         /// `VerifyEvidence.excludedActionCount` so the discover-side fold can
         /// gate the cycle-135 Finding-G pin-overrule on full coverage.
-        public let excludedActionCount: Int?
+        public let coverage: ActionCoverage?
+
+        /// `0` = full coverage; `nil` = not yet stamped.
+        public var excludedActionCount: Int? { coverage?.excluded.count }
 
         /// Set only when `outcome` came from a non-zero exit; `nil` otherwise.
         public let trapOrigin: TrapOrigin?
@@ -86,7 +89,7 @@ public enum InteractionVerifyOutcomeParser {
             cleanRuns: Int? = nil,
             detail: String? = nil,
             failingSequenceIndex: Int? = nil,
-            excludedActionCount: Int? = nil,
+            coverage: ActionCoverage? = nil,
             trapOrigin: TrapOrigin? = nil
         ) {
             self.outcome = outcome
@@ -94,7 +97,7 @@ public enum InteractionVerifyOutcomeParser {
             self.cleanRuns = cleanRuns
             self.detail = detail
             self.failingSequenceIndex = failingSequenceIndex
-            self.excludedActionCount = excludedActionCount
+            self.coverage = coverage
             self.trapOrigin = trapOrigin
         }
     }
