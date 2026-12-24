@@ -29,8 +29,8 @@ final class ChangedNames: SyntaxVisitor {
     /// the assertion depends on `back` and `sum`.
     private var steps: Set<SyntaxIdentifier> = []
 
-    /// The names that each closure around the current node has for itself.
-    private var closureNames: [Set<String>] = []
+    /// The names that each scope inside the statement, around the current node, has for itself.
+    private var innerNames: [Set<String>] = []
 
     /// The names `item` may change, given the names that are `var`s.
     ///
@@ -71,19 +71,24 @@ final class ChangedNames: SyntaxVisitor {
         return .visitChildren
     }
 
-    override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
-        closureNames.append(node.ownNames)
+    override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind { enter(node) }
+    override func visitPost(_: ClosureExprSyntax) { innerNames.removeLast() }
+
+    override func visit(_ node: CodeBlockSyntax) -> SyntaxVisitorContinueKind { enter(node) }
+    override func visitPost(_: CodeBlockSyntax) { innerNames.removeLast() }
+
+    override func visit(_ node: SwitchCaseSyntax) -> SyntaxVisitorContinueKind { enter(node) }
+    override func visitPost(_: SwitchCaseSyntax) { innerNames.removeLast() }
+
+    private func enter(_ scope: some SyntaxProtocol) -> SyntaxVisitorContinueKind {
+        innerNames.append(ScopeNames(of: Syntax(scope)).all)
         return .visitChildren
     }
 
-    override func visitPost(_: ClosureExprSyntax) {
-        closureNames.removeLast()
-    }
-
-    /// `names` without a closure's own: in `pack(value) { $0.strict = true }`, `$0` is nothing that
-    /// the test can compare.
+    /// `names` without those of the scopes inside the statement: in `pack(value) { $0.strict = true }`,
+    /// `$0` is nothing that the test can compare.
     private func outside(_ names: Set<String>) -> Set<String> {
-        closureNames.reduce(names) { $0.subtracting($1) }.filter { !$0.hasPrefix("$") }
+        names.filter { name in !name.hasPrefix("$") && !innerNames.contains { $0.contains(name) } }
     }
 }
 
@@ -104,24 +109,6 @@ private extension CodeBlockItemSyntax {
     }
 }
 
-private extension ClosureExprSyntax {
-    /// The closure's parameters, and the names its own statements bind.
-    var ownNames: Set<String> {
-        var names = Set(statements.compactMap { Slicer.boundName(of: $0)?.name })
-        switch signature?.parameterClause {
-        case .simpleInput(let parameters):
-            names.formUnion(parameters.map(\.name.text))
-
-        case .parameterClause(let clause):
-            names.formUnion(clause.parameters.map { ($0.secondName ?? $0.firstName).text })
-
-        case nil:
-            break
-        }
-        return names
-    }
-}
-
 private extension ExprSyntax {
 
     /// Whether this is an operator that writes to what is on its left: `=`, `+=`, `&+=`, `??=`.
@@ -133,12 +120,11 @@ private extension ExprSyntax {
     }
 
     /// The names a place starts from: `back` in `back.items[0]`, `back?.stamp` and `back!.stamp`, both
-    /// names in `(back, rest)`. In `self.size` it is `size`, which the test may also call just that.
+    /// names in `(back, rest)`. In `self.size` it is `self.size` (`PlaceNames`).
     var rootNames: Set<String> {
         if let name = self.as(DeclReferenceExprSyntax.self) { return [name.baseName.text] }
         if let member = self.as(MemberAccessExprSyntax.self) {
-            guard let base = member.base else { return [] }
-            return base.trimmedDescription == "self" ? [member.declName.baseName.text] : base.rootNames
+            return member.propertyOfSelf.map { [$0] } ?? member.base?.rootNames ?? []
         }
         if let element = self.as(SubscriptCallExprSyntax.self) { return element.calledExpression.rootNames }
         if let optional = self.as(OptionalChainingExprSyntax.self) { return optional.expression.rootNames }

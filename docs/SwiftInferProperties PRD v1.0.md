@@ -453,7 +453,7 @@ The slicing pass anchors on the terminal assertion (`XCTAssert*` / `#expect` / `
 
 Seven detectors run over the sliced property region. Each reads through `try`, `try?` and `try!`, but not `await`. The explicit shapes are read with `XCTAssertEqual` and with `#expect(lhs == rhs)`.
 
-A `let` or `var` stands for its initializer only while nothing changes it, or a name its initializer reads, before the assertion. An assignment (to the name, a member or an element), a compound assignment, `&name` and any method called on a `var` that the test declares count as a change, since the syntax can't tell a mutating method from another. A stored property is declared outside the test, so methods called on one don't count.
+A `let` or `var` stands for its initializer only while nothing changes it, or a name its initializer reads, before the assertion. An assignment (to the name, a member or an element), a compound assignment, `&name` and any method called on a `var` that the test declares count as a change, since the syntax can't tell a mutating method from another. A stored property is declared outside the test, so methods called on one don't count. `self.codec = …` changes that property, whether it is read as `self.codec` or, where the test has no `codec` of its own, as `codec`. A variable of the same name in an inner scope is another variable.
 
 
 - **Round-trip** (`AssertAfterTransformDetector`): `decode(encode(x)) == x` collapsed and explicit two-binding shapes.

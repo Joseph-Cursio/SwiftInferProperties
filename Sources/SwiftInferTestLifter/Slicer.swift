@@ -272,7 +272,7 @@ public enum Slicer {
         let outdated = outdated(
             before: anchored.index,
             in: items,
-            variables: declaredVariables(in: body),
+            declared: ScopeNames(visibleFrom: items[anchored.index], upTo: body),
             steps: Set(backslice.propertyRegion.compactMap { boundName(of: $0)?.name })
         )
         slice.outdatedNames = outdated.names
