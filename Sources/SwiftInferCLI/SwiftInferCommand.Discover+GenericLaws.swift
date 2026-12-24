@@ -24,15 +24,18 @@ extension SwiftInferCommand.Discover {
         diagnostics: any DiagnosticOutput,
         restrictedFunctions: [RestrictedFunction] = []
     ) -> [Suggestion] {
-        let seedKeys = Set(manifest.seeds.map { genericLawKey(file: $0.file, symbol: $0.symbol) })
-        guard !seedKeys.isEmpty else { return [] }
+        guard !manifest.seeds.isEmpty else { return [] }
+        let candidates = summaries + restrictedFunctions.map(\.summary)
+        let refutingNames = PackagePurityJoin.refutingNames(in: candidates)
+        let seeded = SeededDeclarations(
+            seeds: manifest.seeds,
+            among: candidates,
+            rank: fallbackRank(refutingNames: refutingNames, qualifies: qualifiesForDeterminism)
+        )
 
-        // Functions a focused suggestion already speaks to — don't duplicate.
-        let coveredKeys = Set(covered.flatMap { suggestion in
-            suggestion.evidence.map {
-                genericLawKey(file: $0.location.file, symbol: functionBaseName($0.displayName))
-            }
-        })
+        // Functions a focused suggestion already speaks to — don't duplicate. By declaration, not by
+        // name: a law about one overload says nothing about the other (#755).
+        let coveredLocations = Set(covered.flatMap { $0.evidence.map(\.location) })
 
         // **A restricted function is in `summaries` too**, and it is met there first. Since privacy
         // stopped gating the scan, every access-restricted function enters `corpus.summaries` as
@@ -45,24 +48,22 @@ extension SwiftInferCommand.Discover {
         let restrictionByCoordinate = Dictionary(
             restrictedFunctions.map { (coordinate(of: $0.summary.location), $0.restriction) }
         ) { first, _ in first }
-        let requirements = seedRequirements(in: manifest)
         // **A seed does not outrank this analyzer's own witness.** The lint seed vouches for purity,
         // but a subject this scan refutes WITH a witness — the impure-subject veto's scope — gets no
         // law here, exactly as it gets none from a template. Without this the veto made such a
         // subject *uncovered*, and an uncovered seed earned `f(x) == f(x)`: a stub calling the
         // impurity twice per trial (found 2026-11-12, tracing an `NSWorkspace.open` wrapper).
-        var gate = ImpureSeedGate(summaries: summaries + restrictedFunctions.map(\.summary), diagnostics: diagnostics)
+        var gate = ImpureSeedGate(refutingNames: refutingNames, diagnostics: diagnostics)
         var synthesized: [Suggestion] = []
-        var seen: Set<String> = []
+        var seen = coveredLocations
         for summary in summaries {
-            let key = genericLawKey(file: summary.location.file, symbol: summary.name)
-            guard seedKeys.contains(key), !coveredKeys.contains(key), !seen.contains(key) else { continue }
+            guard seeded.names(summary), !seen.contains(summary.location) else { continue }
             guard qualifiesForDeterminism(summary) else { continue }
             if gate.withholds(summary) { continue }
-            seen.insert(key)
+            seen.insert(summary.location)
             let restriction = restrictionByCoordinate[coordinate(of: summary.location)]
             synthesized.append(determinismSuggestion(
-                for: summary, accessRestriction: restriction, requirement: requirements[key]
+                for: summary, accessRestriction: restriction, requirement: seeded.requirement(for: summary)
             ))
         }
 
@@ -78,13 +79,14 @@ extension SwiftInferCommand.Discover {
         // own fix for an afternoon.
         for restricted in restrictedFunctions {
             let summary = restricted.summary
-            let key = genericLawKey(file: summary.location.file, symbol: summary.name)
-            guard seedKeys.contains(key), !coveredKeys.contains(key), !seen.contains(key) else { continue }
+            guard seeded.names(summary), !seen.contains(summary.location) else { continue }
             guard qualifiesForDeterminism(summary) else { continue }
             if gate.withholds(summary) { continue }
-            seen.insert(key)
+            seen.insert(summary.location)
             synthesized.append(determinismSuggestion(
-                for: summary, accessRestriction: restricted.restriction, requirement: requirements[key]
+                for: summary,
+                accessRestriction: restricted.restriction,
+                requirement: seeded.requirement(for: summary)
             ))
             diagnostics.writeDiagnostic(
                 "note: seeded function `\(summary.name)` "
@@ -93,26 +95,30 @@ extension SwiftInferCommand.Discover {
             )
         }
 
-        if synthesized.isEmpty == false {
+        noteUnnamed(in: seeded, covered: coveredLocations, law: "determinism", diagnostics: diagnostics)
+        // Two declarations can share an identity (a `static` and an instance method with one signature),
+        // and a decision on one is a decision on both, so they are one row that says so.
+        let laws = dedupedByIdentity(synthesized)
+        if laws.isEmpty == false {
             diagnostics.writeDiagnostic(
-                "synthesized \(synthesized.count) generic determinism law(s) for seeded functions"
+                "synthesized \(laws.count) generic determinism law(s) for seeded functions"
             )
         }
-        return synthesized
+        return laws
     }
 
     /// The withholding both `--seeds` fallbacks apply, with its note said once per subject.
     ///
-    /// Keyed by COORDINATE, not by the seed's `(file, symbol)` key: a pure namesake in the same file is
-    /// a different function and still earns its law, and a restricted function met twice is noted once.
+    /// Keyed by COORDINATE: a pure namesake in the same file is a different function, and a restricted
+    /// function met twice is noted once.
     struct ImpureSeedGate {
         private let refutingNames: Set<String>
         private let diagnostics: any DiagnosticOutput
         private let law: String
         private var noted: Set<String> = []
 
-        init(summaries: [FunctionSummary], diagnostics: any DiagnosticOutput, law: String = "determinism") {
-            refutingNames = PackagePurityJoin.refutingNames(in: summaries)
+        init(refutingNames: Set<String>, diagnostics: any DiagnosticOutput, law: String = "determinism") {
+            self.refutingNames = refutingNames
             self.diagnostics = diagnostics
             self.law = law
         }
@@ -335,33 +341,47 @@ extension SwiftInferCommand.Discover {
         return "\(owner)\(evidence.displayName)|\(evidence.signature)"
     }
 
-    /// What each seed is still waiting on, by join key — the producer's `requires`, for the caveat
-    /// a synthesized law leads with. See `SeedRequirement`.
-    static func seedRequirements(in manifest: SeedManifest) -> [String: SeedRequirement] {
-        Dictionary(
-            manifest.seeds.compactMap { seed in
-                seed.requires.map { (genericLawKey(file: seed.file, symbol: seed.symbol), $0) }
-            }
-        ) { first, _ in first }
+    /// Which of several namesakes a seed that landed nowhere most likely meant: one the law can be written
+    /// for, and a pure one before one this scan refutes, since the producer seeds pure functions.
+    static func fallbackRank(
+        refutingNames: Set<String>,
+        qualifies: @escaping (FunctionSummary) -> Bool
+    ) -> (FunctionSummary) -> Int? {
+        { summary in
+            guard qualifies(summary) else { return nil }
+            return isWithheldAsImpure(summary, refutingNames: refutingNames) ? 1 : 0
+        }
+    }
+
+    /// Say which namesakes of a seeded function got no law because nothing says whether the seed meant
+    /// them. While every seed's line still lands, the other overloads were never asked about.
+    static func noteUnnamed(
+        in seeded: SeededDeclarations,
+        covered: Set<SourceLocation>,
+        law: String,
+        diagnostics: any DiagnosticOutput
+    ) {
+        for summary in seeded.unnamed where !covered.contains(summary.location) {
+            diagnostics.writeDiagnostic(
+                "note: no \(law) law for `\(displayName(for: summary))` (\(summary.location)) — the manifest "
+                    + "seeds a `\(summary.name)` in this file at a line where this scan has none, so nothing "
+                    + "says whether it means this one. If the source has moved since, re-run the linter."
+            )
+        }
     }
 
     /// The bare function name from an evidence display name: `add(_:_:)` → `add`.
-    /// Internal (not private) so the docstring-advice pass shares the exact same
-    /// function-keying — the two must agree or advice would attach to the wrong
-    /// suggestion set.
     static func functionBaseName(_ displayName: String) -> String {
         guard let paren = displayName.firstIndex(of: "(") else { return displayName }
         return String(displayName[..<paren])
     }
+}
 
-    /// `(file basename, symbol)` join key — robust to relative-vs-absolute path
-    /// spellings between the linter and the scanner. Internal (see
-    /// `functionBaseName`) so the docstring-advice pass keys identically.
-    ///
-    /// Delegates to `SymbolJoinKey` rather than spelling the formula, because
-    /// `SwiftInferTemplates` now keys restricted-function rescue on the same rule and
-    /// the two sides must agree exactly.
-    static func genericLawKey(file: String, symbol: String) -> String {
-        SymbolJoinKey.make(file: file, symbol: symbol)
+extension SeededDeclarations {
+
+    /// What `summary`'s seed is still waiting on — the producer's `requires`, for the caveat a
+    /// synthesized law leads with. See `SeedRequirement`.
+    func requirement(for summary: FunctionSummary) -> SeedRequirement? {
+        seeds(for: summary).lazy.compactMap(\.requires).first
     }
 }

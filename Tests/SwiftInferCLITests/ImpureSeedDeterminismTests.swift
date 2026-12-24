@@ -69,6 +69,8 @@ struct ImpureSeedDeterminismTests {
 
     private static let manifest = SeedManifest(seeds: [
         SeedManifest.Seed(file: "Launcher.swift", line: 4, symbol: "open", kind: .pureFunction),
+        // Only `pureNamesakeStillEarnsTheLaw` declares a function on this line.
+        SeedManifest.Seed(file: "Launcher.swift", line: 30, symbol: "open", kind: .pureFunction),
     ])
 
     private static let mutatorManifest = SeedManifest(seeds: [
@@ -116,7 +118,7 @@ struct ImpureSeedDeterminismTests {
         #expect(diagnostics.withheldNotes.count == 1)
     }
 
-    @Test("a pure namesake in the same file still earns the law the impure one is denied")
+    @Test("a pure, seeded namesake in the same file still earns the law the impure one is denied")
     func pureNamesakeStillEarnsTheLaw() throws {
         let diagnostics = Recorded()
         let laws = Self.synthesize(
@@ -127,6 +129,19 @@ struct ImpureSeedDeterminismTests {
         #expect(laws.count == 1)
         #expect(law.evidence.first?.location.line == 30)
         #expect(diagnostics.withheldNotes.count == 1)
+    }
+
+    @Test("a seed that landed nowhere goes to the pure namesake, not the impure one above it")
+    func movedSeedPrefersThePureNamesake() {
+        let diagnostics = Recorded()
+        let laws = SwiftInferCommand.Discover.synthesizeGenericLaws(
+            for: SeedManifest(seeds: [.init(file: "Launcher.swift", line: 90, symbol: "open")]),
+            summaries: [Self.summary(verdict: .refuted, line: 4), Self.summary(verdict: .pure, line: 30)],
+            covered: [],
+            diagnostics: diagnostics
+        )
+        #expect(laws.map { $0.evidence.first?.location.line } == [30])
+        #expect(diagnostics.withheldNotes.isEmpty)
     }
 
     @Test("control: a pure seed still earns the determinism law")

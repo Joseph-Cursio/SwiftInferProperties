@@ -29,16 +29,6 @@ extension FunctionScannerVisitor {
     /// `BodySignalVisitor` walk over the body, and the M5.3 + M7.2.a
     /// attribute scans for `@Discoverable(group:)` and
     /// `@CheckProperty(.preservesInvariant(\..))`.
-    /// Source position of the `func` keyword, converted to this scanner's file coordinates.
-    /// Extracted from `makeSummary(from:)` when adding the body fingerprint took that
-    /// function past SwiftLint's 50-line body cap — the conversion is self-contained and
-    /// reads better named than inline.
-    private func funcKeywordLocation(of node: FunctionDeclSyntax) -> SourceLocation {
-        let position = node.funcKeyword.positionAfterSkippingLeadingTrivia
-        let converted = converter.location(for: position)
-        return SourceLocation(file: file, line: converted.line, column: converted.column)
-    }
-
     func makeSummary(from node: FunctionDeclSyntax) -> FunctionSummary {
         let name = node.name.text
         let parameters = node.signature.parameterClause.parameters.map(makeParameter(from:))
@@ -49,8 +39,6 @@ extension FunctionScannerVisitor {
         let modifiers = node.modifiers.map(\.name.text)
         let isMutating = modifiers.contains("mutating")
         let isStatic = modifiers.contains("static") || modifiers.contains("class")
-
-        let location = funcKeywordLocation(of: node)
 
         let containingTypeName = typeStack.last
         // The whole stack, not just its last frame — see
@@ -94,7 +82,7 @@ extension FunctionScannerVisitor {
             isAsync: isAsync,
             isMutating: isMutating,
             isStatic: isStatic,
-            location: location,
+            location: location(of: node.funcKeyword),
             containingTypeName: containingTypeName,
             bodySignals: bodySignals,
             qualifiedContainingTypeName: qualifiedContainingTypeName,
@@ -111,7 +99,8 @@ extension FunctionScannerVisitor {
             globalActor: resolvedGlobalActor(of: node),
             declaresNonisolated: Self.declaresNonisolated(node.modifiers),
             calledFreeFunctionNames: calleeCollector.names,
-            genericParameters: Self.genericParameters(in: node.genericParameterClause)
+            genericParameters: Self.genericParameters(in: node.genericParameterClause),
+            declaredLines: declaredLines(of: node)
         )
     }
 
@@ -138,8 +127,6 @@ extension FunctionScannerVisitor {
         }
         let modifiers = node.modifiers.map(\.name.text)
         let isStatic = modifiers.contains("static") || modifiers.contains("class")
-        let position = node.bindingSpecifier.positionAfterSkippingLeadingTrivia
-        let sourceLocation = converter.location(for: position)
         // Same posture as the function path above: the verdict is computed here,
         // the one place the live accessor syntax exists, and `isInferredPure` is
         // DERIVED from it rather than asserted alongside it. Until 2026-08-17
@@ -156,7 +143,7 @@ extension FunctionScannerVisitor {
             isAsync: false,
             isMutating: false,
             isStatic: isStatic,
-            location: SourceLocation(file: file, line: sourceLocation.line, column: sourceLocation.column),
+            location: location(of: node.bindingSpecifier),
             containingTypeName: containingTypeName,
             bodySignals: Self.computedPropertySignals(accessorBlock, type: typeAnnotation.type, in: containingTypeName),
             // The whole stack, as the function path passes it. Omitted here, a property on
@@ -170,7 +157,8 @@ extension FunctionScannerVisitor {
             // law is verified by executing its getter, so it must be fingerprinted like any
             // other body or its evidence could outlive a rewritten getter.
             purityVerdict: purityVerdict,
-            bodyFingerprint: SubjectFingerprint.of(bodyText: accessorBlock.description)
+            bodyFingerprint: SubjectFingerprint.of(bodyText: accessorBlock.description),
+            declaredLines: declaredLines(of: node)
         )
     }
 

@@ -9,10 +9,11 @@ import Foundation
 /// reason — producers disagree about whether to write `extractValue` or
 /// `extractValue(from:)`.
 ///
-/// **Extracted to Core because two modules now key on it.** `SwiftInferCLI` uses it
-/// to decide which seeds a run may synthesize a generic law for; `SwiftInferTemplates`
-/// uses it to decide which access-restricted functions a seed has rescued into the
-/// template pipeline. Those two must agree exactly — a seed that reads as "rescued"
+/// **Extracted to Core because two modules now key on it.** `SwiftInferCLI` uses it for the
+/// caveats on a seeded function; `SwiftInferTemplates` uses it to decide which
+/// access-restricted functions a seed has rescued into the template pipeline. (Which
+/// function earns a seed's fallback law is `SeededDeclarations`' answer, by file and line.)
+/// Those two must agree exactly — a seed that reads as "rescued"
 /// on one side and "not rescued" on the other produces a function that is analysed
 /// but never surfaced, or surfaced with the wrong caveat. Duplicating a two-line
 /// string formula across module boundaries is precisely how that drifts, and there is

@@ -40,6 +40,12 @@ public struct FunctionSummary: Sendable, Equatable {
     /// File-relative source location of the function's `func` keyword.
     public let location: SourceLocation
 
+    /// The lines the whole declaration covers, from its first attribute or modifier to its last
+    /// token. `location` is the `func` keyword's, and a seed's line can be any of these: the
+    /// linter reports a declaration's first line, or a call inside its body. See
+    /// `SeededDeclarations`.
+    public let declaredLines: ClosedRange<Int>
+
     /// The file this function is declared in.
     ///
     /// `entry.summary.location.file` and `candidate.summary.location.file` were reaching two
@@ -324,7 +330,8 @@ public struct FunctionSummary: Sendable, Equatable {
         globalActor: String? = nil,
         declaresNonisolated: Bool = false,
         calledFreeFunctionNames: [String] = [],
-        genericParameters: [TypeDecl.GenericParameter] = []
+        genericParameters: [TypeDecl.GenericParameter] = [],
+        declaredLines: ClosedRange<Int>? = nil
     ) {
         self.name = name
         self.parameters = parameters
@@ -354,5 +361,6 @@ public struct FunctionSummary: Sendable, Equatable {
         self.declaresNonisolated = declaresNonisolated
         self.calledFreeFunctionNames = calledFreeFunctionNames
         self.genericParameters = genericParameters
+        self.declaredLines = declaredLines ?? location.line...location.line
     }
 }

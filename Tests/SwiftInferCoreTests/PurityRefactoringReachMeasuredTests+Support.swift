@@ -154,7 +154,7 @@ extension PurityRefactoringReachMeasuredTests {
     /// over-reports the part anything can act on.
     ///
     /// Keyed by the `func` keyword's line, matching
-    /// `FunctionScannerVisitor.funcKeywordLocation` exactly, and the file comes from the
+    /// `FunctionSummary.location` exactly, and the file comes from the
     /// location itself rather than from a second corpus walk — so the classifier cannot
     /// drift from the summaries it is classifying.
     static func witnessSplit(for subjects: [Subject], purity: PackagePurity) -> WitnessSplit {

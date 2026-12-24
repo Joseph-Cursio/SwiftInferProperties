@@ -57,7 +57,8 @@ public extension FunctionSummary {
             globalActor: globalActor,
             declaresNonisolated: declaresNonisolated,
             calledFreeFunctionNames: calledFreeFunctionNames,
-            genericParameters: genericParameters
+            genericParameters: genericParameters,
+            declaredLines: declaredLines
         )
     }
 
@@ -95,7 +96,8 @@ public extension FunctionSummary {
             globalActor: globalActor,
             declaresNonisolated: declaresNonisolated,
             calledFreeFunctionNames: calledFreeFunctionNames,
-            genericParameters: genericParameters
+            genericParameters: genericParameters,
+            declaredLines: declaredLines
         )
     }
 }

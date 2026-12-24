@@ -77,14 +77,14 @@ struct DocstringAdviceSplitTests {
             docstringAdvice: true,
             summaries: [
                 Self.summary(name: "backoffDelay", doc: Self.backoffDoc),
-                Self.summary(name: "clampedValue", doc: Self.clampDoc),
+                Self.summary(name: "clampedValue", doc: Self.clampDoc, line: 9),
             ]
         )
 
         let advice = SwiftInferCommand.Discover.docstringAdviceIfEnabled(
             pipeline: pipeline,
-            visible: [Self.suggestion(template: "determinism", function: "clampedValue(_:)")],
-            seedManifest: SeedManifest(seeds: [.init(file: "Source.swift", line: 3, symbol: "clampedValue")])
+            visible: [Self.suggestion(template: "determinism", function: "clampedValue(_:)", line: 9)],
+            seedManifest: SeedManifest(seeds: [.init(file: "Source.swift", line: 9, symbol: "clampedValue")])
         )
 
         #expect(advice.unseeded.map(\.displayName) == ["backoffDelay(_:)"])
@@ -133,7 +133,7 @@ struct DocstringAdviceSplitTests {
 
     // MARK: - Builders
 
-    private static func summary(name: String, doc: String) -> FunctionSummary {
+    private static func summary(name: String, doc: String, line: Int = 3) -> FunctionSummary {
         FunctionSummary(
             name: name,
             parameters: [Parameter(label: nil, internalName: "value", typeText: "Int", isInout: false)],
@@ -142,21 +142,21 @@ struct DocstringAdviceSplitTests {
             isAsync: false,
             isMutating: false,
             isStatic: false,
-            location: SourceLocation(file: file, line: 3, column: 5),
+            location: SourceLocation(file: file, line: line, column: 5),
             containingTypeName: nil,
             bodySignals: .empty,
             docComment: doc
         )
     }
 
-    private static func suggestion(template: String, function: String) -> Suggestion {
+    private static func suggestion(template: String, function: String, line: Int = 3) -> Suggestion {
         Suggestion(
             templateName: template,
             evidence: [
                 Evidence(
                     displayName: function,
                     signature: "(Int) -> Int",
-                    location: SourceLocation(file: file, line: 3, column: 5)
+                    location: SourceLocation(file: file, line: line, column: 5)
                 ),
             ],
             score: Score(signals: [Signal(kind: .typeSymmetrySignature, weight: 30, detail: "")]),
