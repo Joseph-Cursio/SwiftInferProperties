@@ -394,7 +394,8 @@ let package = Package(
         .testTarget(
             name: "InferSpecs",
             dependencies: [
-                "SwiftInferCore",
+                "SwiftInferCore", "SwiftInferTemplates", "SwiftInferTestLifter", "SwiftInferCLI",
+                .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "Gherkin", package: "SwiftGherkin"),
                 .product(name: "GherkinTesting", package: "SwiftGherkin")
             ],

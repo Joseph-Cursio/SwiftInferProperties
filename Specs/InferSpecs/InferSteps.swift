@@ -35,14 +35,21 @@ enum InferSteps {
                 header: tierHeader
             )
         }
+        try registry.define("the Swift file:") { world, context in
+            try world.write(context.docString().content)
+        }
+        try defineIdempotenceSteps(in: &registry)
+        try defineTestLifterSteps(in: &registry)
+        try defineDriftSteps(in: &registry)
         return registry
     }
 
     private static let tierHeader = ["tier", "shown by default"]
+    static let signalHeader = ["signal", "weight"]
 
     /// The signals of a table with a `signal` and a `weight` column.
     private static func signals(in table: DataTable) throws -> [Signal] {
-        try expectHeader(["signal", "weight"], of: table)
+        try expectHeader(signalHeader, of: table)
         return try table.rows.dropFirst().map { row in
             Signal(kind: try kind(named: row[0]), weight: try weight(row[1]), detail: row[0])
         }
@@ -69,7 +76,7 @@ enum InferSteps {
         return weight
     }
 
-    private static func expectHeader(_ header: [String], of table: DataTable) throws {
+    static func expectHeader(_ header: [String], of table: DataTable) throws {
         try expect(
             table.header == header,
             "The table's columns are \(header.joined(separator: " and ")), in that order."
@@ -79,6 +86,13 @@ enum InferSteps {
     private static func int(_ argument: ParameterValue) throws -> Int {
         guard case let .int(value) = argument else {
             throw StepFailure("{int} gives a whole number, not \"\(argument.text)\".")
+        }
+        return value
+    }
+
+    static func string(_ argument: ParameterValue) throws -> String {
+        guard case let .string(value) = argument else {
+            throw StepFailure("{string} gives text in quotes, not \"\(argument.text)\".")
         }
         return value
     }

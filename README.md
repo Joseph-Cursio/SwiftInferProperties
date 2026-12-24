@@ -14,7 +14,7 @@ Type-directed property inference for Swift. Surfaces idempotence, round-trip pai
 
 ## Behaviour, as running specs
 
-[Specs/Features](Specs/Features) says exactly what the tool does, as Gherkin scenarios that run as tests, so they can't drift from the code the way prose can. So far, [scoring/tiers.feature](Specs/Features/scoring/tiers.feature) shows how a suggestion's signals add up to a score, which tier the score gives, and which tiers are shown by default. [Specs/README.md](Specs/README.md) says how to read and run them, and [Specs/STEPS.md](Specs/STEPS.md) what each step means.
+[Specs/Features](Specs/Features) says exactly what the tool does, as Gherkin scenarios that run as tests, so they can't drift from the code the way prose can. They show [how a suggestion's signals give it a tier](Specs/Features/scoring/tiers.feature), [which functions get an idempotence suggestion](Specs/Features/templates/idempotence.feature), which tests TestLifter reads as [a round trip](Specs/Features/testlifter/round_trip.feature) and what [preconditions](Specs/Features/testlifter/preconditions.feature) it infers from them, and [when `swift-infer drift` warns](Specs/Features/drift/warnings.feature). [Specs/README.md](Specs/README.md) says how to read and run them, and [Specs/STEPS.md](Specs/STEPS.md) what each step means.
 
 ## Relationship to SwiftPropertyLaws
 
