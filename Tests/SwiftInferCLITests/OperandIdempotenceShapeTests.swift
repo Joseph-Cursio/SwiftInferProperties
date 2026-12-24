@@ -26,7 +26,8 @@ struct OperandIdempotenceShapeTests {
         isInstanceMethod: Bool = true,
         isMutatingMethod: Bool = false,
         isNullary: Bool = false,
-        returnsSelfType: Bool = true
+        returnsSelfType: Bool = true,
+        typeName: String = "Decisions"
     ) -> SemanticIndexEntry {
         SemanticIndexEntry(
             identityHash: "0xTEST",
@@ -37,7 +38,7 @@ struct OperandIdempotenceShapeTests {
             location: "Decisions.swift:1",
             firstSeenAt: "2026-07-30T00:00:00Z",
             lastSeenAt: "2026-07-30T00:00:00Z",
-            typeName: "Decisions",
+            typeName: typeName,
             carrierTypeName: "Self",
             isInstanceMethod: isInstanceMethod,
             isMutatingMethod: isMutatingMethod,
@@ -89,6 +90,41 @@ struct OperandIdempotenceShapeTests {
         #expect(!SwiftInferCommand.Verify.takesOperandIdempotenceShape(
             Self.entry(primaryFunctionName: "merge(_:)", returnsSelfType: false)
         ))
+    }
+
+    // MARK: - The report
+
+    /// #766: a refuted `merge(with:)` was printed as `merge(merge(input))`, a law with no second value.
+    /// Goes through `buildStubBundle`, so the report describes the check that was emitted.
+    @Test("a refutation names both values, in the calls that were made", arguments: [
+        ("merge(_:)", "merge(operand)"), ("merge(with:)", "merge(with: operand)"),
+    ])
+    func refutationNamesTheOperand(function: String, call: String) throws {
+        let bundle = try SwiftInferCommand.Verify.buildStubBundle(
+            entry: Self.entry(primaryFunctionName: function, typeName: "String"), budget: .small
+        )
+        #expect(bundle.source.contains("applyOperand(onceResult, operand)"))
+        let report = VerifyResultRenderer.render(
+            .defaultFails(trial: 0, input: "3 | operand: 5", forwardResult: "8", inverseResult: "13"),
+            context: bundle.rendererContext
+        )
+        #expect(report.split(separator: "\n").dropFirst().map(String.init) == [
+            "    input  = 3 | operand: 5",
+            "    input.\(call) = 8",
+            "    input.\(call).\(call) = 13",
+            "    expected = input.\(call)",
+        ])
+        #expect(report.contains("operand idempotence on String.merge over String"), "\(report)")
+    }
+
+    @Test("a one-value idempotence report is still the one-value report")
+    func oneValueReportIsUnchanged() throws {
+        let bundle = try SwiftInferCommand.Verify.buildStubBundle(
+            entry: Self.entry(primaryFunctionName: "normalized()", isNullary: true, typeName: "String"),
+            budget: .small
+        )
+        #expect(bundle.rendererContext.operandCall == nil)
+        #expect(!bundle.source.contains("applyOperand"))
     }
 
     // MARK: - The emitted stub

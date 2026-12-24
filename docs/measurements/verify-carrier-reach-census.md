@@ -319,7 +319,9 @@ thrown `VerifyError`.
 
 ## Still open
 
-- **The renderer describes the operand shape in unary terms.** A refuted
+- **Fixed 2026-12-23 (#766): the renderer described the operand shape in unary terms.** It now
+  prints `input.merge(with: operand)` and `input.merge(with: operand).merge(with: operand)`, and
+  one-value idempotence names its function instead of `f`. As found: a refuted
   operand-idempotence pick prints `Decisions.merge(Decisions.merge(input))` and
   `expected ≈ f(input)`; the operand appears only in the input line. Not wrong
   enough to mislead about the verdict, wrong enough to confuse a reader.

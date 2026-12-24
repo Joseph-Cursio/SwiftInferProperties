@@ -35,6 +35,15 @@ extension SwiftInferCommand.Verify {
             && argumentLabels(from: entry.primaryFunctionName).count == 1
     }
 
+    /// `merge(with: operand)` for an entry verified in the operand shape, else `nil`. The report
+    /// asks the question the emitter does, so the two can't describe different laws (#766).
+    static func operandCallDescription(_ entry: SemanticIndexEntry) -> String? {
+        guard entry.templateName == TemplateName.idempotence.rawValue, takesOperandIdempotenceShape(entry),
+              let label = argumentLabels(from: entry.primaryFunctionName).first else { return nil }
+        let method = RoundTripPairResolver.stripParameterLabels(entry.primaryFunctionName)
+        return "\(method)(\(label == "_" ? "" : "\(label): ")operand)"
+    }
+
     /// Pair / single-function resolution layer shared across templates
     /// when the strategist path emits. Round-trip resolves the curated
     /// forward+inverse pair; idempotence / commutativity / associativity

@@ -250,7 +250,8 @@ extension SwiftInferCommand.Verify {
             templateName: entry.templateName,
             forwardName: calls.rendererForwardName,
             inverseName: calls.rendererInverseName,
-            carrierType: generatorCarrier
+            carrierType: generatorCarrier,
+            operandCall: operandCallDescription(entry)
         )
         return VerifyStubBundle(source: source, rendererContext: context)
     }
