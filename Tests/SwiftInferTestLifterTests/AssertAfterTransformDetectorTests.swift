@@ -112,8 +112,8 @@ struct AssertAfterTransformDetectorTests {
         #expect(detections.first?.backwardCallee == "somethingElse")
     }
 
-    @Test("Only one bound side is identifier — no detection")
-    func onlyOneIdentifierAssertionArg() {
+    @Test("A literal input is read when only the forward call has a `let`")
+    func literalInputWithForwardBinding() {
         let source = """
         import XCTest
         final class T: XCTestCase {
@@ -123,14 +123,10 @@ struct AssertAfterTransformDetectorTests {
             }
         }
         """
-        // Detector M1 requires the explicit shape's two assertion
-        // arguments to both be DeclReferenceExpr — collapsed shape
-        // catches this case via decode(encode(x))-on-LHS instead.
         let detections = Self.detect(in: source)
-        // collapsed-detector falls through because the inner expr 42 is
-        // not an identifier; explicit-detector falls through because
-        // RHS is a literal not a DeclReferenceExpr; net: no detection.
-        #expect(detections.isEmpty)
+        #expect(detections.map(\.forwardCallee) == ["encode"])
+        #expect(detections.map(\.backwardCallee) == ["decode"])
+        #expect(detections.map(\.inputBindingName) == ["42"])
     }
 
     // MARK: - Collapsed shape

@@ -74,16 +74,7 @@ public enum AssertSymmetryDetector {
 
     /// Commutativity (`f(a, b) == f(b, a)`) asserted by `slice`, collapsed or across three lines.
     public static func detect(in slice: SlicedTestBody) -> [DetectedCommutativity] {
-        guard let assertion = slice.assertion else {
-            return []
-        }
-        if let collapsed = detectCollapsed(assertion: assertion) {
-            return [collapsed]
-        }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
-            return [explicit]
-        }
-        return []
+        slice.firstReading(detectCollapsed).map { [$0] } ?? []
     }
 
     // MARK: - Collapsed shape
@@ -139,29 +130,6 @@ public enum AssertSymmetryDetector {
             rhs: operands.rhs,
             location: location
         )
-    }
-
-    // MARK: - Explicit shape
-
-    /// `let lhs = f(a, b); let rhs = f(b, a); XCTAssertEqual(lhs, rhs)`
-    /// — three-statement shape.
-    private static func detectExplicit(
-        assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> DetectedCommutativity? {
-        guard let operands = assertion.equatedOperands,
-              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
-              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let bindings = propertyRegion.bindingInitializers()
-        guard let lhsInit = bindings[lhsRef.baseName.text],
-              let lhsCall = lhsInit.as(FunctionCallExprSyntax.self),
-              let rhsInit = bindings[rhsRef.baseName.text],
-              let rhsCall = rhsInit.as(FunctionCallExprSyntax.self) else {
-            return nil
-        }
-        return commutativityFromCalls(lhs: lhsCall, rhs: rhsCall, location: assertion.location)
     }
 
     // MARK: - Shared call-pair check

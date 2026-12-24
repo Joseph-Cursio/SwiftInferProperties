@@ -47,16 +47,7 @@ public enum AssertReduceEquivalenceDetector {
 
     /// Reduce equivalence (`xs.reduce(s, op) == xs.reversed().reduce(s, op)`) asserted by `slice`.
     public static func detect(in slice: SlicedTestBody) -> [DetectedReduceEquivalence] {
-        guard let assertion = slice.assertion else {
-            return []
-        }
-        if let collapsed = detectCollapsed(assertion: assertion) {
-            return [collapsed]
-        }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
-            return [explicit]
-        }
-        return []
+        slice.firstReading(detectCollapsed).map { [$0] } ?? []
     }
 
     // MARK: - Collapsed shape
@@ -194,29 +185,5 @@ public enum AssertReduceEquivalenceDetector {
             collectionBindingName: directShape.collectionName,
             assertionLocation: location
         )
-    }
-
-    // MARK: - Explicit shape
-
-    /// `let lhs = xs.reduce(...); let rhs = xs.reversed().reduce(...);
-    /// XCTAssertEqual(lhs, rhs)` — three-statement shape.
-    private static func detectExplicit(
-        assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> DetectedReduceEquivalence? {
-        guard let operands = assertion.equatedOperands,
-              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
-              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let bindings = propertyRegion.bindingInitializers()
-        guard let lhsInit = bindings[lhsRef.baseName.text],
-              let rhsInit = bindings[rhsRef.baseName.text] else {
-            return nil
-        }
-        if let detected = matchedReduceEquivalence(lhs: lhsInit, rhs: rhsInit, location: assertion.location) {
-            return detected
-        }
-        return matchedReduceEquivalence(lhs: rhsInit, rhs: lhsInit, location: assertion.location)
     }
 }

@@ -35,6 +35,8 @@ extension FunctionCallExprSyntax {
     /// call that genuinely takes an argument is unaffected and no existing match changes.
     var consumedValueExpression: ExprSyntax? {
         if let first = arguments.first?.expression { return first }
+        // `parsed.map { name(for: $0) }`: the closure does the work, so `map` is not the function.
+        guard trailingClosure == nil else { return nil }
         // Zero-argument call: the value can only have arrived through the receiver.
         guard let member = calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
         return member.base
@@ -69,15 +71,25 @@ extension FunctionCallExprSyntax {
         return name != "self" && name.first?.isUppercase != true
     }
 
-    /// Whether this call's first argument is where it writes, rather than what it reads:
-    /// `data.copyBytes(to: buffer)`, `value.encode(to: encoder)`, `text.write(into: file)`.
+    /// Whether this call's first argument says where it writes or reads, and is not itself the value:
+    /// `data.copyBytes(to: buffer)`, `text.write(into: file)`, `String(contentsOf: file)`.
     ///
-    /// A backward function reads what the forward one made. swift-foundation allocates a buffer of
-    /// `size` bytes, copies into it and expects `size` bytes copied, which has the shape
-    /// `copyBytes(allocate(size)) == size` and is no round trip.
-    var writesToFirstArgument: Bool {
+    /// A backward function reads what the forward one made. Two shapes look like that and are not:
+    ///
+    /// ```swift
+    /// let buffer = allocate(size)
+    /// #expect(data.copyBytes(to: buffer) == size)            // writes to the buffer
+    ///
+    /// let file = createTempFile(text)
+    /// importer.importInvalid(into: file)
+    /// #expect(String(contentsOf: file) == text)              // the file was left alone
+    /// ```
+    ///
+    /// The second is how a test says that something in between wrote nothing: all five such tests
+    /// read in 29 repositories did.
+    var firstArgumentIsAPlace: Bool {
         guard let label = arguments.first?.label?.text else { return false }
-        return label == "to" || label == "into"
+        return ["to", "into", "contentsOf", "contentsOfFile", "atPath"].contains(label)
     }
 }
 

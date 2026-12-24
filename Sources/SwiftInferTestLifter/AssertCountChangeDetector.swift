@@ -46,23 +46,12 @@ import SwiftSyntax
 /// about the 10 as much as `take`, so a call given more than its collection
 /// is not read (`FunctionCallExprSyntax.isGivenOneValue`).
 ///
-/// **Out of scope for M5.2:** `result.count` where `result`'s binding
-/// initializer is itself another binding chain rather than a direct
-/// function call; non-`.count` invariants (M9).
+/// **Out of scope for M5.2:** non-`.count` invariants (M9).
 public enum AssertCountChangeDetector {
 
     /// Count invariance (`f(xs).count == xs.count`) asserted by `slice`, collapsed or explicit.
     public static func detect(in slice: SlicedTestBody) -> [DetectedCountInvariance] {
-        guard let assertion = slice.assertion else {
-            return []
-        }
-        if let collapsed = detectCollapsed(assertion: assertion) {
-            return [collapsed]
-        }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
-            return [explicit]
-        }
-        return []
+        slice.firstReading(detectCollapsed).map { [$0] } ?? []
     }
 
     // MARK: - Collapsed shape
@@ -140,63 +129,6 @@ public enum AssertCountChangeDetector {
         return DetectedCountInvariance(
             calleeName: callee,
             inputBindingName: inputRef.baseName.text,
-            assertionLocation: location
-        )
-    }
-
-    // MARK: - Explicit shape
-
-    /// `let result = f(xs); XCTAssertEqual(result.count, xs.count)` —
-    /// two-statement shape. Both assertion sides are bare-ref `.count`;
-    /// one side's binding is a `f(<inputName>)` initializer.
-    private static func detectExplicit(
-        assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> DetectedCountInvariance? {
-        guard let operands = assertion.equatedOperands,
-              let lhsBaseExpr = countMemberBase(of: operands.lhs),
-              let lhsRef = lhsBaseExpr.as(DeclReferenceExprSyntax.self),
-              let rhsBaseExpr = countMemberBase(of: operands.rhs),
-              let rhsRef = rhsBaseExpr.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let bindings = propertyRegion.bindingInitializers()
-        if let detected = explicitCountChange(
-            transformName: lhsRef.baseName.text,
-            inputName: rhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        ) {
-            return detected
-        }
-        return explicitCountChange(
-            transformName: rhsRef.baseName.text,
-            inputName: lhsRef.baseName.text,
-            bindings: bindings,
-            location: assertion.location
-        )
-    }
-
-    /// `transformName`'s binding initializer must be `f(inputName)`.
-    private static func explicitCountChange(
-        transformName: String,
-        inputName: String,
-        bindings: [String: ExprSyntax],
-        location: SwiftInferCore.SourceLocation
-    ) -> DetectedCountInvariance? {
-        guard let transformInit = bindings[transformName],
-              let call = transformInit.as(FunctionCallExprSyntax.self),
-              let callee = call.calledExpression.trailingIdentifierName,
-              !namesSetType(callee),
-              call.isGivenOneValue,
-              let firstArg = call.arguments.first?.expression,
-              let firstArgRef = firstArg.as(DeclReferenceExprSyntax.self),
-              firstArgRef.baseName.text == inputName else {
-            return nil
-        }
-        return DetectedCountInvariance(
-            calleeName: callee,
-            inputBindingName: inputName,
             assertionLocation: location
         )
     }

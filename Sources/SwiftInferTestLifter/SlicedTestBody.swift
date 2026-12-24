@@ -96,12 +96,11 @@ public struct AssertionInvocation {
         self.location = location
     }
 
-    /// The two sides of `XCTAssertEqual(lhs, rhs)` or `#expect(lhs == rhs)`, for a detector that then
-    /// looks up what each side is bound to.
+    /// The two sides of `XCTAssertEqual(lhs, rhs)` or `#expect(lhs == rhs)`, with or without a message.
     var equatedOperands: (lhs: ExprSyntax, rhs: ExprSyntax)? {
         switch kind {
         case .xctAssertEqual:
-            return arguments.count == 2 ? (arguments[0], arguments[1]) : nil
+            return arguments.count >= 2 ? (arguments[0], arguments[1]) : nil
 
         case .expectMacro:
             return arguments.first?.equalityOperands
