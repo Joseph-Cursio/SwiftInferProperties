@@ -11,8 +11,8 @@ struct PartialPassConsumerTests {
 
     // MARK: - docc, end to end from a view model with an action no trial can call
 
-    static let everyActionDriven = "func rename(_ name: String) { presentedAlert = name }"
-    private static let oneActionLeftOut = "func present(_ url: URL) { presentedSheet = url.path }"
+    static let everyActionDriven = "public func rename(_ name: String) { presentedAlert = name }"
+    private static let oneActionLeftOut = "public func present(_ url: URL) { presentedSheet = url.path }"
 
     /// Runs the view-model survey with a canned pass, indexes the target, and hands the package
     /// root to `body`.
@@ -26,10 +26,11 @@ struct PartialPassConsumerTests {
         try """
         import Observation
         @Observable
-        final class PlayerModel {
+        public final class PlayerModel {
             var presentedSheet: String?
             var presentedAlert: String?
-            func reset() { presentedSheet = nil; presentedAlert = nil }
+            public init() {}
+            public func reset() { presentedSheet = nil; presentedAlert = nil }
             \(actions)
         }
         """.write(to: sources.appendingPathComponent("PlayerModel.swift"), atomically: true, encoding: .utf8)

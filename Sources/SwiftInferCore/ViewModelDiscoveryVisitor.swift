@@ -12,11 +12,14 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     private(set) var collected: [String: RawTypeInfo] = [:]
     private let file: String
     private let converter: SourceLocationConverter
+    /// The `#if` branches that the verifier's build leaves out.
+    private let inactiveClauses: Set<SyntaxIdentifier>
     private var typeStack: [String] = []
 
-    init(file: String, converter: SourceLocationConverter) {
+    init(file: String, tree: SourceFileSyntax) {
         self.file = file
-        self.converter = converter
+        self.converter = SourceLocationConverter(fileName: file, tree: tree)
+        self.inactiveClauses = InactiveClauses.of(tree, conditions: InactiveClauses.conditions(forFile: file))
         super.init(viewMode: .sourceAccurate)
     }
 
@@ -134,8 +137,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
         guard let typeName = typeStack.last else { return .skipChildren }
         let modifiers = node.modifiers.map(\.name.text)
-        if modifiers.contains("private") || modifiers.contains("fileprivate")
-            || modifiers.contains("static") || modifiers.contains("class") {
+        if modifiers.contains("static") || modifiers.contains("class") {
             return .skipChildren
         }
         // Need a body to analyse mutation; protocol requirements / stubs skip.
@@ -154,6 +156,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
                 typeText: param.type.trimmedDescription
             )
         }
+        let walker = ViewModelMethodBodyWalker.walking(body)
         let method = RawMethod(
             // The identifier, not its spelling: ``func `add`()`` and `func add(x:)` are one name
             // (#693). `TokenSyntax.text` keeps the backticks; an operator has no identifier.
@@ -164,13 +167,61 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             isAsync: effects?.asyncSpecifier != nil,
             isThrows: effects?.throwsClause != nil,
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
-            signals: ViewModelMethodBodyWalker.signals(for: body)
+            isPrivate: Self.isPrivate(node),
+            obstacles: declaredObstacles(of: node),
+            file: file,
+            signals: walker.signals,
+            taskSignals: walker.taskSignals
         )
         collected[typeName, default: RawTypeInfo()].methods.append(method)
         return .skipChildren
     }
 
     // MARK: - Detection helpers
+
+    /// `private` or `fileprivate`, by its own modifier or, when it has none, its extension's.
+    static func isPrivate(_ method: FunctionDeclSyntax) -> Bool {
+        ["private", "fileprivate"].contains(accessLevel(of: method))
+    }
+
+    /// The obstacles that show in the declaration. `resolveActions` adds the one that takes the body.
+    private func declaredObstacles(of method: FunctionDeclSyntax) -> Set<ViewModelActionObstacle> {
+        var obstacles: Set<ViewModelActionObstacle> = []
+        if !["public", "open"].contains(Self.accessLevel(of: method)) { obstacles.insert(.notPublic) }
+        if UncallableDeclaration.isWithdrawn(method) { obstacles.insert(.unavailable) }
+        if isInactive(method) { obstacles.insert(.notCompiled) }
+        // An `async` action is driven with `await`, which can reach the actor.
+        if method.signature.effectSpecifiers?.asyncSpecifier == nil, let actor = Self.globalActor(of: method) {
+            obstacles.insert(actor == "MainActor" ? .mainActor : .globalActor)
+        }
+        return obstacles
+    }
+
+    private func isInactive(_ method: FunctionDeclSyntax) -> Bool {
+        guard !inactiveClauses.isEmpty else { return false }
+        return sequence(first: Syntax(method), next: \.parent).contains { inactiveClauses.contains($0.id) }
+    }
+
+    /// By its own isolation or, when it has none, its extension's.
+    private static func globalActor(of method: FunctionDeclSyntax) -> String? {
+        if let own = FunctionScannerVisitor.globalActor(of: method.attributes) { return own }
+        if method.modifiers.contains(where: { $0.name.text == "nonisolated" }) { return nil }
+        return enclosingExtension(of: method).flatMap { FunctionScannerVisitor.globalActor(of: $0.attributes) }
+    }
+
+    private static func accessLevel(of method: FunctionDeclSyntax) -> String {
+        let levels: Set<String> = ["private", "fileprivate", "internal", "package", "public", "open"]
+        func level(in modifiers: DeclModifierListSyntax?) -> String? {
+            modifiers?.first { levels.contains($0.name.text) }?.name.text
+        }
+        return level(in: method.modifiers) ?? level(in: enclosingExtension(of: method)?.modifiers) ?? "internal"
+    }
+
+    private static func enclosingExtension(of method: FunctionDeclSyntax) -> ExtensionDeclSyntax? {
+        var ancestor = method.parent
+        while let node = ancestor, !node.isProtocol(DeclGroupSyntax.self) { ancestor = node.parent }
+        return ancestor?.as(ExtensionDeclSyntax.self)
+    }
 
     /// `@Observable` macro attribute, or `: ObservableObject` conformance.
     static func observability(

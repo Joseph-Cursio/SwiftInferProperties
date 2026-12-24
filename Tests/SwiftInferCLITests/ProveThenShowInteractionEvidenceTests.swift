@@ -98,17 +98,18 @@ struct ProveThenShowInteractionEvidenceTests {
             .write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         try """
         import Observation
-        @Observable final class PlayerModel {
+        @Observable public final class PlayerModel {
             var presentedSheet: String?
             var presentedAlert: String?
-            func reset() { presentedSheet = nil; presentedAlert = nil }
-            func rename(_ name: String) { presentedAlert = name }
+            public init() {}
+            public func reset() { presentedSheet = nil; presentedAlert = nil }
+            public func rename(_ name: String) { presentedAlert = name }
         }
-        @Observable final class SealedModel {
+        @Observable public final class SealedModel {
             var presentedSheet: String?
             var presentedAlert: String?
-            init(token: Int) {}
-            func close() { presentedSheet = nil }
+            public init(token: Int) {}
+            public func close() { presentedSheet = nil }
         }
         protocol ProfileViewProtocol { func display(_ text: String) }
         final class ProfilePresenter {
