@@ -20,7 +20,7 @@ extension ConvertCounterexampleEngine {
     static func renderIdempotence(_ args: Args) throws -> String {
         guard let values = args.operandCounterexample else {
             return LiftedTestEmitter.idempotentRegression(
-                funcName: args.callee, typeName: args.type, inputSource: args.counterexample
+                funcName: args.callee, typeName: args.type, inputSource: args.counterexample, call: args.call
             )
         }
         return LiftedTestEmitter.operandIdempotentRegression(

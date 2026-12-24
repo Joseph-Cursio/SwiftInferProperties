@@ -22,6 +22,8 @@ public enum ConvertCounterexampleEngine {
         public var counterexample: String
         /// The second value of an idempotence law with one, `a.merge(b).merge(b) == a.merge(b)`.
         public var operand: String?
+        /// How the law calls `callee`; `nil` calls it as a function.
+        public var call: LiftedTestEmitter.LawCall?
         public var reverseCallee: String?
         public var identityElement: String?
         public var seedSource: String?
@@ -34,6 +36,7 @@ public enum ConvertCounterexampleEngine {
             type: String,
             counterexample: String,
             operand: String? = nil,
+            call: LiftedTestEmitter.LawCall? = nil,
             reverseCallee: String? = nil,
             identityElement: String? = nil,
             seedSource: String? = nil,
@@ -45,6 +48,7 @@ public enum ConvertCounterexampleEngine {
             self.type = type
             self.counterexample = counterexample
             self.operand = operand
+            self.call = call
             self.reverseCallee = reverseCallee
             self.identityElement = identityElement
             self.seedSource = seedSource
@@ -151,7 +155,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.monotonicRegression(
             funcName: args.callee,
             tupleType: "(\(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 
@@ -168,7 +173,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.commutativeRegression(
             funcName: args.callee,
             tupleType: "(\(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 
@@ -176,7 +182,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.associativeRegression(
             funcName: args.callee,
             tripleType: "(\(args.type), \(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 

@@ -297,7 +297,7 @@ extension SwiftInferCommand.Verify {
         do {
             args = try regressionArgs(entry: entry, calls: calls, detail: detail, allShapes: allShapes)
         } catch {
-            let reason = (error as? OperandRegressionDecline)?.reason ?? "\(error)"
+            let reason = (error as? RegressionDecline)?.reason ?? "\(error)"
             diagnostic(
                 "note: \(entry.primaryFunctionName) was refuted, but no regression test is banked: \(reason)"
             )
@@ -310,35 +310,6 @@ extension SwiftInferCommand.Verify {
                 packageRoot: packageRoot
             ) else { return nil }
         return path
-    }
-
-    /// The law and the values `emitRegressionTest` banks.
-    private static func regressionArgs(
-        entry: SemanticIndexEntry,
-        calls: ResolvedCalls,
-        detail: DefaultFailDetail,
-        allShapes: [String: IndexedTypeShape]
-    ) throws -> ConvertCounterexampleEngine.Args {
-        // The question the emitter and the report ask, so the banked law is the one that was checked.
-        if operandCallDescription(entry) != nil {
-            return try operandRegressionArgs(
-                entry: entry, callee: calls.rendererForwardName, detail: detail, allShapes: allShapes
-            )
-        }
-        return ConvertCounterexampleEngine.Args(
-            template: entry.templateName,
-            callee: calls.rendererForwardName,
-            // The type the law QUANTIFIES OVER, which is the declaring type only when the forward
-            // half is the receiver — see `roundTripDomainCarrier`. Passing `typeName` bound the
-            // regression stub's `value` to the carrier while the verifier generated the parameter
-            // type, so the two disagreed about the law's domain and the stub could not compile
-            // (#249). #236 fixed this on the verify side and did not reach here.
-            type: roundTripDomainCarrier(entry: entry) ?? entry.typeName ?? "(none)",
-            // Prefer the minimal (shrunk) counterexample; fall back to the first
-            // failing input when the carrier wasn't shrinkable.
-            counterexample: detail.shrink?.minimal ?? detail.input,
-            reverseCallee: entry.templateName == "round-trip" ? calls.rendererInverseName : nil
-        )
     }
 
     private static func roundTripStubBundle(

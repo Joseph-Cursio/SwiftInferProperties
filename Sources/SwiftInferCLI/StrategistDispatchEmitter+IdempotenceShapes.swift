@@ -58,6 +58,7 @@ extension StrategistDispatchEmitter {
                 print("VERIFY_DEFAULT_INPUT: \\(value)")
                 print("VERIFY_DEFAULT_FORWARD: \\(onceResult)")
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceResult)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: value))")
         \(shrink)
                 exit(1)
             }
@@ -125,6 +126,7 @@ extension StrategistDispatchEmitter {
                 print("VERIFY_DEFAULT_INPUT: \\(value)")
                 print("VERIFY_DEFAULT_FORWARD: \\(onceCopy)")
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceCopy)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: value))")
                 exit(1)
             }
         }
@@ -168,6 +170,7 @@ extension StrategistDispatchEmitter {
                 print("VERIFY_DEFAULT_INPUT: \\(value)")
                 print("VERIFY_DEFAULT_FORWARD: \\(onceResult)")
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceResult)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: value))")
                 exit(1)
             }
         }

@@ -99,6 +99,10 @@ public struct DefaultFailDetail: Equatable, Sendable {
     public let shrink: ShrinkTrace?
     /// The receiver and the operand apart, for a law with both; `nil` for every other law.
     public let operandValues: OperandValues?
+    /// `input` as `String(reflecting:)` printed it, which can be read back as Swift; a pair or a triple
+    /// is a tuple. `nil` for a law with an operand, and from a stub that prints `input` alone.
+    /// Superseded by `shrink`, whose phase may add the subject's own output to it.
+    public let inputSource: String?
 
     public init(
         trial: Int,
@@ -106,7 +110,8 @@ public struct DefaultFailDetail: Equatable, Sendable {
         forwardResult: String,
         inverseResult: String,
         shrink: ShrinkTrace? = nil,
-        operandValues: OperandValues? = nil
+        operandValues: OperandValues? = nil,
+        inputSource: String? = nil
     ) {
         self.trial = trial
         self.input = input
@@ -114,6 +119,7 @@ public struct DefaultFailDetail: Equatable, Sendable {
         self.inverseResult = inverseResult
         self.shrink = shrink
         self.operandValues = operandValues
+        self.inputSource = inputSource
     }
 }
 
@@ -245,7 +251,8 @@ public enum VerifyResultParser {
                 forwardResult: forwardResult,
                 inverseResult: inverseResult ?? "(missing)",
                 shrink: shrunk.map { ShrinkTrace(minimal: $0, steps: shrinkSteps) },
-                operandValues: operandValues(in: lines)
+                operandValues: operandValues(in: lines),
+                inputSource: printedValue(forMarker: "VERIFY_DEFAULT_INPUT_SOURCE:", in: lines)
             )
         )
     }
