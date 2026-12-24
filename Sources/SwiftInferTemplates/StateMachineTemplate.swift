@@ -48,27 +48,32 @@ public enum StateMachineTemplate {
             },
             carrier: { $0.forward.containingTypeName },
             carrierType: { $0.forward.containingTypeName },
-            caveats: { _ in Self.makeCaveats() }
+            caveats: { pair in Self.makeCaveats(for: pair) }
         )
     }
 
-    static func makeCaveats() -> [String] {
-        [
-            "THE ROUND TRIP is the obvious law — go in, come back, and the state is unchanged — and "
-                + "it is the weaker of the two. It rejects a `navigateUp` that trims one path "
-                + "component too many, or one too few.",
+    /// Worded in the pair's own functions. The advice prints on every subject, so an example drawn from
+    /// one of them (`currentPath`, "the root") reads as a claim about a type that has neither (#767).
+    static func makeCaveats(for pair: InverseMutatorPair) -> [String] {
+        let forward = "`\(pair.forward.inferenceDisplayName)`"
+        let backward = "`\(pair.backward.inferenceDisplayName)`"
+        return [
+            "THE ROUND TRIP is the obvious law — call \(forward), then \(backward), and the state is "
+                + "unchanged — and it is the weaker of the two. It rejects a \(backward) that undoes "
+                + "too much, or too little.",
             "THE INVARIANT IS THE ONE WORTH HAVING: state a predicate that must hold in EVERY "
-                + "reachable state (`currentPath` always ends in a separator; it never escapes the "
-                + "root), then check it after every step of a GENERATED sequence of moves. A "
-                + "round-trip test checked by hand on one path passes; the invariant over fifty "
-                + "random moves is what reaches the state you would never have thought to construct.",
-            "MIND THE PRECONDITION. `navigateUp` at the root is either a no-op or an error, and which "
-                + "one it is must be *decided* rather than discovered: a sequence generator that can "
-                + "propose an illegal move needs a guard, or the property fails on the harness rather "
-                + "than on the code.",
-            "This law does not need the moves to be pure — they may reload from the network. It "
+                + "reachable state (a relation between stored properties, or a bound one of them never "
+                + "crosses), then check it after every step of a GENERATED sequence of \(forward) and "
+                + "\(backward) calls. A round-trip test checked by hand on one input passes; the "
+                + "invariant over fifty random moves is what reaches the state you would never have "
+                + "thought to construct.",
+            "MIND THE PRECONDITION. \(backward) with nothing to undo is either a no-op or an error, and "
+                + "which one it is must be *decided* rather than discovered: a sequence generator that "
+                + "can propose an illegal move needs a guard, or the property fails on the harness "
+                + "rather than on the code.",
+            "This law does not need the moves to be pure — they may do I/O. It "
                 + "quantifies over the STATE they leave behind, so fake the I/O and assert on the "
-                + "state; that is what makes an impure view model property-testable at all.",
+                + "state; that is what makes an impure type property-testable at all.",
         ]
     }
 }
