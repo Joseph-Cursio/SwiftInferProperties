@@ -54,7 +54,8 @@ struct RawStoredField: Equatable {
 }
 
 /// One instance method gathered during the scan, with its precomputed
-/// body mutation signals.
+/// body mutation signals. Private ones are kept to resolve their callers;
+/// `ViewModelDiscoverer.resolveActions` never returns them.
 struct RawMethod: Equatable {
     let name: String
     let parameterTypes: [String]
@@ -69,6 +70,9 @@ struct RawMethod: Equatable {
     /// gate can apply the conjunction. Defaults to `false` so signal-only
     /// fabrication sites stay terse.
     var isClockDeterministic: Bool = false
+    /// `private` or `fileprivate`, so callable only from `file`.
+    let isPrivate: Bool
+    let file: String
     let signals: ViewModelMethodSignals
 }
 
@@ -91,7 +95,9 @@ struct RawMethod: Equatable {
 ///
 /// **Action heuristic (two-pass).** A method is an action if it mutates
 /// state directly (assigns a stored field, or calls a curated mutator on
-/// one) OR transitively (calls another action). Pure queries (no
+/// one) OR transitively (calls another action, or a private helper that
+/// changes state). A private method is never an action itself, since nothing
+/// outside its file can call it. Pure queries (no
 /// mutation, e.g. computed-value helpers) are excluded. This is a
 /// prototype heuristic — body-level data-flow, not type-checked — and
 /// stays conservative + curated like the algebraic vocabulary lists.
@@ -236,34 +242,40 @@ public enum ViewModelDiscoverer {
     }
 
     /// Two-pass action resolution: seed with direct mutators, then add
-    /// methods that transitively drive an action until the set is stable.
+    /// methods that transitively drive one until the set is stable. A private
+    /// mutator makes its callers actions without being one. Were it ignored, a
+    /// method that changes state only through it would be neither driven by a
+    /// verifier nor named as left out, and an invariant it breaks could pass.
     /// Internal (not `private`) so `ConventionRoleDiscoverer` reuses the same
     /// action alphabet resolution for VIPER/MVP roles.
     static func resolveActions(
         methods: [RawMethod],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        let ownNames = Set(methods.map(\.name))
         func directlyMutates(_ method: RawMethod) -> Bool {
             !method.signals.assignedRoots.isDisjoint(with: storedNames)
                 || !method.signals.mutatorCallReceivers.isDisjoint(with: storedNames)
         }
-        var actionNames = Set(methods.filter(directlyMutates).map(\.name))
+        // Calls are matched by name, so the two kinds stay apart: a query
+        // that shares its name with a private mutator is still a query.
+        var actionNames: Set<String> = []
+        var helperNames: [String: Set<String>] = [:]
+        func changesState(_ method: RawMethod) -> Bool {
+            let reachable = actionNames.union(helperNames[method.file] ?? [])
+            return directlyMutates(method) || !method.signals.calledMethodNames.isDisjoint(with: reachable)
+        }
         var changed = true
         while changed {
             changed = false
-            for method in methods where !actionNames.contains(method.name) {
-                let drivesAction = !method.signals.calledMethodNames
-                    .intersection(ownNames)
-                    .isDisjoint(with: actionNames)
-                if drivesAction {
-                    actionNames.insert(method.name)
-                    changed = true
-                }
+            for method in methods where changesState(method) {
+                let isNew = method.isPrivate
+                    ? helperNames[method.file, default: []].insert(method.name).inserted
+                    : actionNames.insert(method.name).inserted
+                changed = changed || isNew
             }
         }
         return methods
-            .filter { actionNames.contains($0.name) }
+            .filter { !$0.isPrivate && actionNames.contains($0.name) }
             .map { method in
                 ViewModelAction(
                     name: method.name,

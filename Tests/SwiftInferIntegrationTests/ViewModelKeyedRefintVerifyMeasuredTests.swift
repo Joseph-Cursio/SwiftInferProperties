@@ -92,6 +92,33 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
         #expect(outcomes.count == 2)
     }
 
+    /// The dangling id is set two private helpers deep. Discovery skipped private methods, so
+    /// `selectGhost()` was never run and this read VERIFIED.
+    @Test("a method that breaks the invariant only through private helpers is run and refuted")
+    func surveyRefutesThroughPrivateHelpers() throws {
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vm-private-helper-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let module = "HelperCorpus"
+        let packageRoot = try CorpusPackager.package(
+            moduleName: module,
+            fromSourcesDirectory: Self.corpusDirectory
+                .deletingLastPathComponent()
+                .appendingPathComponent("viewmodel-private-helper-corpus"),
+            into: parent
+        )
+        let render = try ViewModelVerifyInteractionSurvey.runLive(
+            sourceDirectory: packageRoot.appendingPathComponent("Sources/\(module)"),
+            userModuleName: module,
+            packageRoot: packageRoot,
+            workdirRoot: packageRoot
+        )
+        #expect(render.contains("HelperPlaylistModel.referential-integrity (selectedTrackID): REFUTED"), "\(render)")
+        let outcomes = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records.map(\.outcome)
+        #expect(outcomes == [.measuredDefaultFails])
+    }
+
     static func makeInputs(
         _ candidate: ViewModelCandidate,
         predicate: String

@@ -91,6 +91,16 @@ struct ViewModelPartialCoverageTests {
         #expect(row.hasSuffix("VERIFIED (100 trials) — \(Self.disclosure)"), "\(row)")
     }
 
+    @Test("an action that changes state only through a private helper is named when it can't be called")
+    func helperOnlyActionIsDisclosed() throws {
+        let survey = try Self.survey(actions: """
+        func load() async { begin() }
+                private func begin() { isLoading = true }
+        """)
+        #expect(survey.rows.count == Self.families.count)
+        #expect(survey.rows.allSatisfy { $0.hasSuffix("explored 1 of 2 action types (excluded: load (async))") })
+    }
+
     @Test("the evidence records the real count and names the actions")
     func evidenceDiscloses() throws {
         let records = try Self.survey(actions: Self.partialActions).records

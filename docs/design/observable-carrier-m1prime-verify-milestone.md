@@ -157,8 +157,20 @@ Two findings the diff surfaced:
 > evidence carries the same text and the matching `excludedActionCount`. Until then every record said 0,
 > so a partial pass could lift cardinality and biconditional past the `.possible` pin that is meant
 > to need full coverage. Records written before this still say 0: re-run `verify-interaction --all`
-> to replace them. The count covers the actions discovery *found*: a method that changes state only
-> through a private helper isn't one, so it is still neither driven nor named.
+> to replace them. The count covers the actions discovery *found*. Until the fix below, a method that
+> changes state only through a private helper wasn't one, so it was neither driven nor named.
+>
+> **Private helpers are followed since 2026-12-23.** `ViewModelDiscoveryVisitor` skipped `private` and
+> `fileprivate` methods, so `selectGhost() { choose(999) }` over a private `choose(_:)` was not an
+> action, and a referential-integrity row it breaks read `VERIFIED (100 trials)`. Private methods are
+> now recorded to resolve their callers, through any chain of helpers and only within their own file,
+> and are never actions themselves. A member of a `private extension` counts as private; it used to be
+> taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
+> rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
+>
+> **Still not found, so neither driven nor named:** a change made only through a subscript
+> (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a
+> property's setter or observer, or a method inherited from a superclass or a protocol extension.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no

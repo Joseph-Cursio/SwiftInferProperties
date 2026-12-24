@@ -134,8 +134,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
         guard let typeName = typeStack.last else { return .skipChildren }
         let modifiers = node.modifiers.map(\.name.text)
-        if modifiers.contains("private") || modifiers.contains("fileprivate")
-            || modifiers.contains("static") || modifiers.contains("class") {
+        if modifiers.contains("static") || modifiers.contains("class") {
             return .skipChildren
         }
         // Need a body to analyse mutation; protocol requirements / stubs skip.
@@ -164,6 +163,8 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             isAsync: effects?.asyncSpecifier != nil,
             isThrows: effects?.throwsClause != nil,
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
+            isPrivate: Self.isPrivate(node),
+            file: file,
             signals: ViewModelMethodBodyWalker.signals(for: body)
         )
         collected[typeName, default: RawTypeInfo()].methods.append(method)
@@ -171,6 +172,19 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     }
 
     // MARK: - Detection helpers
+
+    /// `private` or `fileprivate`, by its own modifier or, when it has none, its extension's.
+    static func isPrivate(_ method: FunctionDeclSyntax) -> Bool {
+        let levels: Set<String> = ["private", "fileprivate", "internal", "package", "public", "open"]
+        if let own = method.modifiers.first(where: { levels.contains($0.name.text) }) {
+            return own.name.text == "private" || own.name.text == "fileprivate"
+        }
+        var ancestor = method.parent
+        while let node = ancestor, !node.isProtocol(DeclGroupSyntax.self) { ancestor = node.parent }
+        return ancestor?.as(ExtensionDeclSyntax.self)?.modifiers.contains {
+            ["private", "fileprivate"].contains($0.name.text)
+        } ?? false
+    }
 
     /// `@Observable` macro attribute, or `: ObservableObject` conformance.
     static func observability(
