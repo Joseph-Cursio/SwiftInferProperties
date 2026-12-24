@@ -204,10 +204,9 @@ public enum AssertReduceEquivalenceDetector {
         assertion: AssertionInvocation,
         propertyRegion: [CodeBlockItemSyntax]
     ) -> DetectedReduceEquivalence? {
-        guard assertion.kind == .xctAssertEqual,
-              assertion.arguments.count == 2,
-              let lhsRef = assertion.arguments[0].as(DeclReferenceExprSyntax.self),
-              let rhsRef = assertion.arguments[1].as(DeclReferenceExprSyntax.self) else {
+        guard let operands = assertion.equatedOperands,
+              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
+              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
         let bindings = propertyRegion.bindingInitializers()

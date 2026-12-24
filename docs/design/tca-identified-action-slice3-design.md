@@ -131,6 +131,11 @@ the value-type–synthesis work cycle 123 measured at low reach (~2/99). So:
 This should be stated plainly in the slice's verdict annotation, exactly as
 cycles 124–125 required the excluded set to be disclosed.
 
+> **Done 2026-12-24, and it was not only a wording gap.** The verdict said nothing
+> until then, and the case counted as fully covered. It now reads `partly tried:
+> rows (only one .element)`, and such a pass no longer lifts the
+> cardinality / biconditional pin or reaches `docc`.
+
 ## Reach reality-check
 
 Cycle 123 counted `nested-X.Action = 72` as the biggest blocker, but that bucket

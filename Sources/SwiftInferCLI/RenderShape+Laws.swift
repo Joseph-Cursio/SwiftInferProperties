@@ -26,10 +26,10 @@ extension RenderShape {
     ///
     /// Not in `byTemplateName`: the template is still `idempotence`, and the unary record described
     /// a law with no second value (#766). `composeOperandIdempotencePass` prints the two values as
-    /// `… | operand: …`, so the expressions use those names. It compares with `!=`, hence the framing.
+    /// `… | operand: …`, so the expressions use those names.
     static func operandIdempotence(_ operandCall: String) -> RenderShape {
         RenderShape(
-            framing: .exactEquation,
+            framing: .equation,
             subject: { "operand idempotence on \($0.forwardName) over \($0.carrierType)" },
             forward: { _ in "input.\(operandCall)" },
             inverse: { _ in "input.\(operandCall).\(operandCall)" },

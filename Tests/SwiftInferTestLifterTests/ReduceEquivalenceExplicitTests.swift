@@ -113,8 +113,8 @@ struct ReduceEquivalenceExplicitTests {
         #expect(detections.isEmpty)
     }
 
-    @Test("Explicit form is XCTest-only (mirrors M2.1 posture); #expect with bindings is not detected")
-    func explicitSwiftTestingRejected() {
+    @Test("Explicit form with #expect is detected")
+    func explicitSwiftTesting() {
         let source = """
         import Testing
         struct T {
@@ -128,6 +128,6 @@ struct ReduceEquivalenceExplicitTests {
         }
         """
         let detections = detectReduceEquivalence(in: source)
-        #expect(detections.isEmpty)
+        #expect(detections.map(\.opCalleeName) == ["+"])
     }
 }

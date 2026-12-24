@@ -42,6 +42,44 @@ struct ActionAlphabetScannerTests {
         }
     }
 
+    @Test(
+        "An Action nested in any kind of type is found",
+        arguments: [
+            "class Feature", "actor Feature", "extension Feature", "extension App.Feature",
+            "struct App { struct Feature",
+        ]
+    )
+    func nestedInAnyType(declaration: String) throws {
+        let closing = declaration.contains("{") ? " }" : ""
+        try withSource("\(declaration) { enum Action { case load(Int) } }\(closing)") { dir in
+            let specs = ActionAlphabetScanner.scan(directory: dir, actionTypeName: "Feature.Action")
+            #expect(specs.map(\.name) == ["load"])
+        }
+    }
+
+    @Test("A name that starts with its module finds the enum")
+    func moduleQualifiedName() throws {
+        try withSource("struct Feature { enum Action { case tap } }") { dir in
+            let specs = ActionAlphabetScanner.scan(directory: dir, actionTypeName: "MyApp.Feature.Action")
+            #expect(specs.map(\.name) == ["tap"])
+        }
+    }
+
+    @Test("The enum the name spells wins over an earlier one nested deeper")
+    func exactMatchWins() throws {
+        try withSource(
+            """
+            extension Checkout.Feature { enum Action { case wrongOne } }
+            struct Legacy { enum AppAction { case wrongOne } }
+            struct Feature { enum Action { case tap } }
+            enum AppAction { case load }
+            """
+        ) { dir in
+            #expect(ActionAlphabetScanner.scan(directory: dir, actionTypeName: "Feature.Action").map(\.name) == ["tap"])
+            #expect(ActionAlphabetScanner.scan(directory: dir, actionTypeName: "AppAction").map(\.name) == ["load"])
+        }
+    }
+
     @Test("Nested enum by dotted name matches only within the enclosing type")
     func nestedDottedName() throws {
         try withSource(

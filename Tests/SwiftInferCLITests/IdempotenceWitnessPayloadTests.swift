@@ -55,11 +55,16 @@ struct IdempotenceWitnessPayloadTests {
         )
     }
 
-    private func emit(witnessPredicate: String, alphabet: [ActionCaseSpec]) throws -> String {
+    private func emit(
+        witnessPredicate: String,
+        alphabet: [ActionCaseSpec],
+        seedTraces: [ActionSequenceStubEmitter.SeedTrace] = []
+    ) throws -> String {
         try ActionSequenceStubEmitter.emit(ActionSequenceStubEmitter.Inputs(
             candidate: tcaCandidate(),
             userModuleName: "Feature",
             invariant: idempotenceInvariant(predicate: witnessPredicate),
+            seedTraces: seedTraces,
             actionAlphabet: alphabet
         ))
     }
@@ -68,9 +73,49 @@ struct IdempotenceWitnessPayloadTests {
     func payloadBearingWitnessSynthesized() throws {
         let alphabet = [ActionCaseSpec(name: "select", parameters: [ActionParam(label: nil, type: "Int")])]
         let source = try emit(witnessPredicate: ".select", alphabet: alphabet)
-        // The witness is applied with a canned Int, not the bare (uncompilable) `.select`.
-        #expect(source.contains("action: .select(0)"))
+        // Applied with the canned Int and with sampled ones, never the bare (uncompilable) `.select`.
+        #expect(source.contains("reduce(into: &twice, action: .select(0))"))
+        #expect(source.contains("let witnessGen = Gen<Int>.int().map(Feature.Action.select)"))
+        #expect(source.contains("reduce(into: &twice, action: witness)"))
         #expect(!source.contains("action: .select)"))
+        // The refutation names the payload that broke it.
+        #expect(source.contains("violated for \\(witness)\""))
+        // A State holding a NaN equals nothing, itself included. Only a sample is excused for it, so
+        // a State that always holds one still can't pass.
+        #expect(source.components(separatedBy: "precondition(once != once || once == twice, ").count == 2)
+        #expect(source.components(separatedBy: "precondition(once == twice, ").count == 2)
+    }
+
+    @Test("A mined trace keeps the canned value: its State may be one the sequences never reach")
+    func minedTraceKeepsCannedWitness() throws {
+        let source = try emit(
+            witnessPredicate: ".select",
+            alphabet: [ActionCaseSpec(name: "select", parameters: [ActionParam(label: nil, type: "Int")])],
+            seedTraces: [.init(initialState: "Feature.State(items: [1])", actions: ["reset"])]
+        )
+        let loops = source.components(separatedBy: "for sequenceIndex in")
+        #expect(loops.count == 2)
+        #expect(loops[0].contains("reduce(into: &twice, action: .select(0))"))
+        #expect(!loops[0].contains("for witness in"))
+        #expect(loops[1].contains("for witness in witnesses {"))
+    }
+
+    @Test("Sampling leaves the action sequences alone: its draws come from another generator state")
+    func samplingLeavesSequencesAlone() throws {
+        let alphabet = [ActionCaseSpec(name: "select", parameters: [ActionParam(label: nil, type: "Int")])]
+        let source = try emit(witnessPredicate: ".select", alphabet: alphabet)
+        #expect(source.contains("witnessGen.run(using: &witnessRNG)"))
+        #expect(source.components(separatedBy: "using: &rng)").count == 2)
+    }
+
+    @Test("A canned String keeps the message a single string literal")
+    func stringPayloadIsEscapedInMessage() throws {
+        let source = try emit(
+            witnessPredicate: ".rename",
+            alphabet: [ActionCaseSpec(name: "rename", parameters: [ActionParam(label: nil, type: "String")])]
+        )
+        #expect(source.contains(#"action: .rename(""))"#))
+        #expect(source.contains(#"violated for .rename(\"\")")"#))
     }
 
     @Test("Labeled payload keeps the label in the synthesized witness")
@@ -88,21 +133,23 @@ struct IdempotenceWitnessPayloadTests {
             alphabet: [ActionCaseSpec(name: "reset", parameters: [])]
         )
         #expect(source.contains("action: .reset)"))
+        #expect(!source.contains("witness"))
     }
 
     @Test("Non-defaultable payload falls back to the bare predicate (no regression)")
     func nonDefaultablePayloadFallback() throws {
         let param = ActionParam(label: nil, type: "Color")
-        let alphabet = [ActionCaseSpec(name: "select", parameters: [param])]
-        let source = try emit(witnessPredicate: ".select", alphabet: alphabet)
-        // Color isn't defaultable → unchanged bare `.select` (today's
-        // build-fails→coverage-pending behavior; a pre-build gate is a follow-up).
-        #expect(source.contains("action: .select)"))
+        let alphabet = [ActionCaseSpec(name: "paint", parameters: [param])]
+        let source = try emit(witnessPredicate: ".paint", alphabet: alphabet)
+        // Color isn't defaultable → unchanged bare `.paint` (build fails →
+        // coverage-pending; the pre-build gate normally skips it first).
+        #expect(source.contains("action: .paint)"))
     }
 
     @Test("Empty alphabet leaves the witness bare (no regression for callers without an alphabet)")
     func emptyAlphabetFallback() throws {
         let source = try emit(witnessPredicate: ".select", alphabet: [])
         #expect(source.contains("action: .select)"))
+        #expect(!source.contains("for witness in"))
     }
 }

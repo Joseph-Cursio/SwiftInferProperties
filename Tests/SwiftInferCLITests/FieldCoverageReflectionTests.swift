@@ -54,7 +54,8 @@ struct ExhaustiveInitializerAgreementTests {
             storedMembers: [IndexedTypeShape.StoredMember(name: "a", typeName: "Int")],
             hasUserInit: true,
             initializers: [IndexedTypeShape.InitializerSignature(parameters: [])],
-            enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")]
+            enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")],
+            constantDefaults: ["b": .literal]
         )
         let exhaustive = IndexedTypeShape(
             everyColumn: .required,
@@ -65,7 +66,8 @@ struct ExhaustiveInitializerAgreementTests {
             storedMembers: [IndexedTypeShape.StoredMember(name: "a", typeName: "Int")],
             hasUserInit: true,
             initializers: [IndexedTypeShape.InitializerSignature(parameters: [])],
-            enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")]
+            enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")],
+            constantDefaults: ["b": .literal]
         )
         #expect(ergonomic == exhaustive, "the two initializers disagree — the delegation is wrong")
     }
@@ -109,7 +111,8 @@ struct ExhaustiveInitializerAgreementTests {
         let spelled = IndexedTypeShape(
             everyColumn: .required,
             name: "T", kind: .struct, inheritedTypes: [], hasUserGen: false,
-            storedMembers: [], hasUserInit: false, initializers: [], enumCases: []
+            storedMembers: [], hasUserInit: false, initializers: [], enumCases: [],
+            constantDefaults: [:]
         )
         #expect(defaulted == spelled)
     }
@@ -204,7 +207,8 @@ struct FieldCoverageReflectionTests {
                 storedMembers: [IndexedTypeShape.StoredMember(name: "a", typeName: "Int")],
                 hasUserInit: true,
                 initializers: [IndexedTypeShape.InitializerSignature(parameters: [])],
-                enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")]
+                enumCases: [IndexedTypeShape.EnumCase(name: "`struct`")],
+                constantDefaults: ["b": .literal]
             ),
             "IndexedTypeShape"
         )

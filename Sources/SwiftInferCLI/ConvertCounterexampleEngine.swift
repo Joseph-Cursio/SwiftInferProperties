@@ -20,6 +20,10 @@ public enum ConvertCounterexampleEngine {
         public var callee: String
         public var type: String
         public var counterexample: String
+        /// The second value of an idempotence law with one, `a.merge(b).merge(b) == a.merge(b)`.
+        public var operand: String?
+        /// How the law calls `callee`; `nil` calls it as a function.
+        public var call: LiftedTestEmitter.LawCall?
         public var reverseCallee: String?
         public var identityElement: String?
         public var seedSource: String?
@@ -31,6 +35,8 @@ public enum ConvertCounterexampleEngine {
             callee: String,
             type: String,
             counterexample: String,
+            operand: String? = nil,
+            call: LiftedTestEmitter.LawCall? = nil,
             reverseCallee: String? = nil,
             identityElement: String? = nil,
             seedSource: String? = nil,
@@ -41,6 +47,8 @@ public enum ConvertCounterexampleEngine {
             self.callee = callee
             self.type = type
             self.counterexample = counterexample
+            self.operand = operand
+            self.call = call
             self.reverseCallee = reverseCallee
             self.identityElement = identityElement
             self.seedSource = seedSource
@@ -92,6 +100,9 @@ public enum ConvertCounterexampleEngine {
 
     /// The regression test stub for `args`' counterexample; throws for an unknown `--template`.
     public static func renderRegressionStub(args: Args) throws -> String {
+        if args.operand != nil, args.template != "idempotence" {
+            throw ValidationError("--operand applies only to --template 'idempotence'")
+        }
         if let stub = try renderUnaryTemplate(args) {
             return stub
         }
@@ -109,7 +120,7 @@ public enum ConvertCounterexampleEngine {
     /// caller falls through to `renderBinaryTemplate`.
     private static func renderUnaryTemplate(_ args: Args) throws -> String? {
         switch args.template {
-        case "idempotence": return renderIdempotence(args)
+        case "idempotence": return try renderIdempotence(args)
         case "round-trip": return try renderRoundTrip(args)
         case "invariant-preservation": return try renderInvariantPreservation(args)
         case "identity-element": return try renderIdentityElement(args)
@@ -131,12 +142,6 @@ public enum ConvertCounterexampleEngine {
         }
     }
 
-    private static func renderIdempotence(_ args: Args) -> String {
-        LiftedTestEmitter.idempotentRegression(
-            funcName: args.callee, typeName: args.type, inputSource: args.counterexample
-        )
-    }
-
     private static func renderRoundTrip(_ args: Args) throws -> String {
         LiftedTestEmitter.roundTripRegression(
             forwardName: args.callee,
@@ -150,7 +155,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.monotonicRegression(
             funcName: args.callee,
             tupleType: "(\(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 
@@ -167,7 +173,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.commutativeRegression(
             funcName: args.callee,
             tupleType: "(\(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 
@@ -175,7 +182,8 @@ public enum ConvertCounterexampleEngine {
         LiftedTestEmitter.associativeRegression(
             funcName: args.callee,
             tripleType: "(\(args.type), \(args.type), \(args.type))",
-            inputSource: args.counterexample
+            inputSource: args.counterexample,
+            call: args.call
         )
     }
 
@@ -222,7 +230,9 @@ public enum ConvertCounterexampleEngine {
         stub: String,
         packageRoot: URL
     ) throws -> URL {
-        let hash = LiftedTestEmitter.regressionFileHash(for: args.counterexample)
+        let hash = LiftedTestEmitter.regressionFileHash(
+            for: args.operandCounterexample?.hashSource ?? args.counterexample
+        )
         let directory = packageRoot
             .appendingPathComponent("Tests/Generated/SwiftInfer")
             .appendingPathComponent(args.template)
@@ -230,17 +240,18 @@ public enum ConvertCounterexampleEngine {
             at: directory,
             withIntermediateDirectories: true
         )
-        let path = directory.appendingPathComponent("\(args.callee)_regression_\(hash).swift")
+        let path = directory.appendingPathComponent("\(args.calleeName)_regression_\(hash).swift")
         let contents = wrappedFileContents(args: args, stub: stub, hash: hash)
         try Data(contents.utf8).write(to: path, options: .atomic)
         return path
     }
 
     private static func wrappedFileContents(args: Args, stub: String, hash: String) -> String {
-        """
+        let operandNote = args.operand.map { "\n// Operand source: \($0.debugDescription)" } ?? ""
+        return """
         // Auto-generated by `swift-infer convert-counterexample` — do not edit.
         // Counterexample for: \(args.template) / \(args.callee)
-        // Counterexample source: \(args.counterexample.debugDescription)
+        // Counterexample source: \(args.counterexample.debugDescription)\(operandNote)
         // SHA256 prefix: \(hash)
         //
         \(inertFileNotice)

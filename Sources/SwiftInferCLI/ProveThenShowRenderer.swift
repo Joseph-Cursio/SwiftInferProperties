@@ -29,7 +29,7 @@ enum ProveThenShowRenderer {
         var coverage: RefutedExpectation.Coverage = .notApplicable
         /// What the refutation is known to have been caused by.
         var attribution: RefutedExpectation.Attribution = .notApplicable
-        /// For proven rows — the actions the run never tried, or `nil` when it tried them all.
+        /// For proven rows — the actions the run never tried in full, or `nil` when it tried them all.
         var partialNote: String?
     }
 
@@ -202,7 +202,7 @@ enum ProveThenShowRenderer {
         for row in rows.sorted(by: { $0.sortKey < $1.sortKey }) {
             var line = "  ! \(row.label)"
             if let example = row.counterexample {
-                line += "   [counterexample: \(example)]"
+                line += "   [counterexample: \(VerifyResultRenderer.displayValue(example))]"
             }
             lines.append(line)
         }
@@ -229,7 +229,7 @@ enum ProveThenShowRenderer {
         for row in rows.sorted(by: { $0.sortKey < $1.sortKey }) {
             var line = "  \(marker) \(row.label)"
             if showCounterexample, let example = row.counterexample {
-                line += "   [counterexample: \(example)]"
+                line += "   [counterexample: \(VerifyResultRenderer.displayValue(example))]"
             } else if showDetail, let detail = row.detail {
                 line += "   (\(detail))"
             } else if showPartialNote, let note = row.partialNote {

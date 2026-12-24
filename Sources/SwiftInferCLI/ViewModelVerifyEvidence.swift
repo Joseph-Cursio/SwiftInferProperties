@@ -34,7 +34,7 @@ public enum ViewModelVerifyEvidence {
         /// the rule `InteractionVerifyEvidenceScoring` applies.
         var leavesPinInPlace: Bool {
             guard case .bothPass = outcome else { return false }
-            return suggestion.family.swiftProjectLintDeferral != nil && !coverage.excluded.isEmpty
+            return suggestion.family.swiftProjectLintDeferral != nil && coverage.notFullyTried > 0
         }
     }
 
@@ -77,7 +77,7 @@ public enum ViewModelVerifyEvidence {
             capturedAt: now,
             swiftInferVersion: VerifyEvidenceRecorder.swiftInferVersion,
             // The gate for the cycle-135 overrule (cardinality / biconditional).
-            excludedActionCount: coverage.excluded.count,
+            excludedActionCount: coverage.notFullyTried,
             // The view model this verdict was measured against — see
             // `InteractionSubjectFingerprint` for why the subject is the file.
             subjectFingerprint: InteractionSubjectFingerprint.of(location: suggestion.reducerLocation)

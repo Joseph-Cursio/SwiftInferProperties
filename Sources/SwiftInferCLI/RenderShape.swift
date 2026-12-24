@@ -42,8 +42,9 @@ struct RenderShape {
     /// — a trap described as a failed approximate comparison — and a negative measure would claim
     /// to be approximately equal to zero.
     ///
-    /// `.exactEquation` is `.equation` for a check that compares with `==` and nothing looser.
-    enum Framing { case equation, exactEquation, trap, bound }
+    /// How closely an equation's two sides must agree is not the law's to say but the stub's, so it
+    /// comes from `Context.equality`.
+    enum Framing { case equation, trap, bound }
 
     typealias Context = VerifyResultRenderer.Context
 
@@ -83,22 +84,26 @@ struct RenderShape {
                 "    expected  \(expected(context))",
             ]
 
-        case .exactEquation:
-            return [
-                "    input  = \(shown)",
-                "    \(forward(context)) = \(VerifyResultRenderer.displayValue(forwardValue))",
-                "    \(inverse(context)) = \(VerifyResultRenderer.displayValue(inverseValue))",
-                "    expected = \(expected(context))",
-            ]
-
         case .equation:
             return [
                 "    input  = \(shown)",
                 "    \(forward(context)) = \(VerifyResultRenderer.displayValue(forwardValue))",
                 "    \(inverse(context)) = \(VerifyResultRenderer.displayValue(inverseValue))",
-                "    expected ≈ \(expected(context)) "
-                    + "(within \(context.carrierType).isApproximatelyEqual)",
+                "    \(expectedLine(context: context))",
             ]
+        }
+    }
+
+    private func expectedLine(context: Context) -> String {
+        switch context.equality {
+        case .approximate:
+            return "expected ≈ \(expected(context)) (within \(context.carrierType).isApproximatelyEqual)"
+
+        case .exact:
+            return "expected = \(expected(context))"
+
+        case .ignoringOrder:
+            return "expected = \(expected(context)), in any order"
         }
     }
 }

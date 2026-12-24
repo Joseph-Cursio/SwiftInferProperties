@@ -93,28 +93,20 @@ extension VerifyInteractionPipeline {
 
     /// Cycle 125 (Phase B, guardrail #1) + cycle 136 — two jobs:
     ///
-    ///   1. **Disclosure (`.tca`-only).** For a `.tca` reducer verified via
-    ///      relaxed partial exploration, fold the excluded-action disclosure
-    ///      into the verdict `detail` so it rides through to the evidence
-    ///      record + render. No note when nothing was excluded (full
-    ///      exploration) or for non-`.tca` carriers.
-    ///   2. **Coverage stamp (all carriers).** Stamp `coverage`
-    ///      on every result so the discover-side fold can gate the cycle-135
-    ///      Finding-G pin-overrule on *full* coverage.
-    ///      `excludedCaseNames` is `0` for non-`.tca` CaseIterable reducers
-    ///      and all-constructible `.tca` reducers (full coverage), and `> 0`
-    ///      only for genuinely relaxed `.tca` exploration.
+    ///   1. **Disclosure.** Fold what the run left out, or sent in one form
+    ///      only, into the verdict `detail` so it rides through to the evidence
+    ///      record + render. No note at full coverage.
+    ///   2. **Coverage stamp.** Stamp `coverage` on every result so the
+    ///      discover-side fold can gate the cycle-135 Finding-G pin-overrule
+    ///      on *full* coverage. `ActionCoverage.init(of:family:alphabet:)`
+    ///      says what counts as full.
     static func foldPartialExplorationDisclosure(
         _ result: InteractionVerifyOutcomeParser.Result,
-        candidate: ReducerCandidate
+        coverage: ActionCoverage
     ) -> InteractionVerifyOutcomeParser.Result {
-        let coverage = ActionCoverage(
-            total: candidate.actionCases.count,
-            excluded: ActionSequenceStubEmitter.excludedCaseNames(candidate)
-        )
         var folded = result
         folded.coverage = coverage
-        if candidate.carrierKind == .tca, let note = coverage.disclosure {
+        if let note = coverage.disclosure {
             folded.detail = result.detail.map { "\($0) | \(note)" } ?? note
         }
         return folded

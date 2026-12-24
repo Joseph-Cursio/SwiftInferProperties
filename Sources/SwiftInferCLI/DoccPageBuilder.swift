@@ -42,7 +42,7 @@ public struct DoccPage: Equatable, Sendable {
 /// Jargon (`monoid`, `semilattice`) is translated to the behavioral
 /// consequence a caller actually cares about.
 ///
-/// A pass that never tried some of the actions is left out too. The sentences
+/// A pass that never tried some of the actions, or some form of one, is left out too. The sentences
 /// here are unconditional ("at most one is active at a time"), and an action
 /// nobody tried may be the one that breaks them. A caveat naming the verifier's
 /// gaps would mean nothing to a reader of the docs, so `swift-infer docc` tells

@@ -161,7 +161,7 @@ public extension SwiftInferCommand {
                 return ["Left out \(lines.count) \(lines.count == 1 ? singular : plural) \(why):"]
                     + lines.map { "  \($0)" }
             }
-            return (section(partial, "invariant", "invariants", "that passed without trying every action")
+            return (section(partial, "invariant", "invariants", "that passed without fully trying every action")
                 + section(stale, "property", "properties", "whose pass can't be matched to the current code"))
                 .joined(separator: "\n")
         }

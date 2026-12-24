@@ -32,6 +32,14 @@ extension ActionSequenceStubEmitter {
         return "." + expr
     }
 
+    /// The check blocks a stub's loops run, unindented.
+    struct LoopChecks {
+        let perStep: [String]
+        /// After a mined trace. Differs from `afterSequence` only for a sampled idempotence witness.
+        let afterMinedTrace: [String]
+        let afterSequence: [String]
+    }
+
     /// The whole `main()` loop body below the RNG setup: the generator
     /// construction, clean counter, mined-trace replay (Slice 2), random
     /// sequence loop, and the outcome-marker print. Pre-indented to the
@@ -40,24 +48,24 @@ extension ActionSequenceStubEmitter {
         inputs: Inputs,
         stateInit: String,
         applyStep: [String],
-        perStepCheck: [String],
-        postLoopCheck: [String]
+        checks: LoopChecks
     ) -> [String] {
         var lines = generatorLines(inputs: inputs, isTCA: inputs.candidate.carrierKind == .tca)
+        lines.append(contentsOf: witnessSampleLines(inputs))
         lines.append("        var clean = 0")
         lines.append(contentsOf: minedTraceReplayLines(
             inputs: inputs,
             stateInit: stateInit,
             applyStep: applyStep,
-            perStepCheck: perStepCheck,
-            postLoopCheck: postLoopCheck
+            perStepCheck: checks.perStep,
+            postLoopCheck: checks.afterMinedTrace
         ))
         lines.append("        for sequenceIndex in 0..<\(inputs.sequenceCount) {")
         lines.append(contentsOf: makeIterationBody(
             stateInit: stateInit,
             applyStep: applyStep,
-            perStepCheck: perStepCheck,
-            postLoopCheck: postLoopCheck
+            perStepCheck: checks.perStep,
+            postLoopCheck: checks.afterSequence
         ))
         lines.append("        }")
         lines.append(

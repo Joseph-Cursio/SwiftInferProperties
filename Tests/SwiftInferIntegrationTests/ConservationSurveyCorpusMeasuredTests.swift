@@ -29,7 +29,7 @@ import Testing
 @Suite("Conservation survey corpus — measured baseline (cycle 134)", .tags(.subprocess))
 struct ConservationSurveyCorpusMeasuredTests {
 
-    @Test("survey records 2 bothPass + 2 defaultFails; discover promotes only the conserving reducers")
+    @Test("survey records 3 bothPass + 2 defaultFails; the pass that never sent every action is partial")
     func measuredBaselineSplitsAndPromotes() async throws {
         let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("conservation-survey-corpus-measured")
@@ -53,15 +53,19 @@ struct ConservationSurveyCorpusMeasuredTests {
         // Cycle 140 — widened to 4 reducers: InventoryReducer (lockstep) +
         // CartReducer (recompute) conserve → bothPass; BadgeReducer
         // (increment-without-append) + RosterReducer (clear-without-reset)
-        // desync → defaultFails.
-        #expect(summary.contains("Identities: 4 (--family conservation)"))
-        #expect(summary.contains("2 measured-bothPass"))
+        // desync → defaultFails. OrderReducer passes, but its hand-written
+        // `allCases` never sends the `.loaded(true)` that breaks it.
+        #expect(summary.contains("Identities: 5 (--family conservation)"))
+        #expect(summary.contains("3 measured-bothPass"))
+        #expect(summary.contains("explored 3 of 3 action types (partly tried: loaded (only the forms in allCases))"))
         #expect(summary.contains("2 measured-defaultFails"))
 
-        // Evidence harvested for all four identities.
+        // Evidence harvested for all five identities, one of them partial.
         let evidence = VerifyEvidenceStore.load(startingFrom: root).log.records
-        #expect(evidence.count == 4)
-        #expect(evidence.filter { $0.outcome == .measuredBothPass }.count == 2)
+        #expect(evidence.count == 5)
+        #expect(evidence.filter { $0.outcome == .measuredBothPass }.count == 3)
+        #expect(evidence.filter { $0.excludedActionCount == 1 }.count == 1)
+        #expect(evidence.filter { $0.excludedActionCount == 0 }.count == 4)
         #expect(evidence.filter { $0.outcome == .measuredDefaultFails }.count == 2)
 
         // Payoff: discover reads the evidence — the two conserving reducers

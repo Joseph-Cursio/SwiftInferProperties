@@ -81,7 +81,7 @@ struct PartialPassConsumerTests {
             let withheld = DoccPageBuilder.withheld(in: loaded.index, notes: gate.partial)
             #expect(withheld.count == 1)
             let note = SwiftInferCommand.Docc.withheldNote(partial: withheld.map(\.line), stale: [])
-            #expect(note.contains("Left out 1 invariant that passed without trying every action:"))
+            #expect(note.contains("Left out 1 invariant that passed without fully trying every action:"))
             #expect(note.contains("cardinality  PlayerModel"))
             let leftOut = "explored 1 of 2 action types (excluded: present (non-generatable payload))"
             #expect(note.contains(leftOut), "\(note)")
@@ -190,16 +190,20 @@ struct PartialPassConsumerTests {
                 binaryExitCode: 0,
                 stdout: "\(ActionSequenceStubEmitter.cleanOutcomeMarker) totalRuns=1024 clean=1024\n"
             ),
-            candidate: ReducerCandidate(
-                location: "Sources/App/Router.swift:1",
-                enclosingTypeName: "Router",
-                functionName: "body",
-                signatureShape: .inoutStateActionReturnsEffect,
-                stateTypeName: "Router.State",
-                actionTypeName: "Router.Action",
-                carrierKind: .tca,
-                actionCases: cases
-            )
+            coverage: ActionCoverage(of: router(.tca, cases: cases), family: .cardinality, alphabet: [])
+        )
+    }
+
+    private static func router(_ carrier: ReducerCarrierKind, cases: [ActionCaseInfo] = []) -> ReducerCandidate {
+        ReducerCandidate(
+            location: "Sources/App/Router.swift:1",
+            enclosingTypeName: "Router",
+            functionName: "body",
+            signatureShape: .inoutStateActionReturnsEffect,
+            stateTypeName: "Router.State",
+            actionTypeName: "Router.Action",
+            carrierKind: carrier,
+            actionCases: cases
         )
     }
 
@@ -223,6 +227,51 @@ struct PartialPassConsumerTests {
             firstSeenAt: Date(timeIntervalSince1970: 1_770_000_000)
         )
         return ProveThenShowRenderer.render(interactionEntries: [.init(suggestion: suggestion, result: result)])
+    }
+
+    /// Nothing is excluded: `loaded` is sent, but only ever as `.failure`.
+    private static let partlyTriedCases = fullCases
+        + [ActionCaseInfo(name: "loaded", payloadTypes: ["Result<String, any Error>"])]
+
+    @Test("an action sent in one form only makes the pass partial, for the count and for the reader")
+    func partlyTriedActionIsPartial() {
+        let result = Self.cleanRun(cases: Self.partlyTriedCases)
+        #expect(result.excludedActionCount == 1)
+        #expect(result.coverage?.disclosure
+            == "partial exploration: explored 3 of 3 action types (partly tried: loaded (only .failure))")
+        #expect(Self.proveThenShow(result).contains("Proven 1 (1 partial) ·"))
+
+        let both = Self.cleanRun(cases: Self.partlyTriedCases + Self.partialCases.suffix(1))
+        #expect(both.excludedActionCount == 2)
+        #expect(both.coverage?.disclosure == "partial exploration: explored 3 of 4 action types "
+            + "(excluded: child; partly tried: loaded (only .failure))")
+    }
+
+    @Test("outside TCA a payload means a hand-written allCases, so the pass is partial")
+    func handWrittenAllCasesIsPartial() {
+        let close = ActionCaseSpec(name: "close", parameters: [])
+        let loaded = ActionCaseSpec(name: "loaded", parameters: [ActionParam(label: nil, type: "Bool")])
+        let router = Self.router(.elmStyle)
+
+        let partial = ActionCoverage(of: router, family: .cardinality, alphabet: [close, loaded])
+        #expect(partial.notFullyTried == 1)
+        #expect(partial.disclosure == "partial exploration: explored 2 of 2 action types "
+            + "(partly tried: loaded (only the forms in allCases))")
+
+        #expect(ActionCoverage(of: router, family: .cardinality, alphabet: [close]).disclosure == nil)
+    }
+
+    @Test("an Action whose cases weren't found is not full coverage, except for a law about none of them")
+    func unfoundCasesArePartial() {
+        let router = Self.router(.elmStyle)
+        let unfound = ActionCoverage(of: router, family: .cardinality, alphabet: [])
+        #expect(unfound.notFullyTried == 1)
+        #expect(unfound.disclosure == "partial exploration: explored 1 of 1 action types "
+            + "(partly tried: Router.Action (its cases weren't found))")
+
+        let tap = ActionCaseSpec(name: "tap", parameters: [ActionParam(label: nil, type: "Int")])
+        #expect(ActionCoverage(of: router, family: .unknownActionIsNoOp, alphabet: []).disclosure == nil)
+        #expect(ActionCoverage(of: router, family: .unknownActionIsNoOp, alphabet: [tap]).disclosure == nil)
     }
 
     @Test("prove-then-show names the actions a proven row left out")

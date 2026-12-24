@@ -120,6 +120,7 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 | `--callee <name>` | **Required.** Function being tested. |
 | `--type <name>` | **Required.** Type of the counterexample value. |
 | `--counterexample <source>` | **Required.** Swift expression source for the failing input. Quoted as a single argument. |
+| `--operand <source>` | Second value, for an idempotence law on a method that takes one: `a.merge(b).merge(b) == a.merge(b)`. `idempotence` only. Give `--callee` with its label, e.g. `'merge(with:)'`. |
 | `--reverse-callee <name>` | **Required for round-trip and inverse-pair.** Inverse function. |
 | `--identity-element <source>` | **Required for identity-element.** Swift expression for the identity value. |
 | `--seed-source <source>` | **Required for reduce-equivalence.** Swift expression for the reducer's seed value. |
@@ -129,7 +130,7 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 
 **Valid `--template` values:** `idempotence`, `round-trip`, `monotonicity`, `invariant-preservation`, `commutativity`, `associativity`, `identity-element`, `inverse-pair`, `count-invariance`, `reduce-equivalence`.
 
-**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`. Prints the path to stdout. The emitted test runs `trials: 1` against the pinned input with the seed derived from the hash, so re-runs are byte-stable.
+**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`, or of both values when `--operand` is given. Prints the path to stdout. The emitted test runs `trials: 1` against the pinned input with the seed derived from the hash, so re-runs are byte-stable.
 
 Re-running the command with the same `--counterexample` value is idempotent — the file path is a function of the input hash. Different counterexamples for the same callee produce different files.
 

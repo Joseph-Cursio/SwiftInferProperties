@@ -66,9 +66,7 @@ public struct DetectedCommutativity: Equatable, Sendable {
 ///   be the reverse of the first's. `f(a, b) == f(a, b)` (no reversal)
 ///   isn't symmetry evidence either.
 ///
-/// **Out of scope for M2.2:** `#expect(lhs == rhs)` explicit form
-/// (mirrors M1.3 / M2.1's posture — explicit form supports
-/// `XCTAssertEqual` only); three-or-more-argument permutations
+/// **Out of scope for M2.2:** three-or-more-argument permutations
 /// (matches `CommutativityTemplate`'s two-parameter shape per the M2
 /// plan's open decision #6); receivers swapping mid-chain.
 public enum AssertSymmetryDetector {
@@ -150,10 +148,9 @@ public enum AssertSymmetryDetector {
         assertion: AssertionInvocation,
         propertyRegion: [CodeBlockItemSyntax]
     ) -> DetectedCommutativity? {
-        guard assertion.kind == .xctAssertEqual,
-              assertion.arguments.count == 2,
-              let lhsRef = assertion.arguments[0].as(DeclReferenceExprSyntax.self),
-              let rhsRef = assertion.arguments[1].as(DeclReferenceExprSyntax.self) else {
+        guard let operands = assertion.equatedOperands,
+              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
+              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
         let bindings = propertyRegion.bindingInitializers()

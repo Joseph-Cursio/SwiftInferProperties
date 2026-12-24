@@ -17,6 +17,7 @@ extension VerifyInteractionPipeline {
         let candidate: ReducerCandidate
         let stubSource: String
         let seedTraceCount: Int
+        let coverage: ActionCoverage
     }
 
     /// V2.0 M3.C — pure leg: discover candidates, apply pin filter, emit the
@@ -117,7 +118,8 @@ extension VerifyInteractionPipeline {
         return SeededEmission(
             candidate: matched,
             stubSource: stubSource,
-            seedTraceCount: seedTraces.count
+            seedTraceCount: seedTraces.count,
+            coverage: ActionCoverage(of: matched, family: invariant?.family, alphabet: alphabet)
         )
     }
 

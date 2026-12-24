@@ -28,7 +28,10 @@ struct ProveThenShowInteractionEvidenceTests {
             stderr: "\(ActionSequenceStubEmitter.traceCurrentSequenceMarker) 7\n\(stderr)"
         )
         let folded = VerifyInteractionPipeline.foldSeedTraceDisclosure(
-            VerifyInteractionPipeline.foldPartialExplorationDisclosure(parsed, candidate: candidate),
+            VerifyInteractionPipeline.foldPartialExplorationDisclosure(
+                parsed,
+                coverage: ActionCoverage(of: candidate, family: .idempotence, alphabet: [])
+            ),
             seedTraceCount: 2
         )
         let suggestion = InteractionInvariantSuggestion(

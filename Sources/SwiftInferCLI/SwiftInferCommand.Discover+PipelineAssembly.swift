@@ -119,6 +119,7 @@ extension SwiftInferCommand.Discover {
             typeAliases: artifacts.typeAliases,
             protocolNames: Set(artifacts.typeDecls.filter { $0.kind == .protocol }.map(\.qualifiedName)),
             sourceFileByTypeName: sourceFileIndex(from: artifacts.typeDecls),
+            constantDefaultsByType: ConstantDefault.byType(artifacts.typeDecls),
             mockGeneratorsByType: synthesizeMockGenerators(from: liftedArtifacts.constructionRecord),
             summaries: artifacts.summaries,
             restrictedFunctions: artifacts.restrictedFunctions,

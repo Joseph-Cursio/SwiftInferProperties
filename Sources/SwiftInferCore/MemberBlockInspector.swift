@@ -57,6 +57,21 @@ enum MemberBlockInspector {
         return result
     }
 
+    /// The stored `let`s that already have a value, by name. See `ConstantDefault`.
+    static func constantDefaults(in memberBlock: MemberBlockSyntax) -> [String: ConstantDefault] {
+        var result: [String: ConstantDefault] = [:]
+        for member in memberBlock.members {
+            guard let varDecl = member.decl.as(VariableDeclSyntax.self), varDecl.bindingSpecifier.text == "let",
+                  !isStaticOrClass(varDecl.modifiers) else { continue }
+            for binding in varDecl.bindings {
+                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+                      let value = binding.initializer?.value else { continue }
+                result[name] = ConstantDefault(value)
+            }
+        }
+        return result
+    }
+
     /// `true` when an accessor block contains ONLY `willSet` / `didSet` observers, which
     /// leave the property stored.
     ///

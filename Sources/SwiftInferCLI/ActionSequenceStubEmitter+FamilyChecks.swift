@@ -150,9 +150,17 @@ extension ActionSequenceStubEmitter {
         isAsync: Bool = false
     ) -> [String] {
         let awaitPrefix = isAsync ? "await " : ""
+        // A sampled witness is a variable in the stub, so the message prints its value. A sampled
+        // `-1` can also make the State hold a NaN, which equals nothing: that refutes nothing. A
+        // State that always holds one is still refuted, by the canned payload. That one is printed as
+        // text, so its own quotes need escaping (`.selectTag("")`).
+        let isSampled = actionExpr == sampledWitness
+        let violated = "\(Self.invariantViolationMarker) Idempotence invariant violated for "
+        let message = isSampled
+            ? "\"\(violated)\\(\(sampledWitness))\""
+            : VerifierWorkdir.escapedLiteral(violated + actionExpr)
         let assertion =
-            "precondition(once == twice, "
-                + "\"\(Self.invariantViolationMarker) Idempotence invariant violated for \(actionExpr)\")"
+            "precondition(\(isSampled ? "once != once || " : "")once == twice, \(message))"
         // Mobius: double-apply the witness, taking `Next.model` each time
         // (nil = `.noChange` → keep the prior model). Effects discarded.
         if isMobius {

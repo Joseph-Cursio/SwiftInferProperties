@@ -72,6 +72,17 @@ public struct ShrinkTrace: Equatable, Sendable {
     }
 }
 
+/// The two values of an operand law's counterexample, as `String(reflecting:)` printed them.
+public struct OperandValues: Equatable, Sendable {
+    public let value: String
+    public let operand: String
+
+    public init(value: String, operand: String) {
+        self.value = value
+        self.operand = operand
+    }
+}
+
 /// The default-pass counterexample carried by `VerifyOutcome.defaultFails`.
 /// Bundled into a struct (mirroring `EdgeCaseDetail`) so the enum case stays
 /// within a readable associated-value count.
@@ -86,19 +97,29 @@ public struct DefaultFailDetail: Equatable, Sendable {
     public let inverseResult: String
     /// The shrink result (v1.141), or `nil` when the stub ran no shrink phase.
     public let shrink: ShrinkTrace?
+    /// The receiver and the operand apart, for a law with both; `nil` for every other law.
+    public let operandValues: OperandValues?
+    /// `input` as `String(reflecting:)` printed it, which can be read back as Swift; a pair or a triple
+    /// is a tuple. `nil` for a law with an operand, and from a stub that prints `input` alone.
+    /// Superseded by `shrink`, whose phase may add the subject's own output to it.
+    public let inputSource: String?
 
     public init(
         trial: Int,
         input: String,
         forwardResult: String,
         inverseResult: String,
-        shrink: ShrinkTrace? = nil
+        shrink: ShrinkTrace? = nil,
+        operandValues: OperandValues? = nil,
+        inputSource: String? = nil
     ) {
         self.trial = trial
         self.input = input
         self.forwardResult = forwardResult
         self.inverseResult = inverseResult
         self.shrink = shrink
+        self.operandValues = operandValues
+        self.inputSource = inputSource
     }
 }
 
@@ -145,7 +166,7 @@ public enum VerifyResultParser {
     ///   4. Otherwise → `.error` with a load-bearing reason including
     ///      the exit code and a short stdout snippet.
     public static func parse(_ output: VerifierSubprocess.Output) -> VerifyOutcome {
-        let lines = output.stdout.split(separator: "\n").map(String.init)
+        let lines = markerLines(output.stdout)
         let defaultPass = lines.contains { $0.hasPrefix("VERIFY_DEFAULT_RESULT: PASS") }
         let defaultFail = lines.contains { $0.hasPrefix("VERIFY_DEFAULT_RESULT: FAIL") }
         let edgePass = lines.contains { $0.hasPrefix("VERIFY_EDGE_RESULT: PASS") }
@@ -163,9 +184,9 @@ public enum VerifyResultParser {
         if defaultPass, edgeFail, output.exitCode == 1 {
             let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
             let edgeTrial = Int(value(forMarker: "VERIFY_EDGE_TRIAL:", in: lines) ?? "") ?? -1
-            let edgeInput = value(forMarker: "VERIFY_EDGE_INPUT:", in: lines) ?? "(missing)"
-            let edgeForward = value(forMarker: "VERIFY_EDGE_FORWARD:", in: lines) ?? "(missing)"
-            let edgeInverse = value(forMarker: "VERIFY_EDGE_INVERSE:", in: lines) ?? "(missing)"
+            let edgeInput = printedValue(forMarker: "VERIFY_EDGE_INPUT:", in: lines) ?? "(missing)"
+            let edgeForward = printedValue(forMarker: "VERIFY_EDGE_FORWARD:", in: lines) ?? "(missing)"
+            let edgeInverse = printedValue(forMarker: "VERIFY_EDGE_INVERSE:", in: lines) ?? "(missing)"
             let edgeCaseIndex = Int(value(forMarker: "VERIFY_EDGE_INDEX:", in: lines) ?? "") ?? -1
             return .edgeCaseAdvisory(
                 defaultTrials: defaultTrials,
@@ -209,23 +230,31 @@ public enum VerifyResultParser {
     /// The `.defaultFails` decode. Extracted so `parse` stays inside the
     /// 50-line body cap once the trapped-edge-pass rule joined it.
     private static func defaultFailure(from lines: [String]) -> VerifyOutcome {
-
-            let trial = Int(value(forMarker: "VERIFY_DEFAULT_TRIAL:", in: lines) ?? "") ?? -1
-            let input = value(forMarker: "VERIFY_DEFAULT_INPUT:", in: lines) ?? "(missing)"
-            let forwardResult = value(forMarker: "VERIFY_DEFAULT_FORWARD:", in: lines) ?? "(missing)"
-            let inverseResult = value(forMarker: "VERIFY_DEFAULT_INVERSE:", in: lines) ?? "(missing)"
-            // v1.141: shrink markers are optional — emitters that don't yet
-            // ship a shrink phase (or carriers with no shrinker) simply omit
-            // them, leaving `shrunk == nil` / `shrinkSteps == 0`.
-            let shrunk = value(forMarker: "VERIFY_DEFAULT_SHRUNK:", in: lines)
-            let shrinkSteps = Int(value(forMarker: "VERIFY_SHRINK_STEPS:", in: lines) ?? "") ?? 0
-            return .defaultFails(
+        let trial = Int(value(forMarker: "VERIFY_DEFAULT_TRIAL:", in: lines) ?? "") ?? -1
+        let input = printedValue(forMarker: "VERIFY_DEFAULT_INPUT:", in: lines) ?? "(missing)"
+        let forwardResult = printedValue(forMarker: "VERIFY_DEFAULT_FORWARD:", in: lines) ?? "(missing)"
+        // v1.141: shrink markers are optional — emitters that don't yet
+        // ship a shrink phase (or carriers with no shrinker) simply omit
+        // them, leaving `shrunk == nil` / `shrinkSteps == 0`.
+        let shrunk = printedValue(forMarker: "VERIFY_DEFAULT_SHRUNK:", in: lines)
+        let shrinkSteps = Int(value(forMarker: "VERIFY_SHRINK_STEPS:", in: lines) ?? "") ?? 0
+        // A shrink phase calls the subject between these two markers, and it may print. It runs only
+        // over integers, whose results fit on one line.
+        let inverseMarker = "VERIFY_DEFAULT_INVERSE:"
+        let inverseResult = shrunk == nil
+            ? printedValue(forMarker: inverseMarker, in: lines)
+            : value(forMarker: inverseMarker, in: lines)
+        return .defaultFails(
+            DefaultFailDetail(
                 trial: trial,
                 input: input,
                 forwardResult: forwardResult,
-                inverseResult: inverseResult,
-                shrink: shrunk.map { ShrinkTrace(minimal: $0, steps: shrinkSteps) }
+                inverseResult: inverseResult ?? "(missing)",
+                shrink: shrunk.map { ShrinkTrace(minimal: $0, steps: shrinkSteps) },
+                operandValues: operandValues(in: lines),
+                inputSource: printedValue(forMarker: "VERIFY_DEFAULT_INPUT_SOURCE:", in: lines)
             )
+        )
     }
 
     /// Pass 1 completed and printed PASS, then the run died before Pass 2
@@ -337,22 +366,6 @@ public enum VerifyResultParser {
             reason += "; stderr (last 5 lines, pipe-joined): \(stderrSnippet)"
         }
         return reason
-    }
-
-    /// Extract the value following a `MARKER:` prefix on the first
-    /// matching line. V1.151 — strips only the single separator space the
-    /// stub prints after the marker's colon (`print("MARKER: \(value)")`),
-    /// *preserving the value's own leading/trailing whitespace* so a
-    /// whitespace-significant counterexample (e.g. `"  -"` for an
-    /// indentation function) survives faithfully into the rendered output
-    /// and the emitted regression test, instead of collapsing to `"-"`.
-    static func value(forMarker marker: String, in lines: [String]) -> String? {
-        for line in lines where line.hasPrefix(marker) {
-            var value = String(line.dropFirst(marker.count))
-            if value.first == " " { value.removeFirst() }
-            return value
-        }
-        return nil
     }
 
     /// V1.52.B — return the last 5 lines of `stream`, pipe-joined,

@@ -379,8 +379,8 @@ extension SwiftInferCommand.Verify {
                 workdir: sharedRoot, product: member.targetName
             )
             let parsed = VerifyResultParser.parse(runOutput)
-            emitSurveyRegression(
-                parsed, entry: member.entry, packageRoot: packageRoot,
+            bankRefutation(
+                parsed, entry: member.entry, packageRoot: packageRoot, allShapes: config.allShapes,
                 enabled: config.emitRegression
             )
             var record = surveyRecord(from: parsed, context: context)
