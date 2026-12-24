@@ -15,7 +15,12 @@ import SwiftSyntax
 /// **Precision over recall.** A syntactic pass can't tell a mutating method from another, so any method
 /// called on a `var` counts as a change. A method can't change a `let`, unless it holds a reference;
 /// that is left alone, since calls on a coder or a view model are everywhere and seldom change what a
-/// law reads. An assignment to a member counts whichever it is.
+/// law reads. An assignment to a member counts whichever it is, and so does a standard method that
+/// always changes its value, such as `append`.
+///
+/// A property of the test case is a `var` in most suites, whether or not anything changes it, so a
+/// method called on one counts only if its result is discarded: `codec.reset()`, but not
+/// `let other = codec.encode(second)`.
 final class ChangedNames: SyntaxVisitor {
 
     /// Names that some statement assigns to, writes through or passes `inout`.
@@ -23,6 +28,9 @@ final class ChangedNames: SyntaxVisitor {
 
     /// Names that some method is called on.
     private(set) var called: Set<String> = []
+
+    /// Those where a call's result is discarded.
+    private(set) var calledForEffect: Set<String> = []
 
     /// The calls that make a step of the law, which are let off: `wire.unpacked()` in
     /// `let back = wire.unpacked()`, and both calls in `let sum = xs.reversed().reduce(0, add)`, when
@@ -32,18 +40,35 @@ final class ChangedNames: SyntaxVisitor {
     /// The names that each scope inside the statement, around the current node, has for itself.
     private var innerNames: [Set<String>] = []
 
-    /// The names `item` may change, given the names that are `var`s.
+    /// The names `item` may change.
     ///
-    /// - Parameter isStep: Whether `item` binds a name that the assertion depends on.
+    /// - Parameters:
+    ///   - declared: The names that the test declares.
+    ///   - isStep: Whether `item` binds a name that the assertion depends on.
     static func changed(
         by item: CodeBlockItemSyntax,
-        variables: Set<String>,
+        declared: ScopeNames,
         isStep: Bool
     ) -> Set<String> {
+        if item.runsAfterTheTest { return [] }
         let visitor = ChangedNames(viewMode: .sourceAccurate)
         visitor.steps = isStep ? item.boundCalls : []
         visitor.walk(item)
-        return visitor.assigned.union(visitor.called.intersection(variables))
+        var changed = visitor.assigned.union(visitor.called.intersection(declared.variables))
+        let properties = visitor.calledForEffect.filter { Self.isProperty($0, declared: declared) }
+        if !properties.isEmpty {
+            let fixed = FixedProperties.names(around: item)
+            changed.formUnion(properties.filter { !fixed.contains($0.unqualified) })
+        }
+        return changed
+    }
+
+    /// Whether `name` can be a property of the test case: `self.codec`, or a `codec` that the test
+    /// doesn't declare. `self` alone is not one: `self.wait(for: [ready])` is a method of the test's.
+    private static func isProperty(_ name: String, declared: ScopeNames) -> Bool {
+        if name.contains(".") { return true }
+        return name != "self" && !declared.all.contains(name)
+            && name.first?.isUppercase == false
     }
 
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
@@ -66,7 +91,10 @@ final class ChangedNames: SyntaxVisitor {
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
         if !steps.contains(node.id), let base = node.calledExpression.as(MemberAccessExprSyntax.self)?.base {
-            called.formUnion(outside(base.rootNames))
+            let names = outside(base.rootNames)
+            called.formUnion(names)
+            if node.isDiscarded { calledForEffect.formUnion(names) }
+            if node.changesItsValue { assigned.formUnion(names.subtracting(["self", "Self"])) }
         }
         return .visitChildren
     }
@@ -92,7 +120,23 @@ final class ChangedNames: SyntaxVisitor {
     }
 }
 
+private extension String {
+
+    /// `codec` for `self.codec`.
+    var unqualified: String {
+        guard let dot = firstIndex(of: ".") else { return self }
+        return String(self[index(after: dot)...])
+    }
+}
+
 private extension CodeBlockItemSyntax {
+
+    /// Whether this only sets up what happens once the test is done: `defer { store.reset() }`.
+    var runsAfterTheTest: Bool {
+        if item.is(DeferStmtSyntax.self) { return true }
+        let call = item.as(FunctionCallExprSyntax.self)?.calledExpression
+        return call?.trailingIdentifierName == "addTeardownBlock"
+    }
 
     /// The call that `let back = try wire.unpacked()` binds, and any that it is chained on.
     var boundCalls: Set<SyntaxIdentifier> {

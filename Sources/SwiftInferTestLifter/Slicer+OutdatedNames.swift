@@ -50,7 +50,7 @@ extension Slicer {
             }
             changedSince.formUnion(places(ChangedNames.changed(
                 by: item,
-                variables: declared.variables,
+                declared: declared,
                 isStep: binding.map { steps.contains($0.name) } ?? false
             )))
         }
