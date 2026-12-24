@@ -102,16 +102,16 @@ extension SwiftInferCommand.Discover {
         seedManifest: SeedManifest?,
         oracleContext: ReferenceOracleContext = .unscanned
     ) -> DocstringAdvice {
-        let seedKeys = docstringSeedKeys(seedManifest)
+        let seeded = docstringSeeds(seedManifest).map { SeededDeclarations(seeds: $0, among: summaries) }
         let focused = suggestionsByFunction(suggestions)
         let unfocused = suggestionsByFunction(unfocusedSuggestions)
 
         var advice = DocstringAdvice()
-        var seen: Set<String> = []
+        var seen: Set<SourceLocation> = []
         for summary in summaries {
-            let key = genericLawKey(file: summary.location.file, symbol: summary.name)
+            let key = summary.location
             guard !seen.contains(key), summary.docComment != nil else { continue }
-            if seedKeys?.contains(key) ?? true {
+            if seeded?.mayName(summary) ?? true {
                 guard let item = adviceItem(
                     for: summary, suggestions: focused[key] ?? [], oracleContext: oracleContext
                 ) else { continue }
@@ -127,32 +127,24 @@ extension SwiftInferCommand.Discover {
         return advice
     }
 
-    /// The function keys the manifest focuses docstring advice on, or `nil` for no focus — the
-    /// same seeds `SeedFocus.filter` joins on.
-    private static func docstringSeedKeys(_ seedManifest: SeedManifest?) -> Set<String>? {
+    /// The seeds the manifest focuses docstring advice on, or `nil` for no focus — the same seeds
+    /// `SeedFocus.filter` joins on.
+    private static func docstringSeeds(_ seedManifest: SeedManifest?) -> [SeedManifest.Seed]? {
         seedManifest.flatMap { manifest in
             let analysable = manifest.analysableSeeds
             // Empty or kernel-only: nothing to focus on, so no focus.
             guard !analysable.isEmpty else { return nil }
-            return Set(
-                analysable
-                    .filter { $0.kind != .carrier }
-                    .map { genericLawKey(file: $0.file, symbol: $0.symbol) }
-            )
+            return analysable.filter { $0.kind != .carrier }
         }
     }
 
     /// Group suggestions by the function each speaks to. A pair template (round-trip,
     /// commutativity) speaks to both halves, so each evidence entry contributes.
-    private static func suggestionsByFunction(_ suggestions: [Suggestion]) -> [String: [Suggestion]] {
-        var grouped: [String: [Suggestion]] = [:]
+    private static func suggestionsByFunction(_ suggestions: [Suggestion]) -> [SourceLocation: [Suggestion]] {
+        var grouped: [SourceLocation: [Suggestion]] = [:]
         for suggestion in suggestions {
             for evidence in suggestion.evidence {
-                let key = genericLawKey(
-                    file: evidence.location.file,
-                    symbol: functionBaseName(evidence.displayName)
-                )
-                grouped[key, default: []].append(suggestion)
+                grouped[evidence.location, default: []].append(suggestion)
             }
         }
         return grouped

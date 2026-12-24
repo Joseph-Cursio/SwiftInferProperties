@@ -57,7 +57,8 @@ struct BuilderFieldParityTests {
         globalActor: "MainActor",
         declaresNonisolated: true,
         calledFreeFunctionNames: ["helper"],
-        genericParameters: [TypeDecl.GenericParameter(name: "T", constraint: "Hashable")]
+        genericParameters: [TypeDecl.GenericParameter(name: "T", constraint: "Hashable")],
+        declaredLines: 5...9
     )
 
     /// The one field `withInferredEffect` is allowed to change.

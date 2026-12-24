@@ -25,7 +25,7 @@ non-determinism template, where the census credited stubs of the tautology only.
 | | seeds | mechanism |
 |---|---:|---|
 | **computed property, rejected by the no-parameters gate** | **428** | `makeSummary(fromComputedProperty:)` models a read-only getter as a **nullary** `self -> T` method, `parameters: []`. It reaches the fallback and fails `summary.parameters.isEmpty == false` (`SwiftInferCommand.Discover+GenericLaws.swift:129`) — a gate that exists because `f() == f()` states nothing for a free function. For a property **the receiver is the input**, and the gate cannot see it. |
-| **same-named overload in the same file** | **90** | The fallback keys on `(file, symbol)` — the name without its parameters — and skips a key already `seen` or `covered` (`:53`). One overload claims the key; its siblings get nothing (`parseEffect` ×3, `execute` ×2, `refutation` ×2). **Inferred** from that code path plus co-occurrence — 90 of the 104 seeds that pass every gate share their name with another function in the file — and not yet A/B'd. |
+| **same-named overload in the same file** | **90** | The fallback keys on `(file, symbol)` — the name without its parameters — and skips a key already `seen` or `covered` (`:53`). One overload claims the key; its siblings get nothing (`parseEffect` ×3, `execute` ×2, `refutation` ×2). **Inferred** from that code path plus co-occurrence — 90 of the 104 seeds that pass every gate share their name with another function in the file — and not yet A/B'd. **FIXED 2026-12-23 and A/B'd on another corpus (#755, §2.1).** |
 | nullary method, same gate | 9 | The gate doing what it was written for. |
 | passes every gate, no overload | 14 | Not traced one by one; they include `@MainActor`, generic, `@escaping`-closure and `@available(deprecated)` signatures. |
 | `restricted-function` seeds | 91 | Not classified here. |
@@ -55,6 +55,30 @@ it buys the same tautology for its ~90.
 
 **State it as rows moved, never laws gained** — and here the ratio is not ~5:1 against, it is
 ∞:1: zero refutable laws for ~500 rows.
+
+### 2.1 The overload key, fixed and A/B'd (2026-12-23, #755)
+
+**239 rows gained, 13 lost, over 18 local repositories** (9,680 → 9,906 `discover` rows). Each side ran
+`discover --seeds … --include-possible` on the same tree and the same manifest, which SwiftProjectLint
+`HEAD` had just written. The gains are 223 `determinism`, 8 `mutator-determinism` and
+8 `mutator-idempotence`; the last are conjectures that can fail, and the rest are tautologies, as §2 predicted.
+
+**12 of the 13 lost rows were laws about functions nobody seeded.** Each was the first of its name in the
+file and took the law its seeded namesake was owed. Three were not even candidates: `scan(directory:)` reads
+the disk, `hunks(from:to:…)` runs git, and `configurationPath(_:)` reads the current directory. The
+thirteenth is one of two rows that shared a suggestion identity and are now one row saying so.
+
+**How a seed is matched now** (`SeededDeclarations`): by line, on the declaration's own header and in the
+file its path ends in. All 9,216 purity seeds landed that way. A seed that lands on nothing is *not* evidence
+of a stale manifest: the linter also seeds nested functions, both branches of an `#if`, and unavailable
+declarations, which the scan never records. The first draft moved such a seed to an unseeded namesake; a
+review caught it on small packages, and no repository here shows it. So a name decides only when no seed of
+that name landed in that file, and the namesakes left without a law are named in a note. No note fired on these
+fresh manifests.
+
+⚠ **This does not confirm the 90.** That count belongs to the 19-repository census, whose seeds and worktrees
+were not re-run. ⚠ **A moved line can still land exactly on another overload's header**, and then that one
+takes the law with no note: a seed carries no signature, so nothing here can tell.
 
 ## 3. The 428 computed properties — what they compute, and what they owe
 
@@ -148,7 +172,8 @@ the same-condition A/B across every survey that the involution gate skipped.
    98). Quoting 643 as a catalogue gap sends the next census after the wrong cause.
 2. **Do not widen the fallback to computed properties to shrink this number.** It moves ~428 rows
    and adds zero refutable laws.
-3. **Fix the `(file, symbol)` key** as a correctness defect, with an A/B confirming the 90.
+3. **Fix the `(file, symbol)` key** as a correctness defect, with an A/B confirming the 90. **Done 2026-12-23
+   (§2.1), on a different corpus, so the 90 itself is still inferred.**
 4. **Remove or narrow `symbol` in `curatedKeyNouns`** (§3.3), with the A/B.
 5. **The owed laws of §3.2 are three templates' worth of work for four sites.** Read the unread
    buckets before building any of them — the population may be larger there, or may not exist.

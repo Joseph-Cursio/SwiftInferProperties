@@ -26,19 +26,12 @@ extension SwiftInferCommand.Discover {
         diagnostics: any DiagnosticOutput,
         restrictedFunctions: [RestrictedFunction] = []
     ) -> [Suggestion] {
-        let seeds = Dictionary(
-            manifest.seeds.filter { $0.kind == .pureMutator }
-                .map { (genericLawKey(file: $0.file, symbol: $0.symbol), $0) }
-        ) { first, _ in first }
+        let seeds = manifest.seeds.filter { $0.kind == .pureMutator }
         guard !seeds.isEmpty else { return [] }
 
         // A focused law already speaking to the mutator — the lifted `mutating` idempotence, say —
         // is not doubled.
-        let coveredKeys = Set(covered.flatMap { suggestion in
-            suggestion.evidence.map {
-                genericLawKey(file: $0.location.file, symbol: functionBaseName($0.displayName))
-            }
-        })
+        let coveredLocations = Set(covered.flatMap { $0.evidence.map(\.location) })
         let restrictionByCoordinate = Dictionary(
             restrictedFunctions.map { (coordinate(of: $0.summary.location), $0.restriction) }
         ) { first, _ in first }
@@ -46,31 +39,38 @@ extension SwiftInferCommand.Discover {
         // The determinism fallback's gate, for the same reason (`isWithheldAsImpure`): a seed does not
         // outrank the scan's own witness, and both laws here call the mutator at least twice per trial.
         let candidates = summaries + restrictedFunctions.map(\.summary)
-        var gate = ImpureSeedGate(summaries: candidates, diagnostics: diagnostics, law: "mutator")
+        let refutingNames = PackagePurityJoin.refutingNames(in: candidates)
+        let seeded = SeededDeclarations(
+            seeds: seeds,
+            among: candidates,
+            rank: fallbackRank(refutingNames: refutingNames) { mutatedType(of: $0) != nil }
+        )
+        var gate = ImpureSeedGate(refutingNames: refutingNames, diagnostics: diagnostics, law: "mutator")
         var synthesized: [Suggestion] = []
-        var seen: Set<String> = []
+        var seen = coveredLocations
         for summary in candidates {
-            let key = genericLawKey(file: summary.location.file, symbol: summary.name)
-            guard let seed = seeds[key], !coveredKeys.contains(key), !seen.contains(key),
+            guard seeded.names(summary), !seen.contains(summary.location),
                   mutatedType(of: summary) != nil else { continue }
             if gate.withholds(summary) { continue }
-            seen.insert(key)
+            seen.insert(summary.location)
             let law = MutatorLawInput(
                 summary: summary,
                 restriction: restrictionByCoordinate[coordinate(of: summary.location)],
-                requirement: seed.requires
+                requirement: seeded.requirement(for: summary)
             )
             synthesized.append(mutatorDeterminism(law))
             synthesized.append(mutatorIdempotence(law))
         }
 
-        if !synthesized.isEmpty {
+        noteUnnamed(in: seeded, covered: coveredLocations, law: "mutator", diagnostics: diagnostics)
+        let laws = dedupedByIdentity(synthesized)
+        if !laws.isEmpty {
             diagnostics.writeDiagnostic(
-                "synthesized \(synthesized.count) mutator law(s) for \(synthesized.count / 2) seeded "
+                "synthesized \(laws.count) mutator law(s) for \(laws.count / 2) seeded "
                     + "pure mutator(s) — idempotence is a conjecture; pass --include-possible to see it"
             )
         }
-        return synthesized
+        return laws
     }
 
     /// What one mutator law is written from.
