@@ -26,6 +26,17 @@ struct OperandRegressionTests {
         init(_ minutes: Int) { seconds = minutes * 60 }
         init(seconds: Int) { self.seconds = seconds }
     }
+    struct Versioned {
+        let version: Int = -1, tags: [String: [Bool]] = ["a": [true]]
+        private let note: String? = nil
+        var count: Int
+        var extra: Int = 4
+    }
+    struct Declared { let version: Int = 1; let count: Int; init(_ count: Int) { self.count = count } }
+    struct Constant { let version: Int = 1 }
+    struct Holder { let inner: Versioned }
+    struct Identified { let id: Int = Int.random(in: 0 ... 9); var count: Int }
+    struct Labelled { let name: String = "\\(Int.random(in: 0 ... 9))"; var count: Int }
     struct Stamped { let at: Date }
     enum Namespace { final class Box {} }
     """
@@ -33,7 +44,10 @@ struct OperandRegressionTests {
     private static let shapes: [String: IndexedTypeShape] = {
         let decls = FunctionScanner.scanCorpus(source: source, file: "Bag.swift").typeDecls
         let scanned = TypeShapeBuilder.shapes(from: decls)
-        return Dictionary(uniqueKeysWithValues: scanned.map { ($0.name, IndexedTypeShape(from: $0)) })
+        let defaults = ConstantDefault.byType(decls)
+        return Dictionary(uniqueKeysWithValues: scanned.map {
+            ($0.name, IndexedTypeShape(from: $0, constantDefaults: defaults[$0.name] ?? [:]))
+        })
     }()
 
     // MARK: - Values
@@ -54,6 +68,13 @@ struct OperandRegressionTests {
          "Synthesized(count: 1, names: Set([\"a\"]), table: [:])"),
         ("M.Wrapper(raw: 7)", "Wrapper", "Wrapper(7)"),
         ("M.Span(seconds: 1)", "Span", "Span(seconds: 1)"),
+        // No initializer takes a `let` that already has a value.
+        ("M.Versioned(version: -1, tags: [\"a\": [true]], note: nil, count: 5, extra: 4)", "Versioned",
+         "Versioned(count: 5, extra: 4)"),
+        ("M.Declared(version: 1, count: 5)", "Declared", "Declared(5)"),
+        ("M.Constant(version: 1)", "Constant", "Constant()"),
+        ("M.Holder(inner: M.Versioned(version: -1, tags: [\"a\": [true]], note: nil, count: 5, extra: 4))", "Holder",
+         "Holder(inner: Versioned(count: 5, extra: 4))"),
     ])
     func writes(printed: String, type: String, expected: String) {
         #expect(CounterexampleSource(shapes: Self.shapes).expression(for: printed, ofType: type) == expected)
@@ -67,6 +88,9 @@ struct OperandRegressionTests {
         ("M.Hidden(count: 1, cache: 2)", "Hidden"),
         ("M.Renamed(count: 1)", "Renamed"),
         ("M.Failable(count: 1)", "Failable"),
+        // Built again, each would hold another value.
+        ("M.Identified(id: 3, count: 1)", "Identified"),
+        ("M.Labelled(name: \"3\", count: 1)", "Labelled"),
         ("M.Stamped(at: 2001-01-01 00:00:00 +0000)", "Stamped"),
         ("M.Namespace.Box", "Namespace.Box"),
         ("M.(unknown context at $1).Bag(items: [], mark: nil)", "Bag"),

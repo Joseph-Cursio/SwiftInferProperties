@@ -43,6 +43,8 @@ enum DependencyTypeShapes {
     struct Scanned {
         var shapes: [String: PropertyLawCore.TypeShape] = [:]
         var sourceFiles: [String: String] = [:]
+        /// `ConstantDefault.byType`, for the types in `shapes`.
+        var constantDefaults: [String: [String: ConstantDefault]] = [:]
         /// Bare names two or more dependencies declare. Recorded from none of them.
         var collisions: [String] = []
         /// Dependency roots actually scanned, for reporting.
@@ -96,6 +98,7 @@ enum DependencyTypeShapes {
             }
             result.roots.append(dependency)
 
+            let constantDefaults = ConstantDefault.byType(typeDecls)
             for shape in TypeShapeBuilder.shapes(from: typeDecls) {
                 // A local declaration always wins: the scanned package is the subject, and
                 // its own type is the one a law is about.
@@ -111,6 +114,7 @@ enum DependencyTypeShapes {
                 guard !result.collisions.contains(shape.name) else { continue }
                 seenIn[shape.name] = dependency
                 result.shapes[shape.name] = shape
+                result.constantDefaults[shape.name] = constantDefaults[shape.name]
             }
             // **A declaration beats an extension, and last-writer-wins was picking either.**
             // The map answers *which module must be imported to name this type*, and an
@@ -177,7 +181,7 @@ enum DependencyTypeShapes {
         var sourceFiles = sourceFiles
         var added = 0
         for (name, shape) in scanned.shapes where shapes[name] == nil {
-            shapes[name] = IndexedTypeShape(from: shape)
+            shapes[name] = IndexedTypeShape(from: shape, constantDefaults: scanned.constantDefaults[name] ?? [:])
             added += 1
         }
         for (name, file) in scanned.sourceFiles where sourceFiles[name] == nil {

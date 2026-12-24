@@ -57,6 +57,10 @@ struct WireFormatRawValueTests {
             == ["private", "fileprivate", "internal", "package", "public", "open"])
     }
 
+    @Test func storedMemberConstantDefault() {
+        #expect([ConstantDefault.literal, .computed].map(\.rawValue) == ["literal", "computed"])
+    }
+
     @Test func indexedTypeShapeKind() {
         let kinds: [IndexedTypeShape.Kind] = [.struct, .class, .enum, .actor]
         #expect(kinds.map(\.rawValue) == ["struct", "class", "enum", "actor"])

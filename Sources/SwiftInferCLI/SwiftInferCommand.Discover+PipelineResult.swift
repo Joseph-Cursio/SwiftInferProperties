@@ -139,6 +139,9 @@ public extension SwiftInferCommand.Discover {
         /// must not vote.
         public let sourceFileByTypeName: [String: String]
 
+        /// `ConstantDefault.byType`, beside the shapes for the reason `sourceFileByTypeName` is.
+        public let constantDefaultsByType: [String: [String: ConstantDefault]]
+
         /// Generators synthesized from how the tests construct each type
         /// (mock-synthesis over the full construction record), keyed by type
         /// name — for *any* test-constructed type, not only suggestion-bearing
@@ -190,6 +193,7 @@ public extension SwiftInferCommand.Discover {
             typeAliases: [String: String] = [:],
             protocolNames: Set<String> = [],
             sourceFileByTypeName: [String: String] = [:],
+            constantDefaultsByType: [String: [String: ConstantDefault]] = [:],
             mockGeneratorsByType: [String: MockGenerator] = [:],
             summaries: [FunctionSummary] = [],
             restrictedFunctions: [RestrictedFunction] = [],
@@ -217,6 +221,7 @@ public extension SwiftInferCommand.Discover {
             self.typeAliases = typeAliases
             self.protocolNames = protocolNames
             self.sourceFileByTypeName = sourceFileByTypeName
+            self.constantDefaultsByType = constantDefaultsByType
             self.mockGeneratorsByType = mockGeneratorsByType
             self.summaries = summaries
             self.restrictedFunctions = restrictedFunctions

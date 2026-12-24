@@ -42,11 +42,17 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         public let name: String
         public let typeName: String
         public let accessLevel: String?
+        /// Set for a `let` with a default value, which no initializer takes. The kit's member has no
+        /// such field, so it is not carried back to it. `nil` too in an index written before it existed.
+        public let constantDefault: ConstantDefault?
 
-        public init(name: String, typeName: String, accessLevel: String? = nil) {
+        public init(
+            name: String, typeName: String, accessLevel: String? = nil, constantDefault: ConstantDefault? = nil
+        ) {
             self.name = name
             self.typeName = typeName
             self.accessLevel = accessLevel
+            self.constantDefault = constantDefault
         }
     }
 

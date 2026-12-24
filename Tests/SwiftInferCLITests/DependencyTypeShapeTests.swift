@@ -112,6 +112,20 @@ struct DependencyTypeShapeTests {
         #expect((merged.shapes["Widget"] != nil) == scanDependencies)
     }
 
+    /// A regression test may have to build one, and no initializer takes such a `let`.
+    @Test("a dependency's `let` with a default value is recorded as one")
+    func constantDefaultIsRecorded() throws {
+        let root = try Self.makeCheckouts([
+            "DepA": "public struct Widget { public let version: Int = 1; public let size: Int }\n"
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let merged = DependencyTypeShapes.merging(
+            shapes: [:], sourceFiles: [:], localTypeNames: [], packageRoot: root, diagnostics: SilentDiagnostics()
+        )
+        #expect(merged.shapes["Widget"]?.storedMembers.map(\.constantDefault) == [.literal, nil])
+    }
+
     /// A package that was never resolved has no dependency source to read, and that is not
     /// an error — the scan must be silent and empty rather than throwing.
     @Test("no .build means no shapes and no complaint")

@@ -177,14 +177,20 @@ struct CounterexampleSource {
 
     private func writeStruct(_ arguments: [LabeledExprSyntax], shape: IndexedTypeShape) -> String? {
         let members = shape.storedMembers
+        // A computed default is not known to come out the same again.
         guard shape.kind == .struct, arguments.map(\.label?.text) == members.map(\.name),
-              let labels = Self.constructionLabels(shape) else { return nil }
-        return write(arguments, labels: labels, typeNames: members.map(\.typeName))
+              !members.contains(where: { $0.constantDefault == .computed }) else { return nil }
+        // A constant is printed like any other member, and no initializer takes it.
+        let passed = zip(arguments, members).filter { $1.constantDefault == nil }
+        return Self.constructionLabels(shape, members: passed.map(\.1)).flatMap {
+            write(passed.map(\.0), labels: $0, typeNames: passed.map(\.1.typeName))
+        }
     }
 
-    /// The labels of an initializer that takes exactly the stored members, else `nil`.
-    private static func constructionLabels(_ shape: IndexedTypeShape) -> [String?]? {
-        let members = shape.storedMembers
+    /// The labels of an initializer that takes exactly `members`, else `nil`.
+    private static func constructionLabels(
+        _ shape: IndexedTypeShape, members: [IndexedTypeShape.StoredMember]
+    ) -> [String?]? {
         guard shape.hasUserInit else {
             // The synthesized initializer is as narrow as the narrowest member.
             let hidden = members.contains { ["private", "fileprivate"].contains($0.accessLevel) }

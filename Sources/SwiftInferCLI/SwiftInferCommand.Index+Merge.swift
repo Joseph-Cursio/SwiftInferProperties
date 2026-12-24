@@ -60,7 +60,9 @@ extension SwiftInferCommand.Index {
             // `FunctionSummary` was the largest carrier-decline bucket in the whole-corpus
             // survey purely because two of its initializer parameters are declared in a
             // dependency, and the scan reads only the package's own `Sources/`.
-        let ownShapes = pipeline.typeShapesByName.mapValues { IndexedTypeShape(from: $0) }
+        let ownShapes = pipeline.typeShapesByName.mapValues {
+            IndexedTypeShape(from: $0, constantDefaults: pipeline.constantDefaultsByType[$0.name] ?? [:])
+        }
         let merged = context.scanDependencies
             ? DependencyTypeShapes.merging(
                 shapes: ownShapes,
