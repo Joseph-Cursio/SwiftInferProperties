@@ -29,7 +29,7 @@ enum ProveThenShowRenderer {
         var coverage: RefutedExpectation.Coverage = .notApplicable
         /// What the refutation is known to have been caused by.
         var attribution: RefutedExpectation.Attribution = .notApplicable
-        /// For proven rows — the actions the run never tried, or `nil` when it tried them all.
+        /// For proven rows — the actions the run never tried in full, or `nil` when it tried them all.
         var partialNote: String?
     }
 

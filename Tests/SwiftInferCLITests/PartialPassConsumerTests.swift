@@ -77,7 +77,7 @@ struct PartialPassConsumerTests {
             let withheld = DoccPageBuilder.withheld(in: loaded.index, log: evidence)
             #expect(withheld.count == 1)
             let note = SwiftInferCommand.Docc.withheldNote(withheld.map(\.line))
-            #expect(note.contains("Left out 1 invariant that passed without trying every action:"))
+            #expect(note.contains("Left out 1 invariant that passed without fully trying every action:"))
             #expect(note.contains("cardinality  PlayerModel"))
             let leftOut = "explored 1 of 2 action types (excluded: present (non-generatable payload))"
             #expect(note.contains(leftOut), "\(note)")
@@ -214,6 +214,24 @@ struct PartialPassConsumerTests {
             firstSeenAt: Date(timeIntervalSince1970: 1_770_000_000)
         )
         return ProveThenShowRenderer.render(interactionEntries: [.init(suggestion: suggestion, result: result)])
+    }
+
+    /// Nothing is excluded: `loaded` is sent, but only ever as `.failure`.
+    private static let partlyTriedCases = fullCases
+        + [ActionCaseInfo(name: "loaded", payloadTypes: ["Result<String, any Error>"])]
+
+    @Test("an action sent in one form only makes the pass partial, for the count and for the reader")
+    func partlyTriedActionIsPartial() {
+        let result = Self.cleanRun(cases: Self.partlyTriedCases)
+        #expect(result.excludedActionCount == 1)
+        #expect(result.coverage?.disclosure
+            == "partial exploration: explored 3 of 3 action types (partly tried: loaded (only .failure))")
+        #expect(Self.proveThenShow(result).contains("Proven 1 (1 partial) ·"))
+
+        let both = Self.cleanRun(cases: Self.partlyTriedCases + Self.partialCases.suffix(1))
+        #expect(both.excludedActionCount == 2)
+        #expect(both.coverage?.disclosure == "partial exploration: explored 3 of 4 action types "
+            + "(excluded: child; partly tried: loaded (only .failure))")
     }
 
     @Test("prove-then-show names the actions a proven row left out")

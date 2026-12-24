@@ -38,6 +38,8 @@ struct CardinalityVerifyCorpusTests {
             "RouterFeature.body", "DrawerFeature.body", "LeakyFeature.body",
             // cycle 141 — Optional-presentation widening.
             "SheetRouterFeature.body", "PopoverFeature.body",
+            // A `Result` payload whose `.success` no run ever sends.
+            "InboxFeature.body",
         ])
         // Gated baseline: every cardinality pick sits at .possible pre-verify.
         #expect(cardinality.allSatisfy { $0.tier == .possible })

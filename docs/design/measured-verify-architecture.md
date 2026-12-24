@@ -106,7 +106,15 @@ action-space coverage** (`VerifyEvidence.excludedActionCount == 0`):
 - `excludedActionCount` (cycle 136) rides on `VerifyEvidence` (optional,
   backward-compatible Codable) and `InteractionVerifyOutcomeParser.Result`,
   stamped for every carrier in `foldPartialExplorationDisclosure`
-  (`= ActionSequenceStubEmitter.excludedCaseNames(candidate).count`).
+  (`= ActionCoverage.notFullyTried`: the excluded cases plus the partly tried
+  ones).
+- **Corrected 2026-12-24: a case sent in one form only is not covered.** The
+  count used to be `excludedCaseNames(candidate).count` alone, so a
+  `PresentationAction` only ever sent as `.dismiss`, or a `Result` only ever
+  sent as `.failure`, counted as explored. A reducer whose untried `.success`
+  breaks the mutex passed with a count of 0 and was lifted to Verified
+  (`InboxFeature` in the cardinality corpus). Evidence recorded before this
+  still says 0: re-run `verify-interaction --all`.
 
 ## 5. Phase A/B exploration and the `.tca` carrier (cycles 122–127)
 
@@ -115,7 +123,7 @@ action-space coverage** (`VerifyEvidence.excludedActionCount == 0`):
   *constructible* action subset (payload-free + single recognized-raw
   payload via `RawType`), skip non-derivable composition cases, and
   **disclose the excluded set** in the verdict (`explored M of N action
-  types (excluded: …)`). A partial bothPass promotes idempotence
+  types (excluded: …; partly tried: …)`). A partial bothPass promotes idempotence
   `.likely → .verified` with the annotation; it does **not** overrule a
   gated family's pin (§4).
 - **`.tca` carrier**: real `@Reducer` + `@ObservableState` reducers build via
@@ -149,7 +157,7 @@ positive** that only execution disproves.
 | `idempotence-survey-corpus/` | idempotence | plain / Elm / TCA-convention | 5 | exact + prefix witnesses; `setBadge` FP |
 | `tca-verify-corpus/` | idempotence | real `.tca` | 13 | all composition operators; Int/String/Double/Bool raws; setBadge + hide FPs |
 | `conservation-survey-corpus/` | conservation | plain | 4 | lockstep + recompute; increment-/clear-without-reset FPs |
-| `cardinality-verify-corpus/` | cardinality | real `.tca` | 5 | Bool + Optional indicators; ≥3-field witness; full/partial/FP split |
+| `cardinality-verify-corpus/` | cardinality | real `.tca` | 6 | Bool + Optional indicators; ≥3-field witness; full/partial/partly tried/FP split |
 | `biconditional-verify-corpus/` | biconditional | real `.tca` | 5 | annotated + literal-inferred Bool; both drift directions |
 | `refint-verify-corpus/` | refint | real `.tca` | 5 | `[T]` + `IdentifiedArrayOf`; non-Identifiable gate case |
 

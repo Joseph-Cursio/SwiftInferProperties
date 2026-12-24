@@ -55,14 +55,16 @@ struct IdentifiedActionCorpusMeasuredTests {
             workingDirectory: root,
             includePossible: true
         )
-        // Both parents are Verified with their composition case fully explored
-        // (RowList via 3b payload-free child; EditorList via 3c raw child action).
-        for (reducer, excluded) in [("RowList", "excluded: rows"), ("EditorList", "excluded: editors")] {
+        // Both parents are Verified with their composition case sent
+        // (RowList via 3b payload-free child; EditorList via 3c raw child action),
+        // as one canned element: partly tried, not excluded.
+        for (reducer, name) in [("RowList", "rows"), ("EditorList", "editors")] {
             let block = discovered
                 .components(separatedBy: "[Interaction-Invariant Suggestion]")
                 .first { $0.contains("Family:    determinism") && $0.contains(reducer) }
             #expect(block?.contains("(Verified)") == true)
-            #expect(block?.contains(excluded) != true)
+            #expect(block?.contains("excluded: \(name)") != true)
+            #expect(block?.contains("partly tried: \(name) (only one .element)") == true)
         }
     }
 

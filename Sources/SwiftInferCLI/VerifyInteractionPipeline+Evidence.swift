@@ -101,16 +101,18 @@ extension VerifyInteractionPipeline {
     ///   2. **Coverage stamp (all carriers).** Stamp `coverage`
     ///      on every result so the discover-side fold can gate the cycle-135
     ///      Finding-G pin-overrule on *full* coverage.
-    ///      `excludedCaseNames` is `0` for non-`.tca` CaseIterable reducers
-    ///      and all-constructible `.tca` reducers (full coverage), and `> 0`
-    ///      only for genuinely relaxed `.tca` exploration.
+    ///      The count is `0` for non-`.tca` CaseIterable reducers and for
+    ///      `.tca` reducers whose payloads are all absent or sampled (full
+    ///      coverage), and `> 0` only for genuinely relaxed `.tca`
+    ///      exploration: a case left out, or sent in one form only.
     static func foldPartialExplorationDisclosure(
         _ result: InteractionVerifyOutcomeParser.Result,
         candidate: ReducerCandidate
     ) -> InteractionVerifyOutcomeParser.Result {
         let coverage = ActionCoverage(
             total: candidate.actionCases.count,
-            excluded: ActionSequenceStubEmitter.excludedCaseNames(candidate)
+            excluded: ActionSequenceStubEmitter.excludedCaseNames(candidate),
+            partlyTried: ActionSequenceStubEmitter.partlyTriedCases(candidate)
         )
         let note = candidate.carrierKind == .tca ? coverage.disclosure : nil
         let detail: String?
