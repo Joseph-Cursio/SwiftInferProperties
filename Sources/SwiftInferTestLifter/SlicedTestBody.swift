@@ -150,6 +150,20 @@ public struct SlicedTestBody {
     /// case.
     public let assertion: AssertionInvocation?
 
+    /// Names bound in the property region that, by the assertion, may no longer hold what their
+    /// initializers say: the name was changed since, or something the initializer read was.
+    var outdatedNames: Set<String> = []
+
+    /// The property region without the bindings of `outdatedNames`, for a detector that reads a name
+    /// as its initializer.
+    var currentBindings: [CodeBlockItemSyntax] {
+        propertyRegion.filter { item in
+            guard let name = item.item.as(VariableDeclSyntax.self)?.bindings.first?.pattern
+                .as(IdentifierPatternSyntax.self)?.identifier.text else { return true }
+            return !outdatedNames.contains(name)
+        }
+    }
+
     /// Builds a slice from its setup items, property region, parameterized values and anchor assertion.
     public init(
         setup: [CodeBlockItemSyntax],

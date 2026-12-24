@@ -259,7 +259,7 @@ struct DetectorTryTests {
         #expect(Self.detections(body) == TestLifter.Detections())
     }
 
-    private static func detections(_ body: String) -> TestLifter.Detections {
+    static func detections(_ body: String) -> TestLifter.Detections {
         let slice = SlicerTestHelper.sliceFirstBody(in: """
         import XCTest
         final class T: XCTestCase {

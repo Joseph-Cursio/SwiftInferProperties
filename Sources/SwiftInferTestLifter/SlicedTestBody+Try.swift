@@ -31,7 +31,7 @@ extension SlicedTestBody {
     /// names, where there is no call to hide.
     func droppingTry() -> Self {
         let dropper = TryDropper(viewMode: .sourceAccurate)
-        return Self(
+        var slice = Self(
             setup: setup,
             propertyRegion: propertyRegion.map { item in
                 dropper.rewrite(item).as(CodeBlockItemSyntax.self) ?? item
@@ -47,5 +47,7 @@ extension SlicedTestBody {
                 )
             }
         )
+        slice.outdatedNames = outdatedNames
+        return slice
     }
 }

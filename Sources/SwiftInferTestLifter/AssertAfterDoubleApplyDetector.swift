@@ -67,7 +67,7 @@ public enum AssertAfterDoubleApplyDetector {
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
             return [explicit]
         }
         return []
@@ -140,13 +140,11 @@ public enum AssertAfterDoubleApplyDetector {
               let outerName = outerCall.calledExpression.trailingIdentifierName,
               let outerArg = outerCall.arguments.first?.expression,
               let innerCall = outerArg.as(FunctionCallExprSyntax.self),
-              let innerName = innerCall.calledExpression.trailingIdentifierName,
-              outerName == innerName,
+              innerCall.appliesSameFunction(as: outerCall),
               let innerArg = innerCall.arguments.first?.expression,
               let innerInput = innerArg.as(DeclReferenceExprSyntax.self),
               let singleCall = single.as(FunctionCallExprSyntax.self),
-              let singleName = singleCall.calledExpression.trailingIdentifierName,
-              singleName == outerName,
+              singleCall.appliesSameFunction(as: outerCall),
               let singleArg = singleCall.arguments.first?.expression,
               let singleInput = singleArg.as(DeclReferenceExprSyntax.self),
               singleInput.baseName.text == innerInput.baseName.text else {
@@ -206,8 +204,7 @@ public enum AssertAfterDoubleApplyDetector {
               outerArgRef.baseName.text == singleName,
               let singleInit = bindings[singleName],
               let innerCall = singleInit.as(FunctionCallExprSyntax.self),
-              let innerName = innerCall.calledExpression.trailingIdentifierName,
-              innerName == outerName,
+              innerCall.appliesSameFunction(as: outerCall),
               let innerArg = innerCall.arguments.first?.expression,
               let innerInput = innerArg.as(DeclReferenceExprSyntax.self) else {
             return nil

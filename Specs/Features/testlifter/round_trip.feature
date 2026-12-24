@@ -142,6 +142,27 @@ Feature: Which test assertions TestLifter reads as a round trip
         """
       Then TestLifter reads no round trip
 
+    Scenario: The value that comes back is changed before it is compared
+      The author puts the stamp back because the round trip loses it.
+
+      Given the test file:
+        """swift
+        @Test func patched() {
+          let wire = pack(original)
+          var recovered = unpack(wire)
+          recovered.stamp = original.stamp
+          #expect(recovered == original)
+        }
+        """
+      Then TestLifter reads no round trip
+
+    Scenario: A function undoes itself only when it is given something else
+      Given the test file:
+        """swift
+        @Test func turned() { #expect(rotate(rotate(value, by: 90), by: -90) == value) }
+        """
+      Then TestLifter reads no round trip
+
     Scenario: There are more than two calls
       Given the test file:
         """swift

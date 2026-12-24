@@ -42,6 +42,10 @@ import SwiftSyntax
 /// tests this detector read in 29 repositories were that check, and
 /// `discover` suggested the false law about `Set` as Strong.
 ///
+/// **Nothing else decides the count.** `take(xs, 10).count == xs.count` is
+/// about the 10 as much as `take`, so a call given more than its collection
+/// is not read (`FunctionCallExprSyntax.isGivenOneValue`).
+///
 /// **Out of scope for M5.2:** `result.count` where `result`'s binding
 /// initializer is itself another binding chain rather than a direct
 /// function call; non-`.count` invariants (M9).
@@ -55,7 +59,7 @@ public enum AssertCountChangeDetector {
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
             return [explicit]
         }
         return []
@@ -125,6 +129,7 @@ public enum AssertCountChangeDetector {
               let transformCall = transformBase.as(FunctionCallExprSyntax.self),
               let callee = transformCall.calledExpression.trailingIdentifierName,
               !namesSetType(callee),
+              transformCall.isGivenOneValue,
               let transformArg = transformCall.arguments.first?.expression,
               let transformArgRef = transformArg.as(DeclReferenceExprSyntax.self),
               let inputBase = countMemberBase(of: input),
@@ -183,6 +188,7 @@ public enum AssertCountChangeDetector {
               let call = transformInit.as(FunctionCallExprSyntax.self),
               let callee = call.calledExpression.trailingIdentifierName,
               !namesSetType(callee),
+              call.isGivenOneValue,
               let firstArg = call.arguments.first?.expression,
               let firstArgRef = firstArg.as(DeclReferenceExprSyntax.self),
               firstArgRef.baseName.text == inputName else {
