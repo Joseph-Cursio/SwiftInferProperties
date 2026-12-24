@@ -82,6 +82,21 @@ jobs:
           swift test --disable-experimental-prebuilts
           --skip 'MeasuredTests|MeasuredExecutionTests|VerifyPipeline|PerformanceTests'
           --skip 'theManifestResolves|tildePathsResolve|revisionsDoNotPostdateTheirMeasurement'
+          --skip '^InferSpecs\.'
+      # The living documentation: every scenario in Specs/Features, run against the library
+      # (Specs/README.md). In a step of its own, so a spec that fails is not lost among the unit tests;
+      # `Run tests` skips it for that reason, and `make test-fast` does not. `swift test` exits 0, with only a
+      # warning, when `--filter` matches nothing, so the step also checks that the scenarios ran.
+      # `shell: bash` turns on `pipefail`, without which `tee` would hide a failure.
+      - name: Run the specs (InferSpecs)
+        working-directory: SwiftInferProperties
+        shell: bash
+        run: |
+          swift test --disable-experimental-prebuilts --filter '^InferSpecs\.' 2>&1 | tee "$RUNNER_TEMP/specs.log"
+          if ! grep -qE 'Test scenario\(_:\) with [1-9][0-9]* test cases? passed' "$RUNNER_TEMP/specs.log"; then
+            echo "::error::No scenarios ran. Check that --filter '^InferSpecs\.' still matches the InferSpecs target."
+            exit 1
+          fi
 
   test-linux:
     name: Test (Linux)
@@ -126,7 +141,7 @@ jobs:
       # The macOS job's command: keep both in step with the Makefile's SUBPROCESS_RE and
       # PERF_RE, and see that job for why the second `--skip` drops three corpus tests.
       #
-      # The third `--skip` is this job's own. A container job runs as root, and both tests make a
+      # The last `--skip` is this job's own. A container job runs as root, and both tests make a
       # file unreadable with mode 000 — which root reads anyway, so neither case can be built.
       # Each says so in its own failure ("running as root?"); they run in the macOS job.
       - name: Run tests
@@ -135,4 +150,15 @@ jobs:
           swift test --disable-experimental-prebuilts
           --skip 'MeasuredTests|MeasuredExecutionTests|VerifyPipeline|PerformanceTests'
           --skip 'theManifestResolves|tildePathsResolve|revisionsDoNotPostdateTheirMeasurement'
+          --skip '^InferSpecs\.'
           --skip 'unreadableManifestIsDoubt|unreadableUniverseFileIsSkipped'
+      # The macOS job's step of the same name; see it for the reasons.
+      - name: Run the specs (InferSpecs)
+        working-directory: SwiftInferProperties
+        shell: bash
+        run: |
+          swift test --disable-experimental-prebuilts --filter '^InferSpecs\.' 2>&1 | tee "$RUNNER_TEMP/specs.log"
+          if ! grep -qE 'Test scenario\(_:\) with [1-9][0-9]* test cases? passed' "$RUNNER_TEMP/specs.log"; then
+            echo "::error::No scenarios ran. Check that --filter '^InferSpecs\.' still matches the InferSpecs target."
+            exit 1
+          fi
