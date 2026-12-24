@@ -134,7 +134,10 @@ let package = Package(
         // there (with swift-asn1, its own dependency), because resolution is platform-independent.
         // The range is wide on purpose: `SHA256` has been stable since swift-crypto 1.0, and a
         // consumer pinning any 3.x–5.x release must still resolve this package.
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0")
+        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0"),
+        // Test-only: the Gherkin runner for the specs in Specs/. Only the `InferSpecs` test target
+        // uses it, and it has no dependencies of its own.
+        .package(url: "https://github.com/Joseph-Cursio/SwiftGherkin.git", from: "0.1.0")
     ],
     targets: [
         // SwiftInferCore — shared data model (FunctionSummary, Suggestion,
@@ -385,6 +388,17 @@ let package = Package(
                 // shell and matches the `ExitCode` that `--fail-on-refutation` throws.
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ]
+        ),
+        // The living documentation: Specs/Features run as tests, one test case per scenario. See
+        // Specs/README.md. `make test-fast` runs it with everything else; CI runs it in its own step.
+        .testTarget(
+            name: "InferSpecs",
+            dependencies: [
+                "SwiftInferCore",
+                .product(name: "Gherkin", package: "SwiftGherkin"),
+                .product(name: "GherkinTesting", package: "SwiftGherkin")
+            ],
+            path: "Specs/InferSpecs"
         ),
         // Wall-clock performance budgets, isolated in their own target so their
         // load-sensitive flakiness can't fail a correctness run. Skip them with
