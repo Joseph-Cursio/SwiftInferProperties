@@ -17,6 +17,11 @@ struct ViewModelMethodSignals: Equatable {
     /// `self?.bar(…)` record `bar`) — used to mark a method as an action
     /// when it drives another action.
     var calledMethodNames: Set<String> = []
+
+    /// Assigns one of `properties`, or calls a mutator on one.
+    func write(anyOf properties: Set<String>) -> Bool {
+        !assignedRoots.isDisjoint(with: properties) || !mutatorCallReceivers.isDisjoint(with: properties)
+    }
 }
 
 /// PROTOTYPE — curated set of standard-library / common mutating method
@@ -43,6 +48,9 @@ enum ViewModelMutatorNames {
 final class ViewModelMethodBodyWalker: SyntaxVisitor {
 
     private(set) var signals = ViewModelMethodSignals()
+    /// The part of `signals` found inside a task the method doesn't wait for.
+    private(set) var taskSignals = ViewModelMethodSignals()
+    private var taskDepth = 0
 
     init() {
         super.init(viewMode: .sourceAccurate)
@@ -53,13 +61,14 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         for (index, element) in elements.enumerated() where index > 0 {
             if Self.isAssignmentOperator(element),
                let root = Self.rootIdentifier(of: elements[index - 1]) {
-                signals.assignedRoots.insert(root)
+                record(root, in: \.assignedRoots)
             }
         }
         return .visitChildren
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if Self.startsTask(node) { taskDepth += 1 }
         let callee = node.calledExpression
         if let member = callee.as(MemberAccessExprSyntax.self) {
             // Backticks stripped, so a call matches the method the visitor names (#693).
@@ -67,23 +76,27 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
             if let base = member.base, ViewModelMutatorNames.curated.contains(methodName),
                let receiver = Self.rootIdentifier(of: base) {
                 // `foo.removeAll()` — foo is mutated.
-                signals.mutatorCallReceivers.insert(receiver)
+                record(receiver, in: \.mutatorCallReceivers)
             } else if let base = member.base, Self.isSelf(base) {
                 // `self.bar(…)` / `self?.bar(…)` — a same-object method call.
-                signals.calledMethodNames.insert(methodName)
+                record(methodName, in: \.calledMethodNames)
             }
         } else if let ref = callee.as(DeclReferenceExprSyntax.self) {
             // Bare `bar(…)` — a same-object method call (or a free
             // function; the second-pass intersection with the type's own
             // method names filters free functions out).
-            signals.calledMethodNames.insert(ref.baseName.identifier?.name ?? ref.baseName.text)
+            record(ref.baseName.identifier?.name ?? ref.baseName.text, in: \.calledMethodNames)
         }
         return .visitChildren
     }
 
+    override func visitPost(_ node: FunctionCallExprSyntax) {
+        if Self.startsTask(node) { taskDepth -= 1 }
+    }
+
     override func visit(_ node: InOutExprSyntax) -> SyntaxVisitorContinueKind {
         if let root = Self.rootIdentifier(of: node.expression) {
-            signals.assignedRoots.insert(root)
+            record(root, in: \.assignedRoots)
         }
         return .visitChildren
     }
@@ -110,6 +123,28 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
             ancestor = node.parent
         }
         return true
+    }
+
+    private func record(_ name: String, in kind: WritableKeyPath<ViewModelMethodSignals, Set<String>>) {
+        signals[keyPath: kind].insert(name)
+        if taskDepth > 0 { taskSignals[keyPath: kind].insert(name) }
+    }
+
+    /// `Task { … }`, `Task.detached { … }`, or `queue.async { … }`: calls that
+    /// return before the closure they are given has run.
+    private static func startsTask(_ call: FunctionCallExprSyntax) -> Bool {
+        if isTask(call.calledExpression) { return true }
+        guard let member = call.calledExpression.as(MemberAccessExprSyntax.self), let base = member.base else {
+            return false
+        }
+        let name = member.declName.baseName.text
+        return isTask(base) || ["async", "asyncAfter", "addOperation"].contains(name)
+    }
+
+    /// `Task` or `Task<Void, Never>`.
+    private static func isTask(_ expr: ExprSyntax) -> Bool {
+        let named = expr.as(GenericSpecializationExprSyntax.self)?.expression ?? expr
+        return named.as(DeclReferenceExprSyntax.self)?.baseName.text == "Task"
     }
 
     /// `true` for a plain `=` (`AssignmentExprSyntax`) or a compound
@@ -158,10 +193,10 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         expr.as(OptionalChainingExprSyntax.self)?.expression ?? expr.as(ForceUnwrapExprSyntax.self)?.expression
     }
 
-    /// Run the walker over a method or accessor body and return the collected signals.
-    static func signals(for body: CodeBlockSyntax) -> ViewModelMethodSignals {
+    /// Run the walker over a method or accessor body. Read `signals` and `taskSignals` off the result.
+    static func walking(_ body: CodeBlockSyntax) -> ViewModelMethodBodyWalker {
         let walker = ViewModelMethodBodyWalker()
         walker.walk(body)
-        return walker.signals
+        return walker
     }
 }

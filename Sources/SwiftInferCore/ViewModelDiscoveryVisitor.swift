@@ -126,9 +126,14 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
         where ["set", "_modify", "willSet", "didSet"].contains(accessor.accessorSpecifier.text) {
             guard let body = accessor.body else { continue }
             collected[typeName, default: RawTypeInfo()].setters.append(
-                RawSetter(property: name, file: file, signals: ViewModelMethodBodyWalker.signals(for: body))
+                RawSetter(property: name, body: rawBody(body))
             )
         }
+    }
+
+    private func rawBody(_ body: CodeBlockSyntax) -> RawBody {
+        let walker = ViewModelMethodBodyWalker.walking(body)
+        return RawBody(file: file, signals: walker.signals, taskSignals: walker.taskSignals)
     }
 
     override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -179,8 +184,8 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             isThrows: effects?.throwsClause != nil,
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
             isPrivate: Self.isPrivate(node),
-            file: file,
-            signals: ViewModelMethodBodyWalker.signals(for: body)
+            obstacles: Self.declaredObstacles(of: node),
+            body: rawBody(body)
         )
         collected[typeName, default: RawTypeInfo()].methods.append(method)
         return .skipChildren
@@ -190,15 +195,34 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
 
     /// `private` or `fileprivate`, by its own modifier or, when it has none, its extension's.
     static func isPrivate(_ method: FunctionDeclSyntax) -> Bool {
-        let levels: Set<String> = ["private", "fileprivate", "internal", "package", "public", "open"]
-        if let own = method.modifiers.first(where: { levels.contains($0.name.text) }) {
-            return own.name.text == "private" || own.name.text == "fileprivate"
+        ["private", "fileprivate"].contains(accessLevel(of: method))
+    }
+
+    /// The obstacles that show in the declaration. `resolveActions` adds the one that takes the body.
+    static func declaredObstacles(of method: FunctionDeclSyntax) -> Set<ViewModelActionObstacle> {
+        var obstacles: Set<ViewModelActionObstacle> = []
+        if !["public", "open"].contains(accessLevel(of: method)) { obstacles.insert(.notPublic) }
+        // An `async` action is driven with `await`, which can reach the main actor.
+        let attributes = [method.attributes, enclosingExtension(of: method)?.attributes].compactMap(\.self).joined()
+        let isMainActor = attributes.contains {
+            $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "MainActor"
         }
+        if isMainActor, method.signature.effectSpecifiers?.asyncSpecifier == nil { obstacles.insert(.mainActor) }
+        return obstacles
+    }
+
+    private static func accessLevel(of method: FunctionDeclSyntax) -> String {
+        let levels: Set<String> = ["private", "fileprivate", "internal", "package", "public", "open"]
+        func level(in modifiers: DeclModifierListSyntax?) -> String? {
+            modifiers?.first { levels.contains($0.name.text) }?.name.text
+        }
+        return level(in: method.modifiers) ?? level(in: enclosingExtension(of: method)?.modifiers) ?? "internal"
+    }
+
+    private static func enclosingExtension(of method: FunctionDeclSyntax) -> ExtensionDeclSyntax? {
         var ancestor = method.parent
         while let node = ancestor, !node.isProtocol(DeclGroupSyntax.self) { ancestor = node.parent }
-        return ancestor?.as(ExtensionDeclSyntax.self)?.modifiers.contains {
-            ["private", "fileprivate"].contains($0.name.text)
-        } ?? false
+        return ancestor?.as(ExtensionDeclSyntax.self)
     }
 
     /// `@Observable` macro attribute, or `: ObservableObject` conformance.

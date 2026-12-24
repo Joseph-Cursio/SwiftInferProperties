@@ -94,8 +94,8 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
 
     /// One model breaks the invariant two private helpers deep, the other through a subscript.
     /// Discovery missed both methods, so neither was run and both rows read VERIFIED.
-    @Test("a method that breaks the invariant through private helpers or a subscript is run and refuted")
-    func surveyRefutesIndirectWrites() throws {
+    @Test("a method that breaks the invariant through private helpers or a subscript is run, unless uncallable")
+    func surveyFollowsIndirectWrites() throws {
         let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("vm-private-helper-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -118,7 +118,12 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
             #expect(render.contains("\(model).referential-integrity (selectedTrackID): REFUTED"), "\(render)")
         }
         let outcomes = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records.map(\.outcome)
-        #expect(outcomes == [.measuredDefaultFails, .measuredDefaultFails])
+        #expect(outcomes == [.measuredDefaultFails, .measuredBothPass, .measuredDefaultFails])
+        // The third model keeps its verdict, and the actions the verifier can't call are named.
+        let row = "ObstaclePlaylistModel.referential-integrity (selectedTrackID): VERIFIED (100 trials) — partial "
+            + "exploration: explored 1 of 6 action types (excluded: clearInternally (not public), "
+            + "clearLater (starts a Task), clearOnMain (@MainActor), clear("
+        #expect(render.contains(row), "\(render)")
     }
 
     static func makeInputs(

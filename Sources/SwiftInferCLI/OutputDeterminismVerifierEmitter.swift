@@ -45,8 +45,10 @@ public enum OutputDeterminismVerifierEmitter {
         }
 
         let drives = role.actions
-            .filter { $0.parameterTypes.isEmpty && !$0.isAsync && !$0.isThrows }
+            .filter { $0.parameterTypes.isEmpty && !$0.isAsync && !$0.isThrows && $0.obstacles.isEmpty }
             .map { "        subject.\(ViewModelActionEnumEmitter.escapeIfKeyword($0.name))()" }
+        // Two runs that drive nothing record the same empty log, which is no evidence.
+        guard !drives.isEmpty else { return nil }
         let recorderType = RecordingFakeEmitter.typeName(for: outputProtocol.name)
         let construction = "\(role.typeName)(\(args.joined(separator: ", ")))"
 
@@ -102,7 +104,7 @@ public enum OutputDeterminismVerifierEmitter {
         construction: String,
         driveLines: [String]
     ) -> String {
-        let drives = driveLines.isEmpty ? "        // (no drivable no-arg actions)" : driveLines.joined(separator: "\n")
+        let drives = driveLines.joined(separator: "\n")
         return """
         import Foundation
         import \(moduleName)

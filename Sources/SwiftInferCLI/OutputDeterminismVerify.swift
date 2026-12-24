@@ -30,7 +30,7 @@ public enum OutputDeterminismVerify {
             dependencyProtocols: protocols,
             moduleName: moduleName
         ) else {
-            return .error(reason: "role not verifiable (not recordable / constructible)")
+            return .error(reason: "role not verifiable (not recordable, not constructible, or no action to call)")
         }
         try source.write(to: mainFile, atomically: true, encoding: .utf8)
         let build = try VerifierSubprocess.runSwiftBuild(workdir: workdir)

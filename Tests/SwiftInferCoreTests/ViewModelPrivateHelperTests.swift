@@ -143,4 +143,58 @@ struct ViewModelPrivateHelperTests {
         #expect(role.actions.map(\.name) == ["present"])
         #expect(role.actions.map(\.mutatesStateDirectly) == [false])
     }
+
+    /// A verifier calls the method and checks the state at once, while the task is still running.
+    @Test("a method that changes state in a task it doesn't wait for says so", arguments: [
+        "func act() { Task { await load() } }",
+        "func act() { Task(priority: .low) { self.selected = 1 } }",
+        "func act() { Task<Void, Never>.detached { await self.load() } }",
+        "func act() { queue.async { self.pick() } }",
+        "func act() { begin() }\n    private func begin() { Task { await load() } }",
+        "func act() { Task { [weak self] in await self?.load() } }",
+        "func act() { Task { choice = 1 } }\n    var choice: Int { get { 0 } set { selected = newValue } }",
+        "func act() { choice = 1 }\n    var choice: Int { get { 0 } set { Task { selected = newValue } } }",
+        "func act() { picks = [] }\n    var picks: [Int] = [] { didSet { Task { await load() } } }",
+    ])
+    func startsTask(member: String) throws {
+        let actions = try Self.actions("""
+        \(member)
+            private func load() async { selected = nil }
+            private func pick() { selected = 1 }
+        """)
+        #expect(actions.map(\.name) == ["act"])
+        #expect(actions.map(\.obstacles) == [[.startsTask, .notPublic]])
+    }
+
+    @Test("a task that changes no state is no obstacle")
+    func harmlessTask() throws {
+        let actions = try Self.actions("""
+        public func act() { selected = 1; Task { await log() } }
+            private func log() async { print(items) }
+        """)
+        #expect(actions.map(\.obstacles) == [[]])
+    }
+
+    struct AccessCase: Sendable {
+        let member: String
+        var after = ""
+        let expected: Set<ViewModelActionObstacle>
+    }
+
+    @Test("a method another module can't call says so, by its own modifier or its extension's", arguments: [
+        AccessCase(member: "func act() { selected = 1 }", expected: [.notPublic]),
+        AccessCase(member: "public func act() { selected = 1 }", expected: []),
+        AccessCase(member: "open func act() { selected = 1 }", expected: []),
+        AccessCase(member: "package func act() { selected = 1 }", expected: [.notPublic]),
+        AccessCase(member: "", after: "public extension Model { func act() { selected = 1 } }", expected: []),
+        AccessCase(
+            member: "", after: "public extension Model { internal func act() { selected = 1 } }", expected: [.notPublic]
+        ),
+        AccessCase(member: "@MainActor public func act() { selected = 1 }", expected: [.mainActor]),
+        AccessCase(member: "@MainActor public func act() async { selected = 1 }", expected: []),
+    ])
+    func access(_ example: AccessCase) throws {
+        let actions = try Self.actions(example.member, after: example.after)
+        #expect(actions.map(\.obstacles) == [example.expected])
+    }
 }

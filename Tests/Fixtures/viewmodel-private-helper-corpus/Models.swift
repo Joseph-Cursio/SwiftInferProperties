@@ -59,3 +59,51 @@ public final class SubscriptPlaylistModel: ObservableObject {
         tracks[0] = Track(id: 3, title: "c")
     }
 }
+
+/// Holds under every action the verifier can call. Each of the others clears the selection through a
+/// private helper too, so each is an action. Driving one would race its task or stop the verifier
+/// building, and this model would lose the verdict that `selectFirst()` earns.
+public final class ObstaclePlaylistModel: ObservableObject, @unchecked Sendable {
+    public enum Mode { case all }
+
+    @Published public var tracks: [Track] = [Track(id: 1, title: "a"), Track(id: 2, title: "b")]
+    @Published public var selectedTrackID: Int?
+
+    public init() {}
+
+    public func selectFirst() {
+        selectedTrackID = tracks.first?.id
+    }
+
+    public func clearLater() {
+        Task { await self.clearSlowly() }
+    }
+
+    func clearInternally() {
+        clear()
+    }
+
+    @MainActor public func clearOnMain() {
+        clear()
+    }
+
+    public func clear(then done: @escaping () -> Void) {
+        clear()
+        done()
+    }
+
+    public func clear(mode: Mode) {
+        clear()
+    }
+
+    /// Dangles until it has yielded, so a verifier that called `clearLater()` could see it.
+    private func clearSlowly() async {
+        selectedTrackID = 999
+        await Task.yield()
+        clear()
+    }
+
+    private func clear() {
+        selectedTrackID = nil
+    }
+}

@@ -159,6 +159,9 @@ public struct ViewModelAction: Sendable, Equatable, Codable {
     /// nondeterministic). Defaults to `false`; decoded with a default so
     /// records persisted before this field existed keep loading.
     public let isClockDeterministic: Bool
+    /// What stops a verifier from driving the action, beyond its signature.
+    /// Decoded as empty from records written before the field existed.
+    public let obstacles: Set<ViewModelActionObstacle>
 
     public init(
         name: String,
@@ -168,7 +171,8 @@ public struct ViewModelAction: Sendable, Equatable, Codable {
         mutatesStateDirectly: Bool,
         firstParameterLabel: String? = nil,
         parameters: [ViewModelActionParameter] = [],
-        isClockDeterministic: Bool = false
+        isClockDeterministic: Bool = false,
+        obstacles: Set<ViewModelActionObstacle> = []
     ) {
         self.name = name
         self.parameterTypes = parameterTypes
@@ -178,11 +182,12 @@ public struct ViewModelAction: Sendable, Equatable, Codable {
         self.isThrows = isThrows
         self.mutatesStateDirectly = mutatesStateDirectly
         self.isClockDeterministic = isClockDeterministic
+        self.obstacles = obstacles
     }
 
-    /// Custom decode solely for `isClockDeterministic` back-compat: the
-    /// synthesized decoder would reject persisted records missing the new
-    /// key. Every pre-existing field decodes exactly as the synthesized
+    /// Custom decode solely for `isClockDeterministic` and `obstacles`
+    /// back-compat: the synthesized decoder would reject persisted records
+    /// missing the new keys. Every pre-existing field decodes exactly as the synthesized
     /// form did; encoding stays synthesized.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -200,6 +205,9 @@ public struct ViewModelAction: Sendable, Equatable, Codable {
         self.isClockDeterministic = try container.decodeIfPresent(
             Bool.self, forKey: .isClockDeterministic
         ) ?? false
+        self.obstacles = try container.decodeIfPresent(
+            Set<ViewModelActionObstacle>.self, forKey: .obstacles
+        ) ?? []
     }
 
     /// Rendered `name(Type, Type)` / `name()` action signature for output.

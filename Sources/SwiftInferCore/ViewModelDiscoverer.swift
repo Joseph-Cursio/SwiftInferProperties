@@ -72,18 +72,58 @@ struct RawMethod: Equatable {
     /// gate can apply the conjunction. Defaults to `false` so signal-only
     /// fabrication sites stay terse.
     var isClockDeterministic: Bool = false
-    /// `private` or `fileprivate`, so callable only from `file`.
+    /// `private` or `fileprivate`, so callable only from its own file.
     let isPrivate: Bool
+    let obstacles: Set<ViewModelActionObstacle>
+    let body: RawBody
+}
+
+/// What a method or accessor body does, and the file whose private helpers it can call.
+struct RawBody: Equatable {
     let file: String
     let signals: ViewModelMethodSignals
+    /// The part of `signals` that comes from a task the body doesn't wait for.
+    let taskSignals: ViewModelMethodSignals
 }
 
 /// The code that assigning `property` runs: a computed property's setter, or
 /// a stored one's observer. A method can change state through it alone.
 struct RawSetter: Equatable {
     let property: String
-    let file: String
-    let signals: ViewModelMethodSignals
+    let body: RawBody
+}
+
+/// The members found so far to do something that whoever uses them does too.
+/// Calls are matched by name, so actions and private helpers stay apart: a
+/// query that shares its name with a private mutator is still a query. A
+/// helper is reachable only from its own file.
+private struct ReachedMembers {
+    private(set) var actions: Set<String> = []
+    private var helpers: [String: Set<String>] = [:]
+    /// Properties whose setter or observer does it.
+    private var properties: Set<String> = []
+
+    /// Every member whose body `matches`, given the ones already found, until no more do.
+    init(among methods: [RawMethod], _ setters: [RawSetter], where matches: (RawBody, Self) -> Bool) {
+        var changed = true
+        while changed {
+            changed = false
+            for setter in setters where matches(setter.body, self) {
+                changed = properties.insert(setter.property).inserted || changed
+            }
+            for method in methods where matches(method.body, self) {
+                let isNew = method.isPrivate
+                    ? helpers[method.body.file, default: []].insert(method.name).inserted
+                    : actions.insert(method.name).inserted
+                changed = changed || isNew
+            }
+        }
+    }
+
+    func isReached(by signals: ViewModelMethodSignals, in file: String) -> Bool {
+        signals.write(anyOf: properties)
+            || !signals.calledMethodNames.isDisjoint(with: actions.union(helpers[file] ?? []))
+    }
 }
 
 /// PROTOTYPE — SwiftSyntax pass that recognises SwiftUI MVVM view models
@@ -266,44 +306,30 @@ public enum ViewModelDiscoverer {
         setters: [RawSetter],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        func writes(_ signals: ViewModelMethodSignals, anyOf properties: Set<String>) -> Bool {
-            !signals.assignedRoots.isDisjoint(with: properties)
-                || !signals.mutatorCallReceivers.isDisjoint(with: properties)
+        func writesState(_ signals: ViewModelMethodSignals) -> Bool { signals.write(anyOf: storedNames) }
+        let mutators = ReachedMembers(among: methods, setters) { body, found in
+            writesState(body.signals) || found.isReached(by: body.signals, in: body.file)
         }
-        // Calls are matched by name, so the two kinds stay apart: a query
-        // that shares its name with a private mutator is still a query.
-        var actionNames: Set<String> = []
-        var helperNames: [String: Set<String>] = [:]
-        var properties = storedNames
-        func changesState(_ signals: ViewModelMethodSignals, in file: String) -> Bool {
-            let reachable = actionNames.union(helperNames[file] ?? [])
-            return writes(signals, anyOf: properties) || !signals.calledMethodNames.isDisjoint(with: reachable)
+        func startsTask(_ body: RawBody, _ found: ReachedMembers) -> Bool {
+            writesState(body.taskSignals) || mutators.isReached(by: body.taskSignals, in: body.file)
+                || found.isReached(by: body.signals, in: body.file)
         }
-        var changed = true
-        while changed {
-            changed = false
-            for setter in setters where changesState(setter.signals, in: setter.file) {
-                changed = properties.insert(setter.property).inserted || changed
-            }
-            for method in methods where changesState(method.signals, in: method.file) {
-                let isNew = method.isPrivate
-                    ? helperNames[method.file, default: []].insert(method.name).inserted
-                    : actionNames.insert(method.name).inserted
-                changed = changed || isNew
-            }
-        }
+        let taskStarters = ReachedMembers(among: methods, setters, where: startsTask)
         return methods
-            .filter { !$0.isPrivate && actionNames.contains($0.name) }
+            .filter { !$0.isPrivate && mutators.actions.contains($0.name) }
             .map { method in
-                ViewModelAction(
+                // An `async` action isn't driven without a claim that its timing is settled.
+                let isRacy = !method.isAsync && startsTask(method.body, taskStarters)
+                return ViewModelAction(
                     name: method.name,
                     parameterTypes: method.parameterTypes,
                     isAsync: method.isAsync,
                     isThrows: method.isThrows,
-                    mutatesStateDirectly: writes(method.signals, anyOf: storedNames),
+                    mutatesStateDirectly: writesState(method.body.signals),
                     firstParameterLabel: method.firstParameterLabel,
                     parameters: method.parameters,
-                    isClockDeterministic: method.isClockDeterministic
+                    isClockDeterministic: method.isClockDeterministic,
+                    obstacles: isRacy ? method.obstacles.union([.startsTask]) : method.obstacles
                 )
             }
             .sorted { $0.name < $1.name }
