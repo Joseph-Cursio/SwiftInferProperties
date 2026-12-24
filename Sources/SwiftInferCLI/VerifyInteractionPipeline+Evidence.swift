@@ -110,10 +110,8 @@ extension VerifyInteractionPipeline {
     ) -> InteractionVerifyOutcomeParser.Result {
         let excluded = ActionSequenceStubEmitter.excludedCaseNames(candidate)
         var note: String?
-        if candidate.carrierKind == .tca, !excluded.isEmpty {
-            let total = candidate.actionCases.count
-            note = "partial exploration: explored \(total - excluded.count) of \(total) "
-                + "action types (excluded: \(excluded.joined(separator: ", ")))"
+        if candidate.carrierKind == .tca {
+            note = ActionCoverage(total: candidate.actionCases.count, excluded: excluded).disclosure
         }
         let detail: String?
         if let note {

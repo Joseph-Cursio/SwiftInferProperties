@@ -28,7 +28,8 @@ struct ViewModelVerifyEvidenceTests {
     func mapsOutcomeToEvidence() {
         let pass = ViewModelVerifyEvidence.evidence(
             for: suggestion(),
-            outcome: .bothPass(defaultTrials: 1, edgeTrials: 0, edgeSampled: 0)
+            outcome: .bothPass(defaultTrials: 1, edgeTrials: 0, edgeSampled: 0),
+            coverage: .init(total: 1, excluded: [])
         )
         #expect(pass.identityHash == suggestion().identity.normalized)
         #expect(pass.outcome == .measuredBothPass)
@@ -40,7 +41,8 @@ struct ViewModelVerifyEvidenceTests {
             outcome: .defaultFails(
                 trial: 0, input: "", forwardResult: "",
                 inverseResult: ""
-            )
+            ),
+            coverage: .init(total: 1, excluded: [])
         )
         #expect(fail.outcome == .measuredDefaultFails)
     }

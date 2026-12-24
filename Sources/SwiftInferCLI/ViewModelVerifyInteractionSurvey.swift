@@ -10,8 +10,8 @@ import SwiftInferTemplates
 /// `ViewModelCandidate`'s statically-surfaced invariants (the same predicates
 /// `mergedWithViewModels` renders at `.possible`) to a *measured* verdict —
 /// `VERIFIED` when the multi-step run holds, `REFUTED` with a counterexample
-/// when a sequence breaks it. Rendering a `VERIFIED` verdict is the render-level
-/// `.possible → .verified` promotion the milestone calls for.
+/// when a sequence breaks it. `discover-interaction` applies the promotion from the
+/// recorded evidence, and withholds it from a pinned family's partial pass.
 ///
 /// The build+run step is the injected `VerifyRunner`, so the survey logic is
 /// unit-testable without a real build; `ViewModelVerifyInteractionPipeline
@@ -184,7 +184,7 @@ enum ViewModelVerifyInteractionSurvey {
     }
 
     struct FoldBack {
-        var paired: [(suggestion: InteractionInvariantSuggestion, outcome: VerifyOutcome)] = []
+        var paired: [ViewModelVerifyEvidence.Verdict] = []
         var unpairable: [UnpairableVerdict] = []
     }
 
@@ -218,7 +218,7 @@ enum ViewModelVerifyInteractionSurvey {
         let byName = Dictionary(uniqueKeysWithValues: candidates.map { ($0.typeName, $0) })
         var out = FoldBack()
         for entry in entries {
-            guard case let .ran(outcome) = entry.result else { continue }
+            guard case let .ran(outcome, coverage) = entry.result else { continue }
             guard let candidate = byName[entry.typeName] else {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: 0))
                 continue
@@ -237,21 +237,23 @@ enum ViewModelVerifyInteractionSurvey {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: matches.count))
                 continue
             }
-            out.paired.append((suggestion, outcome))
+            out.paired.append(.init(suggestion: suggestion, outcome: outcome, coverage: coverage))
         }
         return out
     }
 
-    /// The render-level verdict for one entry (`VERIFIED` = promoted).
+    /// The render-level verdict for one entry. A pass names the actions no trial
+    /// could call; a counterexample stands without them.
     static func verdict(_ result: ViewModelVerifyInteractionPipeline.StepResult) -> String {
         switch result {
-        case let .ran(outcome):
+        case let .ran(outcome, coverage):
+            let partial = coverage.disclosure.map { " — \($0)" } ?? ""
             switch outcome {
             case let .bothPass(defaultTrials, _, _):
-                return "VERIFIED (\(defaultTrials) trials)"
+                return "VERIFIED (\(defaultTrials) trials)\(partial)"
 
             case let .edgeCaseAdvisory(defaultTrials, _):
-                return "ADVISORY (\(defaultTrials) trials)"
+                return "ADVISORY (\(defaultTrials) trials)\(partial)"
 
             case let .defaultFails(detail):
                 return "REFUTED (trial \(detail.trial))"
@@ -287,6 +289,12 @@ enum ViewModelVerifyInteractionSurvey {
                 lines.append(
                     "  evidence: recorded \(folded.paired.count) verdict(s) — "
                         + "discover-interaction will re-tier them"
+                )
+            }
+            for verdict in folded.paired where verdict.leavesPinInPlace {
+                lines.append(
+                    "  evidence: \(verdict.suggestion.reducerQualifiedName).\(verdict.suggestion.family.rawValue) "
+                        + "stays at Possible — lifting it takes a pass over every action"
                 )
             }
             // Disclosed, never silent: a verdict that was measured and then

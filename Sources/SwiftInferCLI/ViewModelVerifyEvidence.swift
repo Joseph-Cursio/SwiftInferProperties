@@ -13,17 +13,47 @@ import SwiftInferCore
 /// `VerifyEvidenceOutcome` (reducer verify already produces the latter).
 public enum ViewModelVerifyEvidence {
 
+    /// One measured verdict: the suggestion it is about, what the run said, and
+    /// how much of the action alphabet the run could drive.
+    public struct Verdict: Sendable {
+        public let suggestion: InteractionInvariantSuggestion
+        public let outcome: VerifyOutcome
+        public let coverage: ActionCoverage
+
+        public init(
+            suggestion: InteractionInvariantSuggestion,
+            outcome: VerifyOutcome,
+            coverage: ActionCoverage
+        ) {
+            self.suggestion = suggestion
+            self.outcome = outcome
+            self.coverage = coverage
+        }
+
+        /// A partial pass on a family whose `.possible` pin only full coverage lifts —
+        /// the rule `InteractionVerifyEvidenceScoring` applies.
+        var leavesPinInPlace: Bool {
+            guard case .bothPass = outcome else { return false }
+            return suggestion.family.swiftProjectLintDeferral != nil && !coverage.excluded.isEmpty
+        }
+    }
+
     /// `now` is injected (defaulting to the wall clock) so a test can pin the
     /// stamp — SwiftProjectLint's Non-Injected Nondeterminism rule. The stamp is
     /// persisted at whole-second `.iso8601` resolution, and two records tying on
     /// it are exactly what makes the log `merge` folds non-commutative (see
     /// `MergeAlgebraPropertyTests`).
+    ///
+    /// `coverage` has no default: this once recorded 0 excluded actions for every
+    /// view model, so a partial pass could overrule the gated families' pin.
     public static func evidence(
         for suggestion: InteractionInvariantSuggestion,
         outcome: VerifyOutcome,
+        coverage: ActionCoverage,
         now: Date = Date()
     ) -> VerifyEvidence {
         let mapped: VerifyEvidenceOutcome
+        var disclosure = coverage.disclosure
         switch outcome {
         case .bothPass:
             mapped = .measuredBothPass
@@ -36,18 +66,18 @@ public enum ViewModelVerifyEvidence {
 
         case .error:
             mapped = .measuredError
+            // A verifier that didn't build explored nothing.
+            disclosure = nil
         }
         return VerifyEvidence(
             identityHash: suggestion.identity.normalized,
             template: suggestion.family.rawValue,
             outcome: mapped,
-            detail: "MVVM view-model verify",
+            detail: ["MVVM view-model verify", disclosure].compactMap(\.self).joined(separator: " | "),
             capturedAt: now,
             swiftInferVersion: VerifyEvidenceRecorder.swiftInferVersion,
-            // Full action-space coverage: the verifier drives the whole
-            // generatable alphabet, so the cycle-135 gated-family overrule
-            // (cardinality / biconditional) applies for MVVM too.
-            excludedActionCount: 0,
+            // The gate for the cycle-135 overrule (cardinality / biconditional).
+            excludedActionCount: coverage.excluded.count,
             // The view model this verdict was measured against — see
             // `InteractionSubjectFingerprint` for why the subject is the file.
             subjectFingerprint: InteractionSubjectFingerprint.of(location: suggestion.reducerLocation)
@@ -60,10 +90,11 @@ public enum ViewModelVerifyEvidence {
     public static func record(
         for suggestion: InteractionInvariantSuggestion,
         outcome: VerifyOutcome,
+        coverage: ActionCoverage,
         packageRoot: URL
     ) -> [String] {
         VerifyEvidenceRecorder.record(
-            evidence(for: suggestion, outcome: outcome),
+            evidence(for: suggestion, outcome: outcome, coverage: coverage),
             packageRoot: packageRoot
         )
     }
@@ -75,12 +106,12 @@ public enum ViewModelVerifyEvidence {
     /// read-modify-write of the shared store.
     @discardableResult
     public static func recordBatch(
-        _ outcomes: [(suggestion: InteractionInvariantSuggestion, outcome: VerifyOutcome)],
+        _ verdicts: [Verdict],
         packageRoot: URL
     ) -> [String] {
-        guard !outcomes.isEmpty else { return [] }
+        guard !verdicts.isEmpty else { return [] }
         return VerifyEvidenceRecorder.recordBatch(
-            outcomes.map { evidence(for: $0.suggestion, outcome: $0.outcome) },
+            verdicts.map { evidence(for: $0.suggestion, outcome: $0.outcome, coverage: $0.coverage) },
             packageRoot: packageRoot
         )
     }

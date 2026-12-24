@@ -78,7 +78,8 @@ struct ViewModelEvidenceFoldBackTests {
     }
 
     private static let passed = ViewModelVerifyInteractionPipeline.StepResult.ran(
-        .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0)
+        .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+        coverage: .init(total: 1, excluded: [])
     )
 
     // MARK: - The wiring itself

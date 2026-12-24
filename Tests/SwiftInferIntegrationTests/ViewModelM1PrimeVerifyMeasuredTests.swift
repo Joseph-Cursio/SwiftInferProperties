@@ -48,11 +48,11 @@ struct ViewModelM1PrimeVerifyMeasuredTests {
             )
         }
 
-        guard case .ran(.bothPass) = try verify(safe) else {
+        guard case .ran(.bothPass, _) = try verify(safe) else {
             Issue.record("SafeCatalogModel expected .ran(.bothPass)")
             return
         }
-        guard case .ran(.defaultFails) = try verify(buggy) else {
+        guard case .ran(.defaultFails, _) = try verify(buggy) else {
             Issue.record("CatalogModel expected .ran(.defaultFails)")
             return
         }

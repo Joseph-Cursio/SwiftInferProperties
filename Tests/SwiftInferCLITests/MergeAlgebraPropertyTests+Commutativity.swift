@@ -97,6 +97,7 @@ extension MergeAlgebraPropertyTests {
             let passed = ViewModelVerifyEvidence.evidence(
                 for: Self.interactionSuggestion(identity),
                 outcome: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+                coverage: .init(total: 1, excluded: []),
                 now: firstReading
             )
             let failed = ViewModelVerifyEvidence.evidence(
@@ -104,6 +105,7 @@ extension MergeAlgebraPropertyTests {
                 outcome: .defaultFails(
                     DefaultFailDetail(trial: 1, input: "x", forwardResult: "a", inverseResult: "b")
                 ),
+                coverage: .init(total: 1, excluded: []),
                 now: secondReading
             )
             let left = VerifyEvidenceLog(records: [passed])

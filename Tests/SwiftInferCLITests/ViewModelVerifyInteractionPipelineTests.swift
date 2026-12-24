@@ -73,7 +73,7 @@ struct ViewModelVerifyInteractionPipelineTests {
                 returning: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0)
             )
         )
-        guard case .ran(.bothPass) = result else {
+        guard case .ran(.bothPass, _) = result else {
             Issue.record("expected .ran(.bothPass), got \(result)")
             return
         }
@@ -91,7 +91,7 @@ struct ViewModelVerifyInteractionPipelineTests {
             workdir: Self.workdir,
             runner: Self.fakeRunner(returning: failure)
         )
-        guard case .ran(.defaultFails) = result else {
+        guard case .ran(.defaultFails, _) = result else {
             Issue.record("expected .ran(.defaultFails), got \(result)")
             return
         }

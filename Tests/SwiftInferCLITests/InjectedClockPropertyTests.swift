@@ -79,6 +79,7 @@ struct InjectedClockPropertyTests {
             let evidence = ViewModelVerifyEvidence.evidence(
                 for: Self.suggestion(),
                 outcome: outcome,
+                coverage: .init(total: 1, excluded: []),
                 now: instant
             )
             #expect(evidence.capturedAt == instant)
@@ -132,11 +133,13 @@ struct InjectedClockPropertyTests {
             let lhs = ViewModelVerifyEvidence.evidence(
                 for: Self.suggestion(),
                 outcome: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+                coverage: .init(total: 1, excluded: []),
                 now: first
             )
             let rhs = ViewModelVerifyEvidence.evidence(
                 for: Self.suggestion(),
                 outcome: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+                coverage: .init(total: 1, excluded: []),
                 now: second
             )
             #expect((lhs.capturedAt == rhs.capturedAt) == (first == second))
@@ -152,7 +155,8 @@ struct InjectedClockPropertyTests {
         let before = Date()
         let evidence = ViewModelVerifyEvidence.evidence(
             for: Self.suggestion(),
-            outcome: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0)
+            outcome: .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+            coverage: .init(total: 1, excluded: [])
         )
         let after = Date()
         #expect(evidence.capturedAt >= before)

@@ -37,7 +37,7 @@ import Testing
 // builder** at an instant this suite chooses:
 //
 //   * `InteractiveTriage.makeRecord(for:decision:timestamp:)` → `DecisionRecord`
-//   * `ViewModelVerifyEvidence.evidence(for:outcome:now:)`    → `VerifyEvidence`
+//   * `ViewModelVerifyEvidence.evidence(for:outcome:coverage:now:)` → `VerifyEvidence`
 //
 // Two things follow. The laws now cover the builders, not just the folds — a
 // builder that dropped a field or mis-stamped would fail here. And the tie that
@@ -157,6 +157,7 @@ struct MergeAlgebraPropertyTests {
                     return ViewModelVerifyEvidence.evidence(
                         for: interactionSuggestion(identity),
                         outcome: outcome,
+                        coverage: .init(total: 1, excluded: []),
                         now: reading
                     )
                 }

@@ -26,8 +26,9 @@ public enum ViewModelVerifyInteractionPipeline {
 
     /// The result of a single candidate × invariant verify attempt.
     public enum StepResult: Equatable, Sendable {
-        /// The verifier was emitted, built, and run — carrying its outcome.
-        case ran(VerifyOutcome)
+        /// The verifier was emitted, built, and run — carrying its outcome and
+        /// how much of the action alphabet stood behind it.
+        case ran(VerifyOutcome, coverage: ActionCoverage)
         /// The candidate was not verifiable; `reason` is human-facing
         /// (disclosed, never a silent drop).
         case skipped(reason: String)
@@ -63,10 +64,10 @@ public enum ViewModelVerifyInteractionPipeline {
         }
 
         // Gate 2 — emit the M1′ verifier over the (inlined) model.
-        let stub: String
+        let verifier: ViewModelActionSequenceStubEmitter.Verifier
         do {
-            stub = try ViewModelActionSequenceStubEmitter.emit(
-                ViewModelActionSequenceStubEmitter.Inputs(
+            verifier = try ViewModelActionSequenceStubEmitter.verifier(
+                for: ViewModelActionSequenceStubEmitter.Inputs(
                     typeName: candidate.typeName,
                     userModuleName: userModuleName,
                     predicate: predicate,
@@ -80,7 +81,7 @@ public enum ViewModelVerifyInteractionPipeline {
 
         // Build + run (injected).
         do {
-            return .ran(try runner(stub, sourceFiles, workdir))
+            return .ran(try runner(verifier.source, sourceFiles, workdir), coverage: verifier.coverage)
         } catch {
             return .skipped(reason: "\(candidate.typeName): verifier run failed — \(error)")
         }

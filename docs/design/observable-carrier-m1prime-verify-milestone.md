@@ -151,6 +151,14 @@ Two findings the diff surfaced:
 > `Track.ID?`), a name that doesn't name the element (`selectedID`), and an element type declared
 > in another target. **Not covered, and not disclosed:** a `VERIFIED` row doesn't list the actions
 > no trial could call, such as `select(_ id: UUID)`, for any family.
+>
+> **Disclosed since 2026-12-23.** A partial pass now reads `VERIFIED (100 trials) — partial
+> exploration: explored 1 of 2 action types (excluded: select (non-generatable payload))`, and its
+> evidence carries the same text and the matching `excludedActionCount`. Until then every record said 0,
+> so a partial pass could lift cardinality and biconditional past the `.possible` pin that is meant
+> to need full coverage. Records written before this still say 0: re-run `verify-interaction --all`
+> to replace them. The count covers the actions discovery *found*: a method that changes state only
+> through a private helper isn't one, so it is still neither driven nor named.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no
