@@ -362,7 +362,8 @@ human cannot audit*, one step further along: a row a human cannot **see**.
    > `StateMachineTemplate`'s caveat illustrates its law with *"`currentPath` always ends in a
    > separator; it never escapes the root"*, which renders on `SwiftFormatConfig.removeOption`.
    > It is prose rather than pasteable code, and it belongs to a different template — bundling
-   > it would make this commit two changes. `rulesAlreadyPresent(_ name: String, kind:
+   > it would make this commit two changes. **Fixed 2026-12-23 (#767): the caveats name the pair's
+   > own two functions and mention no path.** `rulesAlreadyPresent(_ name: String, kind:
    RuleDirectiveKind)` — a rule-name lookup — is issued a **path** collision generator:
    a four-symbol alphabet including `/`, the rationale *"any path contains its own
    ancestors"*, `Gen.element(of: ["a","b","c","/"])…map { "/" + $0.joined() }`, and the

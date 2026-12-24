@@ -212,6 +212,28 @@ struct ApplicationShapeTemplateTests {
         #expect(caveats.contains("MIND THE PRECONDITION"))
     }
 
+    /// #767 — seen on SwiftFormatRuleStudio's `SwiftFormatConfig`, which was told about `currentPath`,
+    /// separators and `navigateUp`. The labels matter: GRDB's `Database` spells three pairs `add`/`remove`.
+    @Test("the advice names the subject's own functions, not a file browser's")
+    func stateMachineAdviceNamesThePair() throws {
+        let pairs = InverseMutatorPairing.candidates(in: [
+            member("addOption", [parameter(nil, "String")], returns: nil, type: "SwiftFormatConfig"),
+            member("removeOption", [parameter("named", "String")], returns: nil, type: "SwiftFormatConfig"),
+        ])
+        let pair = try #require(pairs.first)
+        let suggestion = try #require(StateMachineTemplate.suggest(for: pair))
+        let advice = suggestion.explainability.whyMightBeWrong
+        for heading in ["THE ROUND TRIP", "THE INVARIANT", "MIND THE PRECONDITION"] {
+            let caveat = try #require(advice.first { $0.hasPrefix(heading) })
+            #expect(caveat.contains("`removeOption(named:)`"), "\(caveat)")
+        }
+        #expect(advice.contains { $0.contains("call `addOption(_:)`, then `removeOption(named:)`") })
+        let text = advice.joined(separator: "\n").lowercased()
+        for word in ["path", "separator", "root", "navigate", "folder"] {
+            #expect(!text.contains(word), "a type with no path is told about a \(word)")
+        }
+    }
+
     @Test("selectAll/deselectAll is NOT an inverse pair — the law would be false")
     func absoluteSettersAreNotAnInversePair() {
         // The worst kind of false positive: the tool would propose a law that is WRONG.
