@@ -46,17 +46,17 @@ struct ConstantDefaultIndexTests {
         )
         let stored = try JSONDecoder().decode(IndexStore.Index.self, from: JSONEncoder().encode(index))
         let bag = try #require(stored.typeShapes["Bag"])
-        #expect(bag.storedMembers.map(\.name) == ["version", "stamp", "count"])
-        #expect(bag.storedMembers.map(\.constantDefault) == [.literal, .computed, nil])
+        #expect(bag.storedMembers.map(\.name) == ["count"])
+        #expect(bag.constantDefaults == ["version": .literal, "stamp": .computed])
         let label = try #require(stored.typeShapes["Bag.Label"])
-        #expect(label.storedMembers.map(\.constantDefault) == [.literal, nil])
+        #expect(label.storedMembers.map(\.name) == ["text"])
+        #expect(label.constantDefaults == ["prefix": .literal])
     }
 
-    @Test("a member stored before the field existed still decodes")
+    @Test("a shape stored before the field existed still decodes")
     func olderIndexDecodes() throws {
-        let member = try JSONDecoder().decode(
-            IndexedTypeShape.StoredMember.self, from: Data(#"{"name": "count", "typeName": "Int"}"#.utf8)
-        )
-        #expect(member == IndexedTypeShape.StoredMember(name: "count", typeName: "Int"))
+        let json = #"{"name": "Bag", "kind": "struct", "inheritedTypes": [], "hasUserGen": false}"#
+        let shape = try JSONDecoder().decode(IndexedTypeShape.self, from: Data(json.utf8))
+        #expect(shape.constantDefaults.isEmpty)
     }
 }

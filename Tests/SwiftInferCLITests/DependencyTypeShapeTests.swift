@@ -123,7 +123,8 @@ struct DependencyTypeShapeTests {
         let merged = DependencyTypeShapes.merging(
             shapes: [:], sourceFiles: [:], localTypeNames: [], packageRoot: root, diagnostics: SilentDiagnostics()
         )
-        #expect(merged.shapes["Widget"]?.storedMembers.map(\.constantDefault) == [.literal, nil])
+        #expect(merged.shapes["Widget"]?.storedMembers.map(\.name) == ["size"])
+        #expect(merged.shapes["Widget"]?.constantDefaults == ["version": .literal])
     }
 
     /// A package that was never resolved has no dependency source to read, and that is not

@@ -19,12 +19,7 @@ public extension IndexedTypeShape {
             inheritedTypes: kitShape.inheritedTypes,
             hasUserGen: kitShape.hasUserGen,
             storedMembers: kitShape.storedMembers.map {
-                StoredMember(
-                    name: $0.name,
-                    typeName: $0.typeName,
-                    accessLevel: $0.accessLevel.rawValue,
-                    constantDefault: constantDefaults[$0.name]
-                )
+                StoredMember(name: $0.name, typeName: $0.typeName, accessLevel: $0.accessLevel.rawValue)
             },
             hasUserInit: kitShape.hasUserInit,
             initializers: kitShape.initializers.map { sig in
@@ -45,7 +40,8 @@ public extension IndexedTypeShape {
                         InitializerParameter(label: $0.label, typeName: $0.typeName)
                     }
                 )
-            }
+            },
+            constantDefaults: constantDefaults
         )
     }
 

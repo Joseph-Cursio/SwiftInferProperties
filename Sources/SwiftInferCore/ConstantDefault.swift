@@ -3,8 +3,9 @@ import SwiftSyntax
 /// What a stored `let` with a default value holds: `let version: Int = 1`.
 ///
 /// Swift leaves such a property out of the synthesized initializer, and no other initializer may
-/// assign it. `PropertyLawCore.StoredMember` records it like any other member, so this travels
-/// beside the kit's shape, as `sourceFileByTypeName` does, and lands on the index's mirror of it.
+/// assign it, so `TypeShapeBuilder` leaves it out of a shape's members. A printed value still shows
+/// it. For that reader this travels beside the kit's shape, as `sourceFileByTypeName` does, and
+/// lands on the index's mirror of it.
 public enum ConstantDefault: String, Codable, Sendable, Equatable {
     /// Written as a literal, so every value of the type holds the same one.
     case literal

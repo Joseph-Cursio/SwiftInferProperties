@@ -42,17 +42,11 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         public let name: String
         public let typeName: String
         public let accessLevel: String?
-        /// Set for a `let` with a default value, which no initializer takes. The kit's member has no
-        /// such field, so it is not carried back to it. `nil` too in an index written before it existed.
-        public let constantDefault: ConstantDefault?
 
-        public init(
-            name: String, typeName: String, accessLevel: String? = nil, constantDefault: ConstantDefault? = nil
-        ) {
+        public init(name: String, typeName: String, accessLevel: String? = nil) {
             self.name = name
             self.typeName = typeName
             self.accessLevel = accessLevel
-            self.constantDefault = constantDefault
         }
     }
 
@@ -176,6 +170,11 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
     /// enables the Tier 4 `enumCases` strategy at verify time. See `EnumCase`.
     public let enumCases: [EnumCase]
 
+    /// The stored `let`s that already have a value, by name. They are not in `storedMembers`, since no
+    /// initializer takes them, but a printed value shows them. The kit's shape has no such field, so
+    /// `toKitShape()` drops it. Empty in an index written before it existed.
+    public let constantDefaults: [String: ConstantDefault]
+
     public init(
         name: String,
         kind: Kind,
@@ -184,7 +183,8 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         storedMembers: [StoredMember] = [],
         hasUserInit: Bool = false,
         initializers: [InitializerSignature] = [],
-        enumCases: [EnumCase] = []
+        enumCases: [EnumCase] = [],
+        constantDefaults: [String: ConstantDefault] = [:]
     ) {
         // Delegates to the exhaustive initializer, which is the designated
         // one — see `EveryColumn`. That direction is load-bearing: because the
@@ -200,7 +200,8 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
             storedMembers: storedMembers,
             hasUserInit: hasUserInit,
             initializers: initializers,
-            enumCases: enumCases
+            enumCases: enumCases,
+            constantDefaults: constantDefaults
         )
     }
 
@@ -220,7 +221,8 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         storedMembers: [StoredMember],
         hasUserInit: Bool,
         initializers: [InitializerSignature],
-        enumCases: [EnumCase]
+        enumCases: [EnumCase],
+        constantDefaults: [String: ConstantDefault]
     ) {
         self.name = name
         self.kind = kind
@@ -230,6 +232,7 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         self.hasUserInit = hasUserInit
         self.initializers = initializers
         self.enumCases = enumCases
+        self.constantDefaults = constantDefaults
     }
 
     // MARK: - Codable
@@ -247,6 +250,7 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         case hasUserInit
         case initializers
         case enumCases
+        case constantDefaults
     }
 
     public init(from decoder: Decoder) throws {
@@ -265,5 +269,7 @@ public struct IndexedTypeShape: Codable, Sendable, Equatable {
         // which is exactly the pre-change behaviour. No schema bump needed.
         self.enumCases = try container
             .decodeIfPresent([EnumCase].self, forKey: .enumCases) ?? []
+        self.constantDefaults = try container
+            .decodeIfPresent([String: ConstantDefault].self, forKey: .constantDefaults) ?? [:]
     }
 }
