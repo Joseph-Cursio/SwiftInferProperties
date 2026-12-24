@@ -118,12 +118,13 @@ public enum ViewModelActionEnumEmitter {
         var usedCaseNames: Set<String> = []
 
         for action in actions {
+            let name = ActionCoverage.displayName(of: action, among: actions)
             if action.isAsync, action.isClockDeterministic == false {
-                skipped.append(Skipped(action: action.name, reason: .asyncMethod))
+                skipped.append(Skipped(action: name, reason: .asyncMethod))
                 continue
             }
             if action.isThrows {
-                skipped.append(Skipped(action: action.name, reason: .throwingMethod))
+                skipped.append(Skipped(action: name, reason: .throwingMethod))
                 continue
             }
             let caseName = uniqueCaseName(for: action, taken: &usedCaseNames)

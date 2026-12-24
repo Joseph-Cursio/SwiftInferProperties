@@ -113,8 +113,19 @@ public enum ViewModelActionSequenceStubEmitter {
         }
     }
 
-    /// The materialized-enum action-sequence verifier for `inputs`; throws when it cannot be generated.
+    /// A generated verifier, and how much of the action alphabet it can drive.
+    public struct Verifier: Equatable, Sendable {
+        public let source: String
+        public let coverage: ActionCoverage
+    }
+
+    /// `verifier(for:)`'s source alone. A caller that reports a verdict needs the coverage too.
     public static func emit(_ inputs: Inputs) throws -> String {
+        try verifier(for: inputs).source
+    }
+
+    /// The materialized-enum action-sequence verifier for `inputs`; throws when it cannot be generated.
+    public static func verifier(for inputs: Inputs) throws -> Verifier {
         let lifted = ViewModelActionEnumEmitter.emit(
             typeName: inputs.typeName,
             actions: inputs.actions
@@ -123,7 +134,11 @@ public enum ViewModelActionSequenceStubEmitter {
             throw EmitError.emptyActionSurface(typeName: inputs.typeName)
         }
         let plan = try generatorPlan(inputs: inputs, lifted: lifted)
-        return renderVerifier(inputs: inputs, lifted: lifted, plan: plan)
+        let excluded = excludedActions(lifted: lifted, plan: plan)
+        return Verifier(
+            source: renderVerifier(inputs: inputs, lifted: lifted, plan: plan, excluded: excluded),
+            coverage: ActionCoverage(total: inputs.actions.count, excluded: excluded)
+        )
     }
 
     // MARK: - Generator plan
@@ -159,7 +174,7 @@ public enum ViewModelActionSequenceStubEmitter {
             if let gen = caseGenerator(enumName: lifted.enumName, liftedCase: liftedCase) {
                 gens.append(gen)
             } else {
-                excluded.append(liftedCase.action.name)
+                excluded.append(ActionCoverage.displayName(of: liftedCase.action, among: inputs.actions))
             }
         }
         guard !gens.isEmpty else {
@@ -233,16 +248,17 @@ public enum ViewModelActionSequenceStubEmitter {
     private static func renderVerifier(
         inputs: Inputs,
         lifted: ViewModelActionEnumEmitter.Result,
-        plan: GeneratorPlan
+        plan: GeneratorPlan,
+        excluded: [String]
     ) -> String {
         [
-            headerBlock(inputs: inputs, lifted: lifted, plan: plan),
+            headerBlock(inputs: inputs, excluded: excluded),
             lifted.source,
             verifierStruct(
                 inputs: inputs,
                 generatorSetup: plan.setup,
                 isAsyncDispatcher: lifted.isAsyncDispatcher,
-                excluded: excludedActions(lifted: lifted, plan: plan)
+                excluded: excluded
             ),
         ]
         .joined(separator: "\n\n")
@@ -257,12 +273,7 @@ public enum ViewModelActionSequenceStubEmitter {
             + plan.excludedNonConstructible.map { "\($0) (non-generatable payload)" }
     }
 
-    private static func headerBlock(
-        inputs: Inputs,
-        lifted: ViewModelActionEnumEmitter.Result,
-        plan: GeneratorPlan
-    ) -> String {
-        let excluded = excludedActions(lifted: lifted, plan: plan)
+    private static func headerBlock(inputs: Inputs, excluded: [String]) -> String {
         let note = excluded.isEmpty
             ? ""
             : "\n// Excluded from the action surface: " + excluded.joined(separator: ", ")

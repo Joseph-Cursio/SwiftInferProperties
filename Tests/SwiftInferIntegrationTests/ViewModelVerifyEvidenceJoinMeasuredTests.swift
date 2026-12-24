@@ -48,11 +48,13 @@ struct ViewModelVerifyEvidenceJoinMeasuredTests {
         ViewModelVerifyEvidence.record(
             for: selectAll,
             outcome: try Self.verify(action: "selectAll", fields: model.stateFields.map(\.name), workdir: workdir),
+            coverage: .init(total: 1, excluded: []),
             packageRoot: packageRoot
         )
         ViewModelVerifyEvidence.record(
             for: selectNext,
             outcome: try Self.verify(action: "selectNext", fields: model.stateFields.map(\.name), workdir: workdir),
+            coverage: .init(total: 1, excluded: []),
             packageRoot: packageRoot
         )
 

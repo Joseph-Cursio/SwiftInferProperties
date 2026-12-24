@@ -39,10 +39,13 @@ struct ViewModelVerifyInteractionSurveyTests {
     func verdictLabels() {
         typealias Step = ViewModelVerifyInteractionPipeline.StepResult
         #expect(ViewModelVerifyInteractionSurvey.verdict(
-            .ran(.bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0))
+            .ran(.bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0), coverage: .init(total: 1, excluded: []))
         ) == "VERIFIED (100 trials)")
         #expect(ViewModelVerifyInteractionSurvey.verdict(
-            .ran(.defaultFails(.init(trial: 3, input: "s", forwardResult: "", inverseResult: "", shrink: nil)))
+            .ran(
+                .defaultFails(.init(trial: 3, input: "s", forwardResult: "", inverseResult: "", shrink: nil)),
+                coverage: .init(total: 1, excluded: [])
+            )
         ) == "REFUTED (trial 3)")
         let skippedLabel = ViewModelVerifyInteractionSurvey.verdict(
             Step.skipped(reason: "requires args")
@@ -135,7 +138,10 @@ struct ViewModelVerifyInteractionSurveyTests {
             typeName: "Model",
             family: "referential-integrity",
             subject: "selectedTrackID",
-            result: .ran(.bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0))
+            result: .ran(
+                .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0),
+                coverage: .init(total: 1, excluded: [])
+            )
         )
         let folded = ViewModelVerifyInteractionSurvey.foldBack(candidates: [candidate], entries: [entry])
         #expect(folded.unpairable.isEmpty)
