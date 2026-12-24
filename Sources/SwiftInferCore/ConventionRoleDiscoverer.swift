@@ -87,7 +87,8 @@ public enum ConventionRoleDiscoverer {
                     firstParameterLabel: action.firstParameterLabel,
                     isAsync: action.isAsync,
                     isThrows: action.isThrows,
-                    mutatesStateDirectly: action.mutatesStateDirectly
+                    mutatesStateDirectly: action.mutatesStateDirectly,
+                    obstacles: action.obstacles
                 )
             }
             let initParameters = (info.declaredInits.first ?? []).map {

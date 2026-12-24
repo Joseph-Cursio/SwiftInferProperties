@@ -2,6 +2,7 @@ import Foundation
 @testable import SwiftInferCLI
 import SwiftInferCore
 import SwiftInferTemplates
+import Synchronization
 import Testing
 
 /// A pass that couldn't call every action says which ones, and never counts as a whole-alphabet pass.
@@ -19,9 +20,9 @@ struct ViewModelPartialCoverageTests {
     private static func model(actions: String) -> String {
         """
         import Observation
-        struct Track: Identifiable { let id: Int }
+        public struct Track: Identifiable { public let id: Int }
         @Observable
-        final class PlayerModel {
+        public final class PlayerModel {
             var presentedSheet: String?
             var presentedAlert: String?
             var isLoading: Bool = false
@@ -29,7 +30,8 @@ struct ViewModelPartialCoverageTests {
             var tracks: [Track] = []
             var trackCount: Int = 0
             var selectedTrackID: Int?
-            func reset() { presentedSheet = nil; presentedAlert = nil; selectedTrackID = nil }
+            public init() {}
+            public func reset() { presentedSheet = nil; presentedAlert = nil; selectedTrackID = nil }
             \(actions)
         }
         """
@@ -40,6 +42,7 @@ struct ViewModelPartialCoverageTests {
         let render: String
         let records: [VerifyEvidence]
         let graded: [InteractionInvariantSuggestion]
+        let stubs: [String]
     }
 
     private static func survey(
@@ -55,9 +58,13 @@ struct ViewModelPartialCoverageTests {
         try model(actions: actions)
             .write(to: sources.appendingPathComponent("PlayerModel.swift"), atomically: true, encoding: .utf8)
 
+        let stubs = Mutex<[String]>([])
         let render = try ViewModelVerifyInteractionSurvey.runLive(
             sourceDirectory: sources, userModuleName: "App", packageRoot: root, workdirRoot: root
-        ) { _, _, _ in outcome }
+        ) { stub, _, _ in
+            stubs.withLock { $0.append(stub) }
+            return outcome
+        }
         let records = VerifyEvidenceStore.load(startingFrom: root).log.records
         let suggestions = try ViewModelDiscoverer.discover(directory: sources).flatMap {
             ViewModelInteractionAnalyzer.suggestions(for: $0, firstSeenAt: Date(timeIntervalSince1970: 0))
@@ -71,15 +78,16 @@ struct ViewModelPartialCoverageTests {
             rows: render.split(separator: "\n").map(String.init).filter { $0.hasPrefix("  PlayerModel.") },
             render: render,
             records: records,
-            graded: graded
+            graded: graded,
+            stubs: stubs.withLock { $0 }
         )
     }
 
     /// The three ways an action is left out: a payload no generator makes, `async`, and `throws`.
     private static let partialActions = """
-    func present(_ url: URL) { presentedSheet = url.path }
-            func load() async { isLoading = true }
-            func save() throws { trackCount = tracks.count }
+    public func present(_ url: URL) { presentedSheet = url.path }
+            public func load() async { isLoading = true }
+            public func save() throws { trackCount = tracks.count }
     """
     private static let disclosure = "partial exploration: explored 1 of 4 action types "
         + "(excluded: load (async), save (throws), present (non-generatable payload))"
@@ -94,11 +102,33 @@ struct ViewModelPartialCoverageTests {
     @Test("an action that changes state only through a private helper is named when it can't be called")
     func helperOnlyActionIsDisclosed() throws {
         let survey = try Self.survey(actions: """
-        func load() async { begin() }
+        public func load() async { begin() }
                 private func begin() { isLoading = true }
         """)
         #expect(survey.rows.count == Self.families.count)
         #expect(survey.rows.allSatisfy { $0.hasSuffix("explored 1 of 2 action types (excluded: load (async))") })
+    }
+
+    /// The survey imports the module and calls each action without waiting. `refresh` raced its own
+    /// `Task`, and naming any of the others in the stub stopped the whole model from building.
+    @Test("an action the stub can't call is left out by name, and never written into the stub", arguments: [
+        ("public func act() { Task { await finish() } }\nprivate func finish() async { isLoading = true }",
+         "act (starts a Task)"),
+        ("func act() { finish() }\nprivate func finish() { isLoading = true }", "act (not public)"),
+        ("@MainActor public func act() { finish() }\nprivate func finish() { isLoading = true }", "act (@MainActor)"),
+        ("public func act(then done: @escaping () -> Void) { finish() }\nprivate func finish() { isLoading = true }",
+         "act (non-generatable payload)"),
+        ("public enum Mode { case on }\npublic func act(_ mode: Mode) { finish() }\n"
+            + "private func finish() { isLoading = true }", "act (non-generatable payload)"),
+    ])
+    func uncallableActions(members: String, excluded: String) throws {
+        let survey = try Self.survey(actions: members)
+        #expect(survey.rows.count == Self.families.count)
+        #expect(survey.rows.allSatisfy {
+            $0.hasSuffix("explored 1 of 2 action types (excluded: \(excluded))")
+        }, "\(survey.rows)")
+        #expect(survey.stubs.count == Self.families.count)
+        #expect(survey.stubs.allSatisfy { !$0.contains("model.act(") && !$0.contains("case act") })
     }
 
     @Test("the evidence records the real count and names the actions")
@@ -118,13 +148,13 @@ struct ViewModelPartialCoverageTests {
         #expect(pinned.tier == .possible)
         #expect(pinned.whySuggested.contains { $0.contains(Self.disclosure) })
 
-        let full = try Self.survey(actions: "func rename(_ name: String) { presentedAlert = name }")
+        let full = try Self.survey(actions: "public func rename(_ name: String) { presentedAlert = name }")
         #expect(try #require(full.graded.first { $0.family == family }).tier == .verified)
     }
 
     @Test("a pass with nothing excluded reads as it did before")
     func fullCoverageIsUnchanged() throws {
-        let survey = try Self.survey(actions: "func rename(_ name: String) { presentedAlert = name }")
+        let survey = try Self.survey(actions: "public func rename(_ name: String) { presentedAlert = name }")
         #expect(survey.rows.count == Self.families.count)
         #expect(survey.rows.allSatisfy { $0.hasSuffix("VERIFIED (100 trials)") }, "\(survey.rows)")
         #expect(survey.records.allSatisfy { $0.excludedActionCount == 0 && $0.detail == "MVVM view-model verify" })
@@ -138,15 +168,15 @@ struct ViewModelPartialCoverageTests {
             let isPinned = Self.gated.map(\.rawValue).contains(family)
             #expect(partial.contains("PlayerModel.\(family) stays at Possible") == isPinned, "\(partial)")
         }
-        let full = try Self.survey(actions: "func rename(_ name: String) { presentedAlert = name }").render
+        let full = try Self.survey(actions: "public func rename(_ name: String) { presentedAlert = name }").render
         #expect(!full.contains("stays at Possible"))
     }
 
     @Test("an excluded overload is told apart from the one that was driven")
     func overloadsAreDistinct() throws {
         let survey = try Self.survey(actions: """
-        func select(_ index: Int) { selectedTrackID = index }
-                func select(_ id: UUID) { selectedTrackID = 0 }
+        public func select(_ index: Int) { selectedTrackID = index }
+                public func select(_ id: UUID) { selectedTrackID = 0 }
         """)
         #expect(survey.rows.allSatisfy { $0.contains("(excluded: select(UUID) (non-generatable payload))") })
         #expect(survey.rows.count == Self.families.count)

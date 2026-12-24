@@ -119,12 +119,8 @@ public enum ViewModelActionEnumEmitter {
 
         for action in actions {
             let name = ActionCoverage.displayName(of: action, among: actions)
-            if action.isAsync, action.isClockDeterministic == false {
-                skipped.append(Skipped(action: name, reason: .asyncMethod))
-                continue
-            }
-            if action.isThrows {
-                skipped.append(Skipped(action: name, reason: .throwingMethod))
+            if let reason = skipReason(for: action) {
+                skipped.append(Skipped(action: name, reason: reason))
                 continue
             }
             let caseName = uniqueCaseName(for: action, taken: &usedCaseNames)
@@ -148,6 +144,12 @@ public enum ViewModelActionEnumEmitter {
             isCaseIterable: isCaseIterable,
             isAsyncDispatcher: isAsyncDispatcher
         )
+    }
+
+    /// Why `action`'s effects keep it out of the dispatcher, or `nil` when they don't.
+    static func skipReason(for action: ViewModelAction) -> SkipReason? {
+        if action.isAsync, action.isClockDeterministic == false { return .asyncMethod }
+        return action.isThrows ? .throwingMethod : nil
     }
 
     // MARK: - Case naming

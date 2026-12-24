@@ -168,6 +168,14 @@ Two findings the diff surfaced:
 > taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
 > rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
 >
+> **An action the verifier can't call is named, and never written into the stub.** Three reasons join
+> `async`, `throws` and `non-generatable payload`. `starts a Task`: it changes state in a `Task`, or on
+> a dispatch queue, that it doesn't wait for, so checking the state on return races that work.
+> `not public`: the survey imports the module. `@MainActor`: the stub's dispatcher is nonisolated. The
+> stub declares a case only for the actions it drives, because one it can't spell, such as an
+> `@escaping` closure or a nested type, stopped the whole model from building. Work handed to any other
+> escaping closure, such as a completion handler, isn't recognised as unfinished.
+>
 > **Still not found, so neither driven nor named:** a change made only through a subscript
 > (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a
 > property's setter or observer, or a method inherited from a superclass or a protocol extension.

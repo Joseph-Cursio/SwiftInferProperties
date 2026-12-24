@@ -23,7 +23,7 @@ struct OutputDeterminismVerifierEmitterTests {
             self.view = view
             self.analytics = analytics
         }
-        func refresh() { loaded = true; view.clear() }
+        public func refresh() { loaded = true; view.clear() }
     }
     """
 
@@ -70,8 +70,8 @@ struct OutputDeterminismVerifierEmitterTests {
             var count = 0
             let view: CountViewProtocol
             init(view: CountViewProtocol) { self.view = view }
-            func `init`() { count = 0; view.show(count: count) }
-            func `self`() { count += 1; view.show(count: count) }
+            public func `init`() { count = 0; view.show(count: count) }
+            public func `self`() { count += 1; view.show(count: count) }
         }
         """
         let role = try #require(ConventionRoleDiscoverer.discover(source: source, file: "F.swift").first)
@@ -109,5 +109,32 @@ struct OutputDeterminismVerifierEmitterTests {
                 moduleName: "Corpus"
             ) == nil
         )
+    }
+
+    /// Two runs that drive nothing record the same empty log, which would read as a pass.
+    @Test("gated: a role with no action the stub can call returns nil", arguments: [
+        "func go() { count = 1; view.show(count: count) }",
+        "public func go() { Task { count = 1 } }",
+        "@MainActor public func go() { count = 1 }",
+    ])
+    func gatesUncallableActions(action: String) throws {
+        let source = """
+        protocol CountViewProtocol {
+            func show(count: Int)
+        }
+        final class CountPresenter {
+            var count = 0
+            let view: CountViewProtocol
+            init(view: CountViewProtocol) { self.view = view }
+            \(action)
+        }
+        """
+        let role = try #require(ConventionRoleDiscoverer.discover(source: source, file: "F.swift").first)
+        #expect(role.actions.map(\.name) == ["go"])
+        let protocols = ViewModelProtocolScanner.scan(source: source)
+        let output = try #require(protocols.first)
+        #expect(OutputDeterminismVerifierEmitter.emit(
+            role: role, outputProtocol: output, dependencyProtocols: protocols, moduleName: "Corpus"
+        ) == nil)
     }
 }

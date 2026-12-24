@@ -94,8 +94,8 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
 
     /// The dangling id is set two private helpers deep. Discovery skipped private methods, so
     /// `selectGhost()` was never run and this read VERIFIED.
-    @Test("a method that breaks the invariant only through private helpers is run and refuted")
-    func surveyRefutesThroughPrivateHelpers() throws {
+    @Test("a method that breaks the invariant only through private helpers is run, unless the verifier can't call it")
+    func surveyFollowsPrivateHelpers() throws {
         let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("vm-private-helper-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -116,7 +116,12 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
         )
         #expect(render.contains("HelperPlaylistModel.referential-integrity (selectedTrackID): REFUTED"), "\(render)")
         let outcomes = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records.map(\.outcome)
-        #expect(outcomes == [.measuredDefaultFails])
+        #expect(outcomes == [.measuredDefaultFails, .measuredBothPass])
+        // The second model keeps its verdict, and the actions the verifier can't call are named.
+        let row = "ObstaclePlaylistModel.referential-integrity (selectedTrackID): VERIFIED (100 trials) — partial "
+            + "exploration: explored 1 of 6 action types (excluded: clearInternally (not public), "
+            + "clearLater (starts a Task), clearOnMain (@MainActor), clear("
+        #expect(render.contains(row), "\(render)")
     }
 
     static func makeInputs(

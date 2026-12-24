@@ -72,8 +72,38 @@ struct RawMethod: Equatable {
     var isClockDeterministic: Bool = false
     /// `private` or `fileprivate`, so callable only from `file`.
     let isPrivate: Bool
+    let obstacles: Set<ViewModelActionObstacle>
     let file: String
     let signals: ViewModelMethodSignals
+    /// The part of `signals` that comes from a task the method doesn't wait for.
+    let taskSignals: ViewModelMethodSignals
+}
+
+/// The methods found so far to have some property that a caller inherits.
+/// Calls are matched by name, so actions and private helpers stay apart: a
+/// query that shares its name with a private mutator is still a query. A
+/// helper is reachable only from its own file.
+private struct ReachedMethods {
+    private(set) var actions: Set<String> = []
+    private var helpers: [String: Set<String>] = [:]
+
+    /// Every method that `matches`, given the ones already found, until no more do.
+    init(among methods: [RawMethod], where matches: (RawMethod, Self) -> Bool) {
+        var changed = true
+        while changed {
+            changed = false
+            for method in methods where matches(method, self) {
+                let isNew = method.isPrivate
+                    ? helpers[method.file, default: []].insert(method.name).inserted
+                    : actions.insert(method.name).inserted
+                changed = changed || isNew
+            }
+        }
+    }
+
+    func isCalled(by signals: ViewModelMethodSignals, in file: String) -> Bool {
+        !signals.calledMethodNames.isDisjoint(with: actions.union(helpers[file] ?? []))
+    }
 }
 
 /// PROTOTYPE — SwiftSyntax pass that recognises SwiftUI MVVM view models
@@ -252,40 +282,33 @@ public enum ViewModelDiscoverer {
         methods: [RawMethod],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        func directlyMutates(_ method: RawMethod) -> Bool {
-            !method.signals.assignedRoots.isDisjoint(with: storedNames)
-                || !method.signals.mutatorCallReceivers.isDisjoint(with: storedNames)
+        func writesState(_ signals: ViewModelMethodSignals) -> Bool {
+            !signals.assignedRoots.isDisjoint(with: storedNames)
+                || !signals.mutatorCallReceivers.isDisjoint(with: storedNames)
         }
-        // Calls are matched by name, so the two kinds stay apart: a query
-        // that shares its name with a private mutator is still a query.
-        var actionNames: Set<String> = []
-        var helperNames: [String: Set<String>] = [:]
-        func changesState(_ method: RawMethod) -> Bool {
-            let reachable = actionNames.union(helperNames[method.file] ?? [])
-            return directlyMutates(method) || !method.signals.calledMethodNames.isDisjoint(with: reachable)
+        let mutators = ReachedMethods(among: methods) { method, found in
+            writesState(method.signals) || found.isCalled(by: method.signals, in: method.file)
         }
-        var changed = true
-        while changed {
-            changed = false
-            for method in methods where changesState(method) {
-                let isNew = method.isPrivate
-                    ? helperNames[method.file, default: []].insert(method.name).inserted
-                    : actionNames.insert(method.name).inserted
-                changed = changed || isNew
-            }
+        func startsTask(_ method: RawMethod, _ found: ReachedMethods) -> Bool {
+            writesState(method.taskSignals) || mutators.isCalled(by: method.taskSignals, in: method.file)
+                || found.isCalled(by: method.signals, in: method.file)
         }
+        let taskStarters = ReachedMethods(among: methods, where: startsTask)
         return methods
-            .filter { !$0.isPrivate && actionNames.contains($0.name) }
+            .filter { !$0.isPrivate && mutators.actions.contains($0.name) }
             .map { method in
-                ViewModelAction(
+                // An `async` action isn't driven without a claim that its timing is settled.
+                let isRacy = !method.isAsync && startsTask(method, taskStarters)
+                return ViewModelAction(
                     name: method.name,
                     parameterTypes: method.parameterTypes,
                     isAsync: method.isAsync,
                     isThrows: method.isThrows,
-                    mutatesStateDirectly: directlyMutates(method),
+                    mutatesStateDirectly: writesState(method.signals),
                     firstParameterLabel: method.firstParameterLabel,
                     parameters: method.parameters,
-                    isClockDeterministic: method.isClockDeterministic
+                    isClockDeterministic: method.isClockDeterministic,
+                    obstacles: isRacy ? method.obstacles.union([.startsTask]) : method.obstacles
                 )
             }
             .sorted { $0.name < $1.name }
