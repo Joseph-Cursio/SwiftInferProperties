@@ -89,11 +89,13 @@ enum ViewModelVerifyInteractionSurvey {
         sourceFiles: [CorpusPackager.SourceFile],
         workdir: URL,
         runner: ViewModelVerifyInteractionPipeline.VerifyRunner,
-        userModuleName: String? = nil
+        userModuleName: String? = nil,
+        family: InteractionInvariantFamily? = nil
     ) -> [Entry] {
         var entries: [Entry] = []
         for candidate in candidates.sorted(by: { $0.typeName < $1.typeName }) {
-            for check in familyChecks(for: candidate, identifiable: identifiable) {
+            for check in familyChecks(for: candidate, identifiable: identifiable)
+            where family.map({ $0.rawValue == check.family }) ?? true {
                 let result: ViewModelVerifyInteractionPipeline.StepResult
                 switch check.action {
                 case let .skip(reason):
@@ -135,8 +137,36 @@ enum ViewModelVerifyInteractionSurvey {
         workdirRoot: URL,
         runner: ViewModelVerifyInteractionPipeline.VerifyRunner? = nil
     ) throws -> String {
+        guard let live = try surveyLive(
+            sourceDirectory: sourceDirectory,
+            userModuleName: userModuleName,
+            packageRoot: packageRoot,
+            workdirRoot: workdirRoot,
+            runner: runner
+        ) else { return "" }
+        return render(target: userModuleName, entries: live.entries, folded: live.folded, warnings: live.warnings)
+    }
+
+    /// What `runLive` renders, for a caller with its own view.
+    struct LiveSurvey {
+        let candidates: [ViewModelCandidate]
+        let entries: [Entry]
+        let folded: FoldBack
+        /// From the evidence store.
+        let warnings: [String]
+    }
+
+    /// `runLive` without the rendering. `nil` when there are no carriers.
+    static func surveyLive(
+        sourceDirectory: URL,
+        userModuleName: String,
+        packageRoot: URL,
+        workdirRoot: URL,
+        runner: ViewModelVerifyInteractionPipeline.VerifyRunner? = nil,
+        family: InteractionInvariantFamily? = nil
+    ) throws -> LiveSurvey? {
         let candidates = try ViewModelDiscoverer.discover(directory: sourceDirectory)
-        guard !candidates.isEmpty else { return "" }
+        guard !candidates.isEmpty else { return nil }
         // Declarations only — no verdict is read, so no construction table is built.
         let typeDecls = try FunctionScanner.scanTypeDecls(directory: sourceDirectory)
         let product = PackageProductResolver.libraryProduct(
@@ -160,7 +190,8 @@ enum ViewModelVerifyInteractionSurvey {
             sourceFiles: [],
             workdir: workdir,
             runner: runner ?? ViewModelVerifyInteractionPipeline.importedRunner(userPackage: userPackage),
-            userModuleName: userModuleName
+            userModuleName: userModuleName,
+            family: family
         )
         // The fold-back this survey existed without until 2026-08-12: persist
         // what was measured so `discover-interaction` re-tiers it. Without this
@@ -169,7 +200,7 @@ enum ViewModelVerifyInteractionSurvey {
         // run), which is also why the warnings are surfaced rather than dropped.
         let folded = foldBack(candidates: candidates, entries: entries)
         let warnings = ViewModelVerifyEvidence.recordBatch(folded.paired, packageRoot: packageRoot)
-        return render(target: userModuleName, entries: entries, folded: folded, warnings: warnings)
+        return LiveSurvey(candidates: candidates, entries: entries, folded: folded, warnings: warnings)
     }
 
     /// A verdict paired with the *discover-side* suggestion it measured, plus
@@ -223,16 +254,7 @@ enum ViewModelVerifyInteractionSurvey {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: 0))
                 continue
             }
-            // `suggestions` maps `analyze` one to one, and only the latter names its subjects.
-            let matches = zip(
-                ViewModelInteractionAnalyzer.analyze(candidate),
-                ViewModelInteractionAnalyzer.suggestions(for: candidate, firstSeenAt: firstSeenAt)
-            )
-            .filter { invariant, _ in
-                invariant.family.rawValue == entry.family
-                    && (entry.subject.map { invariant.subjects == [$0] } ?? true)
-            }
-            .map(\.1)
+            let matches = suggestions(checkedBy: entry, of: candidate, firstSeenAt: firstSeenAt)
             guard matches.count == 1, let suggestion = matches.first else {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: matches.count))
                 continue
@@ -240,6 +262,25 @@ enum ViewModelVerifyInteractionSurvey {
             out.paired.append(.init(suggestion: suggestion, outcome: outcome, coverage: coverage))
         }
         return out
+    }
+
+    /// The invariants `entry` could be about: several when a family has several and the entry
+    /// doesn't say which.
+    static func suggestions(
+        checkedBy entry: Entry,
+        of candidate: ViewModelCandidate,
+        firstSeenAt: Date
+    ) -> [InteractionInvariantSuggestion] {
+        // `suggestions` maps `analyze` one to one, and only the latter names its subjects.
+        zip(
+            ViewModelInteractionAnalyzer.analyze(candidate),
+            ViewModelInteractionAnalyzer.suggestions(for: candidate, firstSeenAt: firstSeenAt)
+        )
+        .filter { invariant, _ in
+            invariant.family.rawValue == entry.family
+                && (entry.subject.map { invariant.subjects == [$0] } ?? true)
+        }
+        .map(\.1)
     }
 
     /// The render-level verdict for one entry. A pass names the actions no trial

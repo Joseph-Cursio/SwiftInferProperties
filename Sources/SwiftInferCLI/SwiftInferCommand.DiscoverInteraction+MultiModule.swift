@@ -43,17 +43,21 @@ extension SwiftInferCommand.DiscoverInteraction {
         firstSeenAt: Date = Date()
     ) throws -> [InteractionInvariantSuggestion] {
         try collectSuggestions(
-            roots: targets.map { name in
-                TargetDirectory.ScanRoot(
-                    label: name,
-                    directory: workingDirectory
-                        .appendingPathComponent("Sources")
-                        .appendingPathComponent(name)
-                )
-            },
+            roots: scanRoots(targets: targets, workingDirectory: workingDirectory),
             pinRaw: pinRaw,
             firstSeenAt: firstSeenAt
         )
+    }
+
+    static func scanRoots(targets: [String], workingDirectory: URL) -> [TargetDirectory.ScanRoot] {
+        targets.map { name in
+            TargetDirectory.ScanRoot(
+                label: name,
+                directory: workingDirectory
+                    .appendingPathComponent("Sources")
+                    .appendingPathComponent(name)
+            )
+        }
     }
 
     /// The directory-level form. Everything below the CLI works on **directories**; only the
@@ -71,6 +75,29 @@ extension SwiftInferCommand.DiscoverInteraction {
         pinRaw: String? = nil,
         firstSeenAt: Date = Date()
     ) throws -> [InteractionInvariantSuggestion] {
+        let found = try collectByCarrier(roots: roots, pinRaw: pinRaw, firstSeenAt: firstSeenAt)
+        // The other carriers are gated to the no-pin path (`--reducer` is reducer-targeted).
+        return pinRaw == nil ? found.all : found.reducers
+    }
+
+    /// The suggestions apart by the kind of carrier they are about. Discovery shows them as one
+    /// list, but only a reducer can be verified as one.
+    struct SuggestionsByCarrier {
+        var reducers: [InteractionInvariantSuggestion]
+        var viewModels: [InteractionInvariantSuggestion] = []
+        var conventionRoles: [InteractionInvariantSuggestion] = []
+
+        var all: [InteractionInvariantSuggestion] {
+            (reducers + viewModels + conventionRoles)
+                .sorted(by: InteractionSuggestionOrdering.byScoreDescendingThenIdentity)
+        }
+    }
+
+    static func collectByCarrier(
+        roots: [TargetDirectory.ScanRoot],
+        pinRaw: String? = nil,
+        firstSeenAt: Date = Date()
+    ) throws -> SuggestionsByCarrier {
         let tagModule = roots.count > 1
         // 1. Discover across all roots; tag by module in multi-root runs.
         var allCandidates: [ReducerCandidate] = []
@@ -99,23 +126,13 @@ extension SwiftInferCommand.DiscoverInteraction {
                 firstSeenAt: firstSeenAt
             ))
         }
-        // Productionization — merge SwiftUI MVVM view-model invariants (gated to
-        // the no-pin path; `--reducer` is reducer-targeted), one fold per target.
-        guard pinRaw == nil else { return reducerSuggestions }
-        var merged = reducerSuggestions
+        var found = SuggestionsByCarrier(reducers: reducerSuggestions)
+        guard pinRaw == nil else { return found }
         for root in roots {
-            merged = try mergedWithViewModels(
-                merged,
-                directory: root.directory,
-                firstSeenAt: firstSeenAt
-            )
-            merged = try mergedWithConventionRoles(
-                merged,
-                directory: root.directory,
-                firstSeenAt: firstSeenAt
-            )
+            found.viewModels += try viewModelSuggestions(directory: root.directory, firstSeenAt: firstSeenAt)
+            found.conventionRoles += try conventionRoleSuggestions(directory: root.directory, firstSeenAt: firstSeenAt)
         }
-        return merged
+        return found
     }
 
     /// V1.107 (cycle-103 Finding F fix) — dedupe candidates before the

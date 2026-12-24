@@ -12,15 +12,12 @@ import SwiftInferTemplates
 /// under the SwiftLint file-length cap (the `mergedWithViewModels` precedent).
 extension SwiftInferCommand.DiscoverInteraction {
 
-    static func mergedWithConventionRoles(
-        _ existing: [InteractionInvariantSuggestion],
+    static func conventionRoleSuggestions(
         directory: URL,
         firstSeenAt: Date
     ) throws -> [InteractionInvariantSuggestion] {
-        let roles = try ConventionRoleDiscoverer.discover(directory: directory)
-        let roleSuggestions = roles.flatMap {
+        try ConventionRoleDiscoverer.discover(directory: directory).flatMap {
             ConventionRoleInteractionAnalyzer.suggestions(for: $0, firstSeenAt: firstSeenAt)
         }
-        return (existing + roleSuggestions).sorted(by: InteractionSuggestionOrdering.byScoreDescendingThenIdentity)
     }
 }

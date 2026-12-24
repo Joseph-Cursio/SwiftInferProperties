@@ -13,16 +13,12 @@ import SwiftInferTemplates
 /// SwiftLint file-length cap.
 extension SwiftInferCommand.DiscoverInteraction {
 
-    static func mergedWithViewModels(
-        _ reducerSuggestions: [InteractionInvariantSuggestion],
+    static func viewModelSuggestions(
         directory: URL,
         firstSeenAt: Date
     ) throws -> [InteractionInvariantSuggestion] {
-        let viewModels = try ViewModelDiscoverer.discover(directory: directory)
-        let viewModelSuggestions = viewModels.flatMap {
+        try ViewModelDiscoverer.discover(directory: directory).flatMap {
             ViewModelInteractionAnalyzer.suggestions(for: $0, firstSeenAt: firstSeenAt)
         }
-        return (reducerSuggestions + viewModelSuggestions)
-            .sorted(by: InteractionSuggestionOrdering.byScoreDescendingThenIdentity)
     }
 }

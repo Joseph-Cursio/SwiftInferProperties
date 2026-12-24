@@ -47,31 +47,77 @@ public struct DoccPage: Equatable, Sendable {
 /// nobody tried may be the one that breaks them. A caveat naming the verifier's
 /// gaps would mean nothing to a reader of the docs, so `swift-infer docc` tells
 /// the author instead.
+///
+/// So is a pass measured on code that has since changed, by the rule `discover` uses
+/// (`VerifyEvidenceScoring.stalenessCaveat`): it is no longer evidence about what the
+/// docs describe.
 public enum DoccPageBuilder {
 
     // MARK: - Verified gate
 
-    /// Normalized identity hashes (no `0x`) with a `measured-bothPass`
-    /// outcome that covered every action — the verified set. This is the whole
-    /// gate: only these rows become documentation.
-    public static func verifiedHashes(in log: VerifyEvidenceLog, index: IndexStore.Index) -> Set<String> {
-        Set(log.passes(in: index).complete.map(\.identityHash))
+    /// Which passes may be published, and why each other one may not.
+    struct Gate {
+        /// Normalized identity hashes (no `0x`) of the passes that tried every
+        /// action, on the code as it is now. Only these become documentation.
+        var verified: Set<String> = []
+        /// Passed, but some actions were never tried. By hash, with what was left out.
+        var partial: [String: String] = [:]
+        /// Passed, but on code that has changed or can't be matched. By hash, with why.
+        var stale: [String: String] = [:]
     }
 
-    /// The indexed invariants that passed without trying every action, each
-    /// with what was left out: what the command tells the author it held back.
+    /// `currentFingerprints` is what `CurrentFingerprints.of` found; a pass it
+    /// has nothing for is stale.
+    static func gate(
+        _ log: VerifyEvidenceLog,
+        index: IndexStore.Index,
+        currentFingerprints: [String: String]
+    ) -> Gate {
+        let dedupes = Set(index.entries.filter { $0.dedupeBody != nil }.map { normalizeHash($0.identityHash) })
+        let passes = log.passes(in: index)
+        var gate = Gate()
+        for (records, isComplete) in [(passes.complete, true), (passes.partial, false)] {
+            for record in records {
+                let hash = record.identityHash
+                let current = currentFingerprints[hash]
+                if let caveat = VerifyEvidenceScoring.stalenessCaveat(
+                    evidence: record, current: current, readsDedupeRoute: dedupes.contains(hash)
+                ) {
+                    let isGone = current == nil && record.subjectFingerprint != nil
+                    gate.stale[hash] = isGone ? goneNote : caveat
+                } else if isComplete {
+                    gate.verified.insert(hash)
+                } else {
+                    gate.partial[hash] = record.partialPassNote
+                }
+            }
+        }
+        return gate
+    }
+
+    /// The shared caveat calls this "could not fingerprint", which would send the
+    /// author looking for a broken scan.
+    private static let goneNote = "the current source no longer has this law: its code was removed, "
+        + "renamed, or changed so that the law isn't proposed any more"
+
+    /// The indexed laws `notes` is about, as they would have been published,
+    /// each with a line for the author.
     static func withheld(
         in index: IndexStore.Index,
-        log: VerifyEvidenceLog
+        notes: [String: String]
     ) -> [(property: DoccProperty, line: String)] {
-        let notes = Dictionary(
-            log.passes(in: index).partial.map { ($0.identityHash, $0.partialPassNote) }
-        ) { _, latest in latest }
-        return index.interactionEntries.compactMap { entry in
+        let algebraic = index.entries.compactMap { entry in
+            notes[normalizeHash(entry.identityHash)].map { note in
+                let subject = [entry.typeName, entry.primaryFunctionName].compactMap(\.self).joined(separator: ".")
+                return (algebraicProperty(entry), "\(entry.templateName)  \(subject)  (\(note))")
+            }
+        }
+        let interaction = index.interactionEntries.compactMap { entry in
             notes[normalizeHash(entry.identityHash)].map { note in
                 (interactionProperty(entry), "\(entry.family)  \(entry.reducerQualifiedName)  (\(note))")
             }
         }
+        return algebraic + interaction
     }
 
     // MARK: - Index → properties
@@ -189,7 +235,7 @@ public enum DoccPageBuilder {
             ?? ("Verified invariant", "SwiftInfer verified a `\(entry.family)` invariant.")
         let consequence = "\(described.template) `\(entry.predicate)`"
         return DoccProperty(
-            container: enclosingType(entry.reducerQualifiedName),
+            container: container(of: entry),
             headline: described.headline,
             consequence: consequence
         )
@@ -251,12 +297,14 @@ public enum DoccPageBuilder {
         hash.hasPrefix("0x") ? String(hash.dropFirst(2)) : hash
     }
 
-    /// The enclosing type of a reducer qualified name: everything before the
-    /// last `.` (`"NavFeature.reduce"` → `"NavFeature"`), or `nil` for a
-    /// top-level function (`"reduce"`).
-    private static func enclosingType(_ qualifiedName: String) -> String? {
-        guard let dot = qualifiedName.lastIndex(of: ".") else { return nil }
-        return String(qualifiedName[..<dot])
+    /// The type an invariant belongs to: everything before the last `.` of a
+    /// reducer's name (`"NavFeature.reduce"` → `"NavFeature"`), or `nil` for a
+    /// top-level function (`"reduce"`). A view model's row names the type
+    /// itself, which is also its state.
+    private static func container(of entry: InteractionIndexEntry) -> String? {
+        let name = entry.reducerQualifiedName
+        if name == entry.stateTypeName { return name }
+        return name.lastIndex(of: ".").map { String(name[..<$0]) }
     }
 
     /// Strip a generic argument list so the DocC symbol link + filename use

@@ -217,7 +217,7 @@ public enum VerifyEvidenceScoring {
     /// deliberate cost of the fix: every record written before this shipped stops promoting
     /// until re-verified. Trusting them instead would preserve exactly the defect being
     /// closed, on exactly the records known to be stale.
-    static func stalenessCaveat(
+    public static func stalenessCaveat(
         evidence: VerifyEvidence, current: String?, readsDedupeRoute: Bool = false
     ) -> String? {
         let captured = ISO8601DateFormatter().string(from: evidence.capturedAt)

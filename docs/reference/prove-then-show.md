@@ -33,7 +33,11 @@ rides `verify-interaction --all` over the reducer / MVVM invariant families
 (`--family` restricts to one), classifying the same buckets — so a
 `.possible` interaction invariant that *passed* execution surfaces, one that
 *failed* is dropped, and a reducer that couldn't be constructed lands in
-Unverifiable. A shared row-based renderer serves both; the algebraic and
+Unverifiable. A view model is run by its own survey
+(`ViewModelVerifyInteractionSurvey`), and each survey records evidence only for
+the carriers it can run. An invariant neither can check (idempotence on a view
+model, output calls of a VIPER / MVP role) is Unverifiable, with the reason on
+its row. A shared row-based renderer serves both; the algebraic and
 interaction surveys already speak the same 5-outcome vocabulary.
 
 ## The five buckets
@@ -41,7 +45,7 @@ interaction surveys already speak the same 5-outcome vocabulary.
 | Bucket | Meaning | Action |
 |---|---|---|
 | **Proven** | `measured-bothPass` — held under an executed property test | **surface these** |
-| **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage | **read these first** — and read both readings |
+| **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage. On the interaction surface the invariant check itself must have failed: a trap in the subject's own code stays in Disproven | **read these first** — and read both readings |
 | **Disproven** | `measured-defaultFails` on a lower-confidence pick | a guess that did not survive |
 | **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
@@ -157,6 +161,9 @@ step over a directory permission.
   (`Verify.runAllFromIndex`) gained a `quiet` flag + a `[SurveyRecord]` return
   so the command can render its own summary; `persistSurveyBatch` split to
   `SwiftInferCommand.Verify+AllFromIndex+Persist.swift` for the file-length cap.
+- `ProveThenShowInteractionSurvey.swift` joins the reducer and view-model surveys
+  into rows.
 - Tests: `ProveThenShowRendererTests` (5), `ProveThenShowInteractionRenderTests`,
+  `ProveThenShowInteractionEvidenceTests` (from a run to the rows),
   `PartialPassConsumerTests` (partial rows). Verified end-to-end on the `Level`
   corpus (Proven + Disproven live) and on BigInt (all Unverifiable).
