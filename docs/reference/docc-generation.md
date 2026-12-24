@@ -23,7 +23,8 @@ Three consequences of that principle, baked in:
   every action in full. The verifier can't build some payloads, and builds others
   in one fixed form: a `Result<_, any Error>` is only ever sent as `.failure`, a
   `PresentationAction` as `.dismiss`, an `IdentifiedActionOf` as one element, and
-  a `BindingAction` with one value per field. It is recorded
+  a `BindingAction` with one value per field. Outside TCA it sends what
+  `allCases` lists, so an `Action` with a payload counts too. It is recorded
   as `measured-bothPass` with `excludedActionCount` above 0. The generated
   sentences are unconditional ("at most one is active at a time"), and an action
   nobody tried may be the one that breaks them. An interaction record with no

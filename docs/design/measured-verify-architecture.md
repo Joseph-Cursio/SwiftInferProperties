@@ -115,6 +115,15 @@ action-space coverage** (`VerifyEvidence.excludedActionCount == 0`):
   breaks the mutex passed with a count of 0 and was lifted to Verified
   (`InboxFeature` in the cardinality corpus). Evidence recorded before this
   still says 0: re-run `verify-interaction --all`.
+- **Two more gaps closed the same day.** Outside TCA the run draws from
+  `allCases`. An `Action` with a payload has to write that list by hand, and
+  nothing says it holds every form, so each payload case counts as partly tried
+  (`OrderReducer` in the conservation corpus). And an idempotence check on a TCA
+  action with one raw payload used to apply a single canned value twice:
+  `.setOffset(0)` passes although the reducer adds its payload. It now applies
+  32 sampled payloads as well (`TagFeature` in the TCA corpus). A `String`
+  payload never got that far: the canned `""` broke the stub's message string,
+  so the row stayed coverage-pending. It builds now.
 
 ## 5. Phase A/B exploration and the `.tca` carrier (cycles 122–127)
 
@@ -155,8 +164,8 @@ positive** that only execution disproves.
 | Corpus | Family | Carrier | Reducers | Notes |
 |---|---|---|---|---|
 | `idempotence-survey-corpus/` | idempotence | plain / Elm / TCA-convention | 5 | exact + prefix witnesses; `setBadge` FP |
-| `tca-verify-corpus/` | idempotence | real `.tca` | 13 | all composition operators; Int/String/Double/Bool raws; setBadge + hide FPs |
-| `conservation-survey-corpus/` | conservation | plain | 4 | lockstep + recompute; increment-/clear-without-reset FPs |
+| `tca-verify-corpus/` | idempotence | real `.tca` | 14 | all composition operators; Int/String/Double/Bool raws; setBadge + hide + selectTag + setOffset FPs |
+| `conservation-survey-corpus/` | conservation | plain | 5 | lockstep + recompute; increment-/clear-without-reset FPs; a hand-written `allCases` that hides a drift |
 | `cardinality-verify-corpus/` | cardinality | real `.tca` | 6 | Bool + Optional indicators; ≥3-field witness; full/partial/partly tried/FP split |
 | `biconditional-verify-corpus/` | biconditional | real `.tca` | 5 | annotated + literal-inferred Bool; both drift directions |
 | `refint-verify-corpus/` | refint | real `.tca` | 5 | `[T]` + `IdentifiedArrayOf`; non-Identifiable gate case |

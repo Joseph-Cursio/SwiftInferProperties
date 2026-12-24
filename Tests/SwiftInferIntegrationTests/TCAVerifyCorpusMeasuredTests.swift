@@ -34,11 +34,11 @@ struct TCAVerifyCorpusMeasuredTests {
         )
         assertSurvey(summary)
 
-        // Evidence harvested for all 21; 19 bothPass survive.
+        // Evidence harvested for all 23; 19 bothPass survive.
         let stored = VerifyEvidenceStore.load(startingFrom: root)
-        #expect(stored.log.records.count == 21)
+        #expect(stored.log.records.count == 23)
         #expect(stored.log.records.filter { $0.outcome == .measuredBothPass }.count == 19)
-        #expect(stored.log.records.filter { $0.outcome == .measuredDefaultFails }.count == 2)
+        #expect(stored.log.records.filter { $0.outcome == .measuredDefaultFails }.count == 4)
 
         // Payoff: discover reads the evidence — survivors render Verified
         // (AST-only, no extra build); the false positives are suppressed.
@@ -51,11 +51,15 @@ struct TCAVerifyCorpusMeasuredTests {
 
     private func assertSurvey(_ summary: String) {
         // The real witness detector surfaces idempotence witnesses across the
-        // eleven real @Reducer reducers and measured verify splits them: only
-        // the two name-vs-behavior false positives fail — setBadge (set*) and
-        // ToggleFeature.hide (exact witness that toggles).
-        #expect(summary.contains("Identities: 21 (--family idempotence)"))
-        #expect(summary.contains("Summary: 19 measured-bothPass, 2 measured-defaultFails"))
+        // real @Reducer reducers and measured verify splits them: only the
+        // four name-vs-behavior false positives fail — setBadge (set*),
+        // ToggleFeature.hide (exact witness that toggles), and TagFeature's
+        // selectTag and setOffset (each adds its payload).
+        #expect(summary.contains("Identities: 23 (--family idempotence)"))
+        #expect(summary.contains("Summary: 19 measured-bothPass, 4 measured-defaultFails"))
+        // `.selectTag("")` or `.setOffset(0)` twice is a no-op, so only a sampled payload refutes them.
+        #expect(summary.contains("[measured-defaultFails]            TagFeature.body  idempotence  .selectTag"))
+        #expect(summary.contains("[measured-defaultFails]            TagFeature.body  idempotence  .setOffset"))
         // Cycle 144 — CombineReducers composed body verifies (whole body via
         // the dedup), and a reducer driving the Double + Bool raw generators.
         #expect(summary.contains("CombineFeature.body  idempotence  .dismiss"))
