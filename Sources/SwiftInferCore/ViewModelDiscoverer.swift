@@ -54,7 +54,8 @@ struct RawStoredField: Equatable {
 }
 
 /// One instance method gathered during the scan, with its precomputed
-/// body mutation signals.
+/// body mutation signals. Private ones are kept to resolve their callers;
+/// `ViewModelDiscoverer.resolveActions` never returns them.
 struct RawMethod: Equatable {
     let name: String
     let parameterTypes: [String]
@@ -69,7 +70,40 @@ struct RawMethod: Equatable {
     /// gate can apply the conjunction. Defaults to `false` so signal-only
     /// fabrication sites stay terse.
     var isClockDeterministic: Bool = false
+    /// `private` or `fileprivate`, so callable only from `file`.
+    let isPrivate: Bool
+    let obstacles: Set<ViewModelActionObstacle>
+    let file: String
     let signals: ViewModelMethodSignals
+    /// The part of `signals` that comes from a task the method doesn't wait for.
+    let taskSignals: ViewModelMethodSignals
+}
+
+/// The methods found so far to have some property that a caller inherits.
+/// Calls are matched by name, so actions and private helpers stay apart: a
+/// query that shares its name with a private mutator is still a query. A
+/// helper is reachable only from its own file.
+private struct ReachedMethods {
+    private(set) var actions: Set<String> = []
+    private var helpers: [String: Set<String>] = [:]
+
+    /// Every method that `matches`, given the ones already found, until no more do.
+    init(among methods: [RawMethod], where matches: (RawMethod, Self) -> Bool) {
+        var changed = true
+        while changed {
+            changed = false
+            for method in methods where matches(method, self) {
+                let isNew = method.isPrivate
+                    ? helpers[method.file, default: []].insert(method.name).inserted
+                    : actions.insert(method.name).inserted
+                changed = changed || isNew
+            }
+        }
+    }
+
+    func isCalled(by signals: ViewModelMethodSignals, in file: String) -> Bool {
+        !signals.calledMethodNames.isDisjoint(with: actions.union(helpers[file] ?? []))
+    }
 }
 
 /// PROTOTYPE — SwiftSyntax pass that recognises SwiftUI MVVM view models
@@ -91,7 +125,9 @@ struct RawMethod: Equatable {
 ///
 /// **Action heuristic (two-pass).** A method is an action if it mutates
 /// state directly (assigns a stored field, or calls a curated mutator on
-/// one) OR transitively (calls another action). Pure queries (no
+/// one) OR transitively (calls another action, or a private helper that
+/// changes state). A private method is never an action itself, since nothing
+/// outside its file can call it. Pure queries (no
 /// mutation, e.g. computed-value helpers) are excluded. This is a
 /// prototype heuristic — body-level data-flow, not type-checked — and
 /// stays conservative + curated like the algebraic vocabulary lists.
@@ -131,8 +167,7 @@ public enum ViewModelDiscoverer {
         into table: inout [String: RawTypeInfo]
     ) {
         let tree = Parser.parse(source: source)
-        let converter = SourceLocationConverter(fileName: file, tree: tree)
-        let visitor = ViewModelDiscoveryVisitor(file: file, converter: converter)
+        let visitor = ViewModelDiscoveryVisitor(file: file, tree: tree)
         visitor.walk(tree)
         for (typeName, partial) in visitor.collected {
             table[typeName, default: RawTypeInfo()].merge(partial)
@@ -236,44 +271,49 @@ public enum ViewModelDiscoverer {
     }
 
     /// Two-pass action resolution: seed with direct mutators, then add
-    /// methods that transitively drive an action until the set is stable.
+    /// methods that transitively drive one until the set is stable. A private
+    /// mutator makes its callers actions without being one. Were it ignored, a
+    /// method that changes state only through it would be neither driven by a
+    /// verifier nor named as left out, and an invariant it breaks could pass.
     /// Internal (not `private`) so `ConventionRoleDiscoverer` reuses the same
     /// action alphabet resolution for VIPER/MVP roles.
     static func resolveActions(
         methods: [RawMethod],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        let ownNames = Set(methods.map(\.name))
-        func directlyMutates(_ method: RawMethod) -> Bool {
-            !method.signals.assignedRoots.isDisjoint(with: storedNames)
-                || !method.signals.mutatorCallReceivers.isDisjoint(with: storedNames)
+        func writesState(_ signals: ViewModelMethodSignals) -> Bool {
+            !signals.assignedRoots.isDisjoint(with: storedNames)
+                || !signals.mutatorCallReceivers.isDisjoint(with: storedNames)
         }
-        var actionNames = Set(methods.filter(directlyMutates).map(\.name))
-        var changed = true
-        while changed {
-            changed = false
-            for method in methods where !actionNames.contains(method.name) {
-                let drivesAction = !method.signals.calledMethodNames
-                    .intersection(ownNames)
-                    .isDisjoint(with: actionNames)
-                if drivesAction {
-                    actionNames.insert(method.name)
-                    changed = true
-                }
+        let mutators = ReachedMethods(among: methods) { method, found in
+            writesState(method.signals) || found.isCalled(by: method.signals, in: method.file)
+        }
+        func startsTask(_ method: RawMethod, _ found: ReachedMethods) -> Bool {
+            writesState(method.taskSignals) || mutators.isCalled(by: method.taskSignals, in: method.file)
+                || found.isCalled(by: method.signals, in: method.file)
+        }
+        let taskStarters = ReachedMethods(among: methods, where: startsTask)
+        // `#if os(iOS) … #else …` around two versions of one method is one action, and nothing is left out.
+        func hasCompiledTwin(_ method: RawMethod) -> Bool {
+            method.obstacles.contains(.notCompiled) && methods.contains {
+                $0.name == method.name && $0.parameters == method.parameters && !$0.obstacles.contains(.notCompiled)
             }
         }
         return methods
-            .filter { actionNames.contains($0.name) }
+            .filter { !$0.isPrivate && mutators.actions.contains($0.name) && !hasCompiledTwin($0) }
             .map { method in
-                ViewModelAction(
+                // An `async` action isn't driven without a claim that its timing is settled.
+                let isRacy = !method.isAsync && startsTask(method, taskStarters)
+                return ViewModelAction(
                     name: method.name,
                     parameterTypes: method.parameterTypes,
                     isAsync: method.isAsync,
                     isThrows: method.isThrows,
-                    mutatesStateDirectly: directlyMutates(method),
+                    mutatesStateDirectly: writesState(method.signals),
                     firstParameterLabel: method.firstParameterLabel,
                     parameters: method.parameters,
-                    isClockDeterministic: method.isClockDeterministic
+                    isClockDeterministic: method.isClockDeterministic,
+                    obstacles: isRacy ? method.obstacles.union([.startsTask]) : method.obstacles
                 )
             }
             .sorted { $0.name < $1.name }
