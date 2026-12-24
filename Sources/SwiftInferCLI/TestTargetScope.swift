@@ -73,14 +73,16 @@ public enum TestTargetScope {
 
     // MARK: - Manifest shape
 
-    private struct DumpedPackage: Decodable {
+    struct DumpedPackage: Decodable {
         let targets: [DumpedTarget]
     }
 
-    private struct DumpedTarget: Decodable {
+    struct DumpedTarget: Decodable {
         let name: String
         let type: String
         let path: String?
+        let sources: [String]?
+        let exclude: [String]?
         let dependencies: [DumpedDependency]?
 
         var isTest: Bool { type == "test" }
@@ -93,7 +95,7 @@ public enum TestTargetScope {
     ///
     /// Each value is an array whose first element is the name (`byName` pads the
     /// rest with nulls), so the decoder takes `[String?]` and reads element 0.
-    private struct DumpedDependency: Decodable {
+    struct DumpedDependency: Decodable {
         let byName: [String?]?
         let target: [String?]?
         let product: [String?]?
@@ -262,7 +264,7 @@ public enum TestTargetScope {
         return packageRoot.appendingPathComponent(path)
     }
 
-    private static func dump(packageRoot: URL) -> DumpedPackage? {
+    static func dump(packageRoot: URL) -> DumpedPackage? {
         // Via `DrainedProcess`, matching `PackageProductResolver`: the wait-then-read
         // shape deadlocks on a large manifest dump (see #170).
         guard let data = DrainedProcess.standardOutputViaEnv(

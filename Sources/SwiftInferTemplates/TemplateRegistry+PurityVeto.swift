@@ -52,7 +52,7 @@ public extension TemplateRegistry {
     /// ignorance-only refutation — `propagatedTry` requires a `throws` clause by
     /// definition and `noBody` is structurally unreachable — and a subject the join
     /// retracted carries a witness one hop away.
-    static func applyImpureSubjectVeto(
+    public static func applyImpureSubjectVeto(
         to suggestions: [Suggestion],
         summaries: [FunctionSummary]
     ) -> [Suggestion] {

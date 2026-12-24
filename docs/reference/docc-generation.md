@@ -46,6 +46,10 @@ Five consequences of that principle, baked in:
   `--directory`, else the one `--index-path` points into, else the current
   directory's. `--evidence-path` overrides where the evidence is read. The index
   records absolute paths; in a copied package `docc` reads the copy, not the original.
+- **The law is looked up in the file the index recorded.** If it is gone from there, one that
+  moved to another file the package builds counts; an old copy in `Tests` or `Examples` doesn't.
+  A law is left out when its function, or one it calls directly, became impure. For targets
+  kept outside `Sources`, the manifest says which directories to look in.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.

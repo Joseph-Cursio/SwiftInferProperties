@@ -1,5 +1,6 @@
 import Foundation
 import SwiftInferCore
+import SwiftInferTemplates
 
 /// What each indexed law's subject looks like in the source right now, for a reader of the index
 /// that must not repeat a verdict about code that has changed.
@@ -25,111 +26,86 @@ enum CurrentFingerprints {
         let locations = Dictionary(
             index.entries.map { (VerifyEvidenceRecorder.normalizedIdentityHash($0.identityHash), $0.location) }
         ) { first, _ in first }.filter { identities.contains($0.key) }
-        var scans = Scans(diagnostics: diagnostics)
-        let found = try currentLaws(locations, packageRoot: packageRoot, scans: &scans)
-        for (identity, laws) in found {
-            guard let location = locations[identity] else { continue }
-            let own = try ownLaw(identity, at: location, among: laws, packageRoot: packageRoot, scans: &scans)
-            result[identity] = (own ?? laws[0]).fingerprint
+        guard !locations.isEmpty else { return result }
+        let layout = SourceLayout(for: Array(locations.values), packageRoot: packageRoot)
+        let copies = try copies(of: Set(locations.keys), in: layout, diagnostics: diagnostics)
+        for (identity, location) in locations {
+            let law = currentLaw(
+                at: currentFile(for: location, packageRoot: packageRoot), among: copies[identity] ?? [], layout: layout
+            )
+            if let law { result[identity] = law.fingerprint }
         }
         return result
     }
 
     // MARK: - Scans
 
-    /// A law as a scan of the current source found it.
-    private struct Law {
+    /// One statement of a law in the current source. Two targets can each hold one, with one identity.
+    private struct Copy {
         let fingerprint: String
         /// The file its first subject is in, symlinks resolved.
-        let file: String?
+        let file: String
+        /// Whether `discover` would still propose it. A subject that became impure isn't.
+        let isProposed: Bool
     }
 
-    /// The scan and the rule `discover` checks its own evidence with. Nothing is written, and a
-    /// directory is scanned once.
-    private struct Scans {
-        let diagnostics: any DiagnosticOutput
-        private var done: [URL: [String: Law]] = [:]
-
-        init(diagnostics: any DiagnosticOutput) { self.diagnostics = diagnostics }
-
-        mutating func laws(in root: URL) throws -> [String: Law] {
-            if let laws = done[root] { return laws }
-            guard FileManager.default.fileExists(atPath: root.path) else { return [:] }
-            let pipeline = try SwiftInferCommand.Discover.collectVisibleSuggestions(
-                directory: root, diagnostics: diagnostics, includePossible: SettingOverride(true)
-            )
-            let fingerprints = SwiftInferCommand.Discover.fingerprintsByIdentity(
-                for: pipeline.suggestions, summaries: pipeline.summaries
-            )
-            var laws: [String: Law] = [:]
-            for suggestion in pipeline.suggestions {
-                guard let fingerprint = fingerprints[suggestion.identity.normalized] else { continue }
-                let file = suggestion.evidence.first
-                    .flatMap { InteractionSubjectFingerprint.filePath(fromLocation: "\($0.location)") }
-                laws[suggestion.identity.normalized] = Law(
-                    fingerprint: fingerprint,
-                    file: file.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+    /// Every copy of each law in `identities`, from the scan `discover` makes. Nothing is written.
+    private static func copies(
+        of identities: Set<String>, in layout: SourceLayout, diagnostics: any DiagnosticOutput
+    ) throws -> [String: [Copy]] {
+        var purity: PackagePurity?
+        var scans: [SwiftInferCommand.Discover.PipelineResult] = []
+        for root in layout.roots {
+            // One table for the whole package, unless a root belongs to another one.
+            if purity?.covers(root) != true { purity = PackagePurity.forJudging(directory: root) }
+            scans.append(try SwiftInferCommand.Discover.collectVisibleSuggestions(
+                directory: root, diagnostics: diagnostics, includePossible: SettingOverride(true), purity: purity
+            ))
+        }
+        // Each scan knows which functions are impure in its own directory. Code in one target can
+        // call into another, so the check is made again over all of them.
+        let summaries = PackagePurityJoin.applied(
+            to: scans.flatMap(\.summaries).filter { layout.builds(resolved($0.location.file)) }
+        )
+        var found: [String: [Copy]] = [:]
+        for scan in scans {
+            let byLocation = SubjectFingerprint.byLocation(scan.summaries)
+            let laws = scan.everyCopy.filter { identities.contains($0.identity.normalized) }
+            for law in TemplateRegistry.applyImpureSubjectVeto(to: laws, summaries: summaries) {
+                guard let file = law.evidence.first?.location.file,
+                      let fingerprint = SubjectFingerprint.forSuggestion(law, byLocation: byLocation) else { continue }
+                found[law.identity.normalized, default: []].append(
+                    Copy(fingerprint: fingerprint, file: resolved(file), isProposed: law.score.tier != .suppressed)
                 )
             }
-            done[root] = laws
-            return laws
-        }
-    }
-
-    /// Every law of `locations` the source still has, from scans wide enough to see what its code
-    /// calls: one that calls an impure function in another target isn't proposed any more.
-    private static func currentLaws(
-        _ locations: [String: String], packageRoot: URL, scans: inout Scans
-    ) throws -> [String: [Law]] {
-        guard !locations.isEmpty else { return [:] }
-        var found: [String: [Law]] = [:]
-        func look(in root: URL) throws {
-            for (identity, law) in try scans.laws(in: root) where locations[identity] != nil {
-                found[identity, default: []].append(law)
-            }
-        }
-        let sources = packageRoot.appendingPathComponent("Sources")
-        let roots = Set(locations.values.map { scanRoot(for: $0, packageRoot: packageRoot) } + [sources])
-        for root in roots.sorted(by: { $0.path < $1.path }) { try look(in: root) }
-        // Targets kept outside `Sources` have no common directory but the package's own.
-        if found.count < locations.count, roots.count > 1, !roots.contains(packageRoot) {
-            let known = found
-            try look(in: packageRoot)
-            found.merge(known) { _, known in known }
         }
         return found
     }
 
-    /// Two targets can hold laws with one identity, and a wide scan keeps only the first. So when
-    /// the law it kept is in another file, look again beside the one that was indexed. `nil` when
-    /// the law isn't there: it moved, and wherever it is now will do.
-    ///
-    /// The narrow scan doesn't see what the code calls in other targets, so of two such laws, one
-    /// that became impure that way can still look current.
-    private static func ownLaw(
-        _ identity: String, at location: String, among laws: [Law], packageRoot: URL, scans: inout Scans
-    ) throws -> Law? {
-        guard let file = currentFile(for: location, packageRoot: packageRoot),
-              FileManager.default.fileExists(atPath: file) else { return nil }
-        let resolved = URL(fileURLWithPath: file).resolvingSymlinksInPath().path
-        if let own = laws.first(where: { $0.file == resolved }) { return own }
-        let widest = scanRoot(for: location, packageRoot: packageRoot).standardizedFileURL
-        // Upwards, since a law can name functions in two files.
-        for directory in DirectoryAncestors.chain(from: URL(fileURLWithPath: file).deletingLastPathComponent()) {
-            guard directory.path.hasPrefix(widest.path + "/") else { return nil }
-            if let law = try scans.laws(in: directory)[identity], law.file == resolved { return law }
-        }
-        return nil
+    /// The copy in the file the index recorded, else one that moved to another file the package
+    /// builds. `nil` when there is neither, or when the copy in that file isn't proposed any more:
+    /// a copy elsewhere says nothing about it.
+    private static func currentLaw(at file: String?, among copies: [Copy], layout: SourceLayout) -> Copy? {
+        let recorded = file.map(resolved)
+        let own = copies.filter { $0.file == recorded }
+        guard own.isEmpty else { return own.allSatisfy(\.isProposed) ? own.first : nil }
+        return copies.first { $0.isProposed && layout.builds($0.file) }
+    }
+
+    private static func resolved(_ file: String) -> String {
+        URL(fileURLWithPath: file).resolvingSymlinksInPath().path
     }
 
     // MARK: - Where things are
 
     /// The directory to scan for a law: `Sources`, the top-level directory a manifest's `path:`
-    /// names, or the package root for a file directly in it.
+    /// names, or the package root for a file directly in it. A law read from a test is about code
+    /// in the sources.
     static func scanRoot(for location: String, packageRoot: URL) -> URL {
         let sources = packageRoot.appendingPathComponent("Sources")
         guard let file = InteractionSubjectFingerprint.filePath(fromLocation: location),
-              let path = pathInPackage(of: file, packageRoot: packageRoot) else { return sources }
+              let path = pathInPackage(of: file, packageRoot: packageRoot), path.first != "Tests"
+        else { return sources }
         guard path.count > 1 else { return packageRoot }
         guard path[0] == "Sources" else { return packageRoot.appendingPathComponent(path[0]) }
         // A scan follows a symlink only where it starts.
@@ -207,11 +183,12 @@ enum CurrentFingerprints {
         return spelling(existing).pathComponents + rest
     }
 
+    /// Not just any `Package.swift`: a target can have a source file of that name.
     private static func hasManifest(_ directory: URL) -> Bool {
-        FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path)
+        ConstructionUniverse.holdsManifest(directory)
     }
 
-    private static func isSymbolicLink(_ url: URL) -> Bool {
+    static func isSymbolicLink(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
     }
 }

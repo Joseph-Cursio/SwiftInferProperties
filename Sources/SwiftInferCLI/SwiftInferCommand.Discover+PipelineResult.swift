@@ -112,6 +112,10 @@ public extension SwiftInferCommand.Discover {
         /// discover path; empty for every other caller, which disables the gate.
         var isolatedConstructionFacts: [String: IsolatedConstructionGate.Fact] = [:]
 
+        /// Every statement of every law, vetoed ones included: `suggestions` keeps one per identity,
+        /// though two targets can each hold one. Set by the discover path, for `CurrentFingerprints`.
+        var everyCopy: [Suggestion] = []
+
         /// The corpus's type aliases, for the generator resolver. See `ScannedCorpus.typeAliases`.
         public let typeAliases: [String: String]
 

@@ -126,6 +126,7 @@ extension SwiftInferCommand.Discover {
             coverage: cut.coverage
         )
         result.isolatedConstructionFacts = IsolatedConstructionGate.facts(from: artifacts.typeDecls)
+        result.everyCopy = cut.everyCopy
         return result
     }
 }

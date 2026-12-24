@@ -8,26 +8,28 @@ import Testing
 @Suite("docc — which source a pass is checked against")
 struct DoccSourceRootTests {
 
-    private static let trims = "text.trimmingCharacters(in: .whitespaces)"
+    static let trims = "text.trimmingCharacters(in: .whitespaces)"
 
-    private static func temporary(_ name: String) -> URL {
+    static func temporary(_ name: String) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("docc-\(name)-\(UUID().uuidString)")
     }
 
-    private static func write(_ text: String, to file: URL) throws {
+    static func write(_ text: String, to file: URL) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// A package with one `TextTools.normalize` per entry of `bodies` (file path to body), and a
-    /// pass measured on the one in `target`, which is the only directory indexed.
-    private static func withPackage(
-        _ bodies: [String: String], indexing target: String, _ check: (URL) throws -> Void
+    /// pass measured on the one in `target`, which is the only directory indexed. `manifest` is the
+    /// text of its targets, needed where they aren't in `Sources`.
+    static func withPackage(
+        _ bodies: [String: String], indexing target: String, manifest: String = "", _ check: (URL) throws -> Void
     ) throws {
         let root = temporary("root")
         defer { try? FileManager.default.removeItem(at: root) }
         try write(
-            "// swift-tools-version: 6.1\nimport PackageDescription\nlet package = Package(name: \"P\")",
+            "// swift-tools-version: 6.1\nimport PackageDescription\n"
+                + "let package = Package(name: \"P\", targets: [\(manifest)])",
             to: root.appendingPathComponent("Package.swift")
         )
         for (path, body) in bodies {
@@ -64,7 +66,7 @@ struct DoccSourceRootTests {
         try check(root)
     }
 
-    private static func expectPages(
+    static func expectPages(
         _ expected: [String],
         _ arguments: [String],
         _ why: Comment? = nil,
@@ -127,18 +129,19 @@ struct DoccSourceRootTests {
         }
     }
 
-    @Test("a law that moved between targets kept outside Sources, or was renamed there, is still found")
-    func movedOutsideSources() throws {
-        try Self.withPackage(["Core/TextTools.swift": Self.trims], indexing: "Core") { root in
-            let old = root.appendingPathComponent("Core/TextTools.swift")
-            for path in ["Core/Text.swift", "Model/Text.swift"] {
-                let new = root.appendingPathComponent(path)
-                try Self.write(try String(contentsOf: old, encoding: .utf8), to: new)
-                try FileManager.default.moveItem(at: old, to: root.appendingPathComponent("moved.txt"))
-                try Self.expectPages(["TextTools.md"], ["--directory", root.path], "moved to \(path)")
-                try FileManager.default.removeItem(at: new)
-                try FileManager.default.moveItem(at: root.appendingPathComponent("moved.txt"), to: old)
-            }
+    @Test("a view model in a source file named Package.swift is read from that file")
+    func sourceNamedPackage() throws {
+        try PartialPassConsumerTests.withVerifiedPackage(
+            actions: PartialPassConsumerTests.everyActionDriven
+        ) { root in
+            let app = root.appendingPathComponent("Sources/App")
+            try FileManager.default.moveItem(
+                at: app.appendingPathComponent("PlayerModel.swift"), to: app.appendingPathComponent("Package.swift")
+            )
+            let index = IndexStore.defaultPath(for: root)
+            let text = try String(contentsOf: index, encoding: .utf8)
+            try Self.write(text.replacingOccurrences(of: "PlayerModel.swift", with: "Package.swift"), to: index)
+            try Self.expectPages(["PlayerModel.md"], ["--directory", root.path])
         }
     }
 
