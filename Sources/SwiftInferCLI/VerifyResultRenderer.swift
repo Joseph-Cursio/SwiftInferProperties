@@ -17,17 +17,22 @@ public enum VerifyResultRenderer {
         public let forwardName: String
         public let inverseName: String
         public let carrierType: String
+        /// `merge(with: operand)` when the check was `a.merge(with: b)` applied twice — see
+        /// `RenderShape.operandIdempotence`. `nil` for every check on one value.
+        public let operandCall: String?
 
         public init(
             templateName: String,
             forwardName: String,
             inverseName: String,
-            carrierType: String
+            carrierType: String,
+            operandCall: String? = nil
         ) {
             self.templateName = templateName
             self.forwardName = forwardName
             self.inverseName = inverseName
             self.carrierType = carrierType
+            self.operandCall = operandCall
         }
     }
 
@@ -181,7 +186,8 @@ public enum VerifyResultRenderer {
     /// something, and `VerifiableTemplateReachTests` is what keeps it from hiding anything:
     /// that suite renders every verifiable template and fails on any phrased as a round trip.
     static func renderShape(for context: Context) -> RenderShape {
-        RenderShape.byTemplateName[context.templateName] ?? .roundTrip
+        if let operandCall = context.operandCall { return .operandIdempotence(operandCall) }
+        return RenderShape.byTemplateName[context.templateName] ?? .roundTrip
     }
 
     /// Edge-coverage line for `.bothPass`. FP carriers map to their curated

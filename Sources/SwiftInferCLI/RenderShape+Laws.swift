@@ -19,8 +19,23 @@ extension RenderShape {
         subject: { "idempotence on \($0.forwardName) over \($0.carrierType)" },
         forward: { "\($0.forwardName)(input) " },
         inverse: { "\($0.forwardName)(\($0.forwardName)(input))" },
-        expected: { _ in "f(input)" }
+        expected: { "\($0.forwardName)(input)" }
     )
+
+    /// `a.merge(b).merge(b) == a.merge(b)`, for a method that takes a second value of its own type.
+    ///
+    /// Not in `byTemplateName`: the template is still `idempotence`, and the unary record described
+    /// a law with no second value (#766). `composeOperandIdempotencePass` prints the two values as
+    /// `… | operand: …`, so the expressions use those names. It compares with `!=`, hence the framing.
+    static func operandIdempotence(_ operandCall: String) -> RenderShape {
+        RenderShape(
+            framing: .exactEquation,
+            subject: { "operand idempotence on \($0.forwardName) over \($0.carrierType)" },
+            forward: { _ in "input.\(operandCall)" },
+            inverse: { _ in "input.\(operandCall).\(operandCall)" },
+            expected: { _ in "input.\(operandCall)" }
+        )
+    }
 
     static let commutativity = RenderShape(
         framing: .equation,

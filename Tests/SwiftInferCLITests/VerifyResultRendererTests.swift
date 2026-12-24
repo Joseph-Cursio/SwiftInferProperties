@@ -216,8 +216,8 @@ struct VerifyResultRendererTests {
         // Forward and inverse expressions reference the same function.
         #expect(rendered.contains("Complex.normalize(input) "))
         #expect(rendered.contains("Complex.normalize(Complex.normalize(input))"))
-        // Expected target is f(input), not raw input.
-        #expect(rendered.contains("expected ≈ f(input)"))
+        // The expected value is one application, not the raw input.
+        #expect(rendered.contains("expected ≈ Complex.normalize(input)"))
     }
 
     @Test("idempotence + edgeCaseAdvisory renders f(input) / f(f(input)) + edge index #0 NaN tag")
@@ -239,7 +239,7 @@ struct VerifyResultRendererTests {
         #expect(rendered.contains("idempotence on Complex.normalize"))
         #expect(rendered.contains("edge case #0 (Complex(NaN, NaN))"))
         #expect(rendered.contains("Complex.normalize(input) "))
-        #expect(rendered.contains("expected ≈ f(input)"))
+        #expect(rendered.contains("expected ≈ Complex.normalize(input)"))
     }
 
     // MARK: - V1.44.D integer-carrier sentinel rendering

@@ -41,7 +41,9 @@ struct RenderShape {
     /// `f(f(input)) = Swift runtime failure … expected ≈ input (within Int.isApproximatelyEqual)`
     /// — a trap described as a failed approximate comparison — and a negative measure would claim
     /// to be approximately equal to zero.
-    enum Framing { case equation, trap, bound }
+    ///
+    /// `.exactEquation` is `.equation` for a check that compares with `==` and nothing looser.
+    enum Framing { case equation, exactEquation, trap, bound }
 
     typealias Context = VerifyResultRenderer.Context
 
@@ -54,8 +56,8 @@ struct RenderShape {
     func subjectLine(context: Context) -> String { subject(context) }
     func inverseExpression(context: Context) -> String { inverse(context) }
 
-    /// The counterexample / advisory value block, owned by the shape because two of the three
-    /// framings are not the equation block with different strings in it.
+    /// The counterexample / advisory value block, owned by the shape because the trap and
+    /// bound framings are not the equation block with different strings in it.
     ///
     /// `forward` and `inverse` are the two fields `DefaultFailDetail` carries, and each framing
     /// reads them under the names its own composer wrote them with. Nothing is re-derived here.
@@ -79,6 +81,14 @@ struct RenderShape {
                 "    input  = \(shown)",
                 "    \(forward(context)) = \(VerifyResultRenderer.displayValue(forwardValue))",
                 "    expected  \(expected(context))",
+            ]
+
+        case .exactEquation:
+            return [
+                "    input  = \(shown)",
+                "    \(forward(context)) = \(VerifyResultRenderer.displayValue(forwardValue))",
+                "    \(inverse(context)) = \(VerifyResultRenderer.displayValue(inverseValue))",
+                "    expected = \(expected(context))",
             ]
 
         case .equation:
