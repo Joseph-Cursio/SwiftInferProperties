@@ -80,6 +80,39 @@ enum LocalBindingResolver {
         return result
     }
 
+    /// `bindings`, then `bindings` with every one name taken out, then with every two, so that
+    /// substituting each in turn leaves a law's inputs as names whichever they are.
+    ///
+    /// `bindings(in:)` already leaves an input bound to a literal alone. It can't tell one made by a
+    /// call from a computed intermediate:
+    ///
+    /// ```swift
+    /// let value = load()
+    /// let encoded = encode(value)
+    /// XCTAssertNotEqual(decode(encoded), value)
+    /// ```
+    ///
+    /// Substituting all of it gives `decode(encode(load())) != load()`, which names no input, so the
+    /// refutation went unheard. Taking `value` out gives `decode(encode(value)) != value`.
+    ///
+    /// **Trying every choice costs no precision.** Each substitution puts a name's own definition in
+    /// its place, so every result says what the test says. **Two is enough** because no law the
+    /// matchers know has more than two inputs (commutativity and monotonicity), and any other name
+    /// can be substituted.
+    static func leavingInputsNamed(_ bindings: [String: ExprSyntax]) -> [[String: ExprSyntax]] {
+        let names = bindings.keys.sorted()
+        var choices = [bindings]
+        for name in names {
+            choices.append(bindings.filter { $0.key != name })
+        }
+        for (index, first) in names.enumerated() {
+            for second in names[(index + 1)...] {
+                choices.append(bindings.filter { $0.key != first && $0.key != second })
+            }
+        }
+        return choices
+    }
+
     /// Replace bound identifiers with their initializers, repeatedly, until nothing changes.
     ///
     /// Returns the expression unchanged when there is nothing to substitute, so a body that

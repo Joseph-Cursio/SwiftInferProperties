@@ -19,7 +19,7 @@ extension TestLifter {
         let withoutTry = slice.droppingTry()
         return Detections(
             lifted: statedLaws(in: withoutTry, origin: origin),
-            counterSignals: refutedLaws(in: slice, withoutTry: withoutTry).map { detection in
+            counterSignals: AsymmetricAssertionDetector.detect(in: withoutTry).map { detection in
                 counterSignal(from: detection, slice: slice, origin: origin)
             }
         )
@@ -43,21 +43,6 @@ extension TestLifter {
             .map { LiftedSuggestion.reduceEquivalence(from: $0, origin: origin) }
             + AssertReferenceEquivalenceDetector.detect(in: slice)
             .map { LiftedSuggestion.referenceEquivalence(from: $0, origin: origin) }
-    }
-
-    /// The laws the test refutes, read as written and then without `try`.
-    ///
-    /// Reading both ways is what keeps a refutation that was heard before. The negative detector
-    /// replaces a name bound to a call with that call (`LocalBindingResolver`), and needs the law's
-    /// input to stay a name. Dropping the `try` from `let value = try load()` makes `value` a name
-    /// bound to a call, so `XCTAssertNotEqual(decode(encode(value)), value)` stopped matching.
-    private static func refutedLaws(
-        in slice: SlicedTestBody,
-        withoutTry: SlicedTestBody
-    ) -> [DetectedAsymmetricAssertion] {
-        let asWritten = AsymmetricAssertionDetector.detect(in: slice)
-        return asWritten + AsymmetricAssertionDetector.detect(in: withoutTry)
-            .filter { !asWritten.contains($0) }
     }
 
     /// Lift a `DetectedAsymmetricAssertion` into a
