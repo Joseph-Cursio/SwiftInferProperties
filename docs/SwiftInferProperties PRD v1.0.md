@@ -451,9 +451,9 @@ The slicing pass anchors on the terminal assertion (`XCTAssert*` / `#expect` / `
 
 ### 7.3 Pattern Recognition
 
-Seven detectors run over the sliced property region:
+Seven detectors run over the sliced property region. Each reads through `try`, `try?` and `try!`, but not `await`:
 
-- **Round-trip** (`AssertAfterTransformDetector`): `decode(encode(x)) == x` collapsed and explicit two-binding shapes, with or without `try` before a call.
+- **Round-trip** (`AssertAfterTransformDetector`): `decode(encode(x)) == x` collapsed and explicit two-binding shapes.
 - **Idempotence** (`AssertAfterDoubleApplyDetector`): `f(f(x)) == f(x)` collapsed and explicit two-binding shapes; single-callee invariant rejects different-callee compositions.
 - **Commutativity** (`AssertSymmetryDetector`): `f(a, b) == f(b, a)` for free / static + instance-method shapes; tautology / no-reversal / three-arg shapes rejected.
 - **Monotonicity** (`AssertOrderingPreservedDetector`): `XCTAssertLessThan(a, b); XCTAssertLessThanOrEqual(f(a), f(b))` two-assert + Swift Testing two-`#expect` form; strict-result `<` variant detected.

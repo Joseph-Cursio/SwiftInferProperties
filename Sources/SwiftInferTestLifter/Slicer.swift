@@ -30,6 +30,10 @@ enum AssertionAnchor {
     }
 
     private static func parseInvocation(from expr: ExprSyntax) -> AssertionInvocation? {
+        // `try #require(parse(x) == oracle(x))`: `#require` always throws, so it always has a `try`.
+        if let tried = expr.as(TryExprSyntax.self) {
+            return parseInvocation(from: tried.expression)
+        }
         if let call = expr.as(FunctionCallExprSyntax.self),
            let kind = xctAssertKind(of: call) {
             let args = call.arguments.map(\.expression)

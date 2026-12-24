@@ -19,14 +19,16 @@ extension SlicedTestBody {
     /// ```
     ///
     /// `TryExprSyntax` wraps the call the matchers look for, so without this they saw no call and
-    /// the test counted for nothing. A test that passes got its value back whichever spelling it
-    /// uses, so all three state the same law, over the inputs that don't throw. `RoundTripTemplate`
-    /// already warns that a throwing side narrows the domain to those.
+    /// the test counted for nothing. All three spellings state the same law, over the inputs that
+    /// don't throw; `RoundTripTemplate` already warns that a throwing side narrows the domain to
+    /// those. (With `try?` on both sides a test also passes when both throw, but its author still
+    /// wrote the law down.)
     ///
     /// **`await` stays.** An async law is admitted only on a `@ClockDeterministic` claim, which a
     /// test's body doesn't make.
     ///
-    /// `setup` is left as it is: neither round-trip detector reads it.
+    /// `setup` is left as it is. Only the ordering detectors read it, for an `a < b` between two
+    /// names, where there is no call to hide.
     func droppingTry() -> Self {
         let dropper = TryDropper(viewMode: .sourceAccurate)
         return Self(

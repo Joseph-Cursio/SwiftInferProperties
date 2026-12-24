@@ -92,11 +92,8 @@ struct SlicerAnchorTests {
         #expect(slice.assertion?.kind == .expectMacro)
     }
 
-    @Test("#require macro inside try wrapper is not yet anchored on (M2 follow-up)")
-    func anchorRequireMacroBareNotTryWrapped() {
-        // The slicer's anchor walk only matches a bare
-        // MacroExpansionExpr. `try #require(...)` wraps the macro in a
-        // TryExprSyntax — M1 documents the limit; M2+ may extend.
+    @Test("#require macro is recognized through the `try` it always has")
+    func anchorRequireMacro() {
         let source = """
         import Testing
         @Test func swiftTestingRequire() throws {
@@ -104,7 +101,7 @@ struct SlicerAnchorTests {
         }
         """
         let slice = SlicerTestHelper.sliceFirstBody(in: source)
-        #expect(slice.assertion == nil)
+        #expect(slice.assertion?.kind == .requireMacro)
     }
 
     @Test("Multiple assertions: anchor binds to the terminal one")

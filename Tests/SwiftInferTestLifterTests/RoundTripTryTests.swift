@@ -1,8 +1,9 @@
+import SwiftInferCore
 @testable import SwiftInferTestLifter
 import Testing
 
-/// Coders usually throw, so most round-trip tests have a `try` in them. Both round-trip detectors
-/// read through it: the one for a test that states the law, and the one for a test that refutes it.
+/// Coders usually throw, so most round-trip tests have a `try` in them. TestLifter reads through it,
+/// in a test that states the law and in a test that refutes it.
 @Suite("Round trips with `try` in them")
 struct RoundTripTryTests {
 
@@ -22,7 +23,7 @@ struct RoundTripTryTests {
         ]
     )
     func collapsed(assertion: String) {
-        let found = AssertAfterTransformDetector.detect(in: Self.slice(assertion))
+        let found = Self.roundTrips(in: Self.slice(assertion))
         #expect(found.map(\.forwardCallee) == ["encode"])
         #expect(found.map(\.backwardCallee) == ["decode"])
     }
@@ -32,7 +33,7 @@ struct RoundTripTryTests {
         arguments: [("try ", "try "), ("try ", ""), ("", "try "), ("try! ", "try? ")]
     )
     func explicit(forward: String, backward: String) {
-        let found = AssertAfterTransformDetector.detect(in: Self.slice("""
+        let found = Self.roundTrips(in: Self.slice("""
         let encoded = \(forward)encode(value)
                 let decoded = \(backward)decode(encoded)
                 XCTAssertEqual(decoded, value)
@@ -53,14 +54,19 @@ struct RoundTripTryTests {
                     let decoded = try decode(encoded)
                     XCTAssertNotEqual(decoded, value)
             """,
+            """
+            let value = try load()
+                    XCTAssertNotEqual(decode(encode(value)), value)
+            """,
         ]
     )
     func refuted(body: String) {
         let slice = Self.slice(body)
-        #expect(AsymmetricAssertionDetector.detect(in: slice) == [
-            .roundTrip(forwardCallee: "encode", backwardCallee: "decode"),
+        let found = TestLifter.detections(in: slice, origin: Self.origin)
+        #expect(found.counterSignals.map(\.crossValidationKey) == [
+            CrossValidationKey(templateName: "round-trip", calleeNames: ["encode", "decode"]),
         ])
-        #expect(AssertAfterTransformDetector.detect(in: slice).isEmpty)
+        #expect(found.lifted.isEmpty)
     }
 
     @Test(
@@ -74,7 +80,7 @@ struct RoundTripTryTests {
         ]
     )
     func notARoundTrip(assertion: String) {
-        #expect(AssertAfterTransformDetector.detect(in: Self.slice(assertion)).isEmpty)
+        #expect(Self.roundTrips(in: Self.slice(assertion)).isEmpty)
     }
 
     @Test(
@@ -89,7 +95,7 @@ struct RoundTripTryTests {
         ]
     )
     func chain(assertion: String) {
-        let found = AssertAfterTransformDetector.detect(in: Self.slice(assertion))
+        let found = Self.roundTrips(in: Self.slice(assertion))
         #expect(found.map(\.forwardCallee) == ["encode"])
         #expect(found.map(\.backwardCallee) == ["decode"])
     }
@@ -109,7 +115,20 @@ struct RoundTripTryTests {
         ]
     )
     func question(body: String) {
-        #expect(AssertAfterTransformDetector.detect(in: Self.slice(body)).isEmpty)
+        #expect(Self.roundTrips(in: Self.slice(body)).isEmpty)
+    }
+
+    private static let origin = LiftedOrigin(
+        testMethodName: "testRoundTrip",
+        sourceLocation: SourceLocation(file: "T.swift", line: 1, column: 1)
+    )
+
+    /// The round trips `discover` reads in `slice`.
+    private static func roundTrips(in slice: SlicedTestBody) -> [DetectedRoundTrip] {
+        TestLifter.detections(in: slice, origin: origin).lifted.compactMap { lifted in
+            guard case .roundTrip(let detection) = lifted.pattern else { return nil }
+            return detection
+        }
     }
 
     private static func slice(_ body: String) -> SlicedTestBody {
