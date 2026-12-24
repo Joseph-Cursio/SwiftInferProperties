@@ -165,7 +165,7 @@ struct InferStepsTests {
         ),
     ]
 
-    @Test(arguments: failing)
+    @Test(arguments: failing + failingForIdempotence + failingForTestLifter + failingForDrift)
     func theStepFails(_ glue: Case) async throws {
         let result = try await Self.run(glue.steps)
         let failure = try #require(result.failure, "It passed: \(result.steps.map(\.step.text))")

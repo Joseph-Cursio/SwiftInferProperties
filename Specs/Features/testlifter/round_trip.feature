@@ -1,0 +1,167 @@
+Feature: Which test assertions TestLifter reads as a round trip
+  A test that encodes a value, decodes it and compares the two already states a law for one value:
+  `decode(encode(x)) == x`. TestLifter reads it, so `swift-infer discover` can suggest the law for every value
+  (docs/SwiftInferProperties PRD v1.0.md, §7.3). In `g(f(x)) == x`, `f` is the forward function and `g` the backward one.
+
+  Rule: The whole round trip can be in the assertion
+
+    Scenario: Either side can come first, in XCTest or Swift Testing
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testRoundTrip() { XCTAssertEqual(decode(encode(value)), value) }
+          func testValueFirst() { XCTAssertEqual(value, decode(encode(value))) }
+        }
+
+        @Test func roundTrip() { #expect(decode(encode(value)) == value) }
+        @Test func valueFirst() { #expect(value == decode(encode(value))) }
+        """
+      Then TestLifter reads these round trips:
+        | test           | forward | backward |
+        | testRoundTrip  | encode  | decode   |
+        | testValueFirst | encode  | decode   |
+        | roundTrip      | encode  | decode   |
+        | valueFirst     | encode  | decode   |
+
+    Scenario: The functions can be methods, named without what they are called on
+      The value goes in as an argument, or as what a method with no arguments is called on.
+
+      Given the test file:
+        """swift
+        @Test func coder() { #expect(coder.decode(coder.encode(value)) == value) }
+        @Test func chain() { #expect(Config.parse(text).serialized() == text) }
+        """
+      Then TestLifter reads these round trips:
+        | test  | forward | backward   |
+        | coder | encode  | decode     |
+        | chain | parse   | serialized |
+
+    Scenario: The value can be a constant or a literal
+      Given the test file:
+        """swift
+        @Test func constant() { #expect(decode(encode(Self.sample)) == Self.sample) }
+        @Test func literal() { #expect(decode(encode("a b")) == "a b") }
+        """
+      Then TestLifter reads these round trips:
+        | test     | forward | backward |
+        | constant | encode  | decode   |
+        | literal  | encode  | decode   |
+
+    Scenario: A function that undoes itself is both
+      Given the test file:
+        """swift
+        @Test func twice() { #expect(reverse(reverse(value)) == value) }
+        """
+      Then TestLifter reads these round trips:
+        | test  | forward | backward |
+        | twice | reverse | reverse  |
+
+  Rule: Or each step can have a `let` of its own
+
+    Scenario: Two bindings, then XCTAssertEqual
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testRoundTrip() {
+            let encoded = encode(original)
+            let recovered = decode(encoded)
+            XCTAssertEqual(recovered, original)
+          }
+
+          func testOriginalFirst() {
+            let encoded = encode(original)
+            let recovered = decode(encoded)
+            XCTAssertEqual(original, recovered)
+          }
+        }
+        """
+      Then TestLifter reads these round trips:
+        | test              | forward | backward |
+        | testRoundTrip     | encode  | decode   |
+        | testOriginalFirst | encode  | decode   |
+
+    # §7.3 names the shape without tying it to XCTest, and the shape in one assertion is read with either. Should this be
+    # read too?
+    @undecided
+    Scenario: The same two bindings aren't read when `#expect` compares them
+      Given the test file:
+        """swift
+        @Test func roundTrip() {
+          let encoded = encode(original)
+          let recovered = decode(encoded)
+          #expect(recovered == original)
+        }
+        """
+      Then TestLifter reads no round trip
+
+    # §7.3 names only "collapsed and explicit two-binding shapes", and this is between them. Should it be read?
+    @undecided
+    Scenario: One binding for both calls isn't read
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testRoundTrip() {
+            let recovered = decode(encode(original))
+            XCTAssertEqual(recovered, original)
+          }
+        }
+        """
+      Then TestLifter reads no round trip
+
+  Rule: Anything else is not a round trip
+
+    Scenario: The value that comes back is compared with another
+      Given the test file:
+        """swift
+        @Test func other() { #expect(decode(encode(value)) == expected) }
+        """
+      Then TestLifter reads no round trip
+
+    Scenario: The two are said to differ
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testLossy() { XCTAssertNotEqual(decode(encode(value)), value) }
+        }
+        """
+      Then TestLifter reads no round trip
+
+    Scenario: There are more than two calls
+      Given the test file:
+        """swift
+        @Test func three() { #expect(decode(decompress(encode(value))) == value) }
+        """
+      Then TestLifter reads no round trip
+
+    Scenario: Another assertion comes after it
+      TestLifter reads the last assertion of a test, and what leads up to it.
+
+      Given the test file:
+        """swift
+        @Test func two() {
+          #expect(decode(encode(value)) == value)
+          #expect(encode(value).count == 8)
+        }
+        """
+      Then TestLifter reads no round trip
+
+    Scenario: The value is made by a call, which may give another value the second time
+      Given the test file:
+        """swift
+        @Test func made() { #expect(decode(encode(makeValue())) == makeValue()) }
+        """
+      Then TestLifter reads no round trip
+
+    # Coders usually throw, so this is how many round-trip tests are written, and §5.2's own example test has `try` in it.
+    # No doc says these are left out. Should `try` be looked through?
+    @undecided
+    Scenario: An assertion with `try` in it isn't read
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testRoundTrip() throws { XCTAssertEqual(try decode(encode(value)), value) }
+        }
+
+        @Test func roundTrip() throws { #expect(try decode(encode(value)) == value) }
+        """
+      Then TestLifter reads no round trip
