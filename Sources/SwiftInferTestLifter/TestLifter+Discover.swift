@@ -1,7 +1,7 @@
 import Foundation
 import SwiftInferCore
 
-extension TestLifter {
+public extension TestLifter {
 
     /// Result of a `TestLifter.discover(in:)` run. Carries lifted
     /// suggestions for every TestLifter pattern surfaced from the
@@ -10,7 +10,7 @@ extension TestLifter {
     /// extend the same `liftedSuggestions` array without changing the
     /// `Artifacts` shape. M7 adds `counterSignals` for the negative-form
     /// asymmetric-assertion mirror pass.
-    public struct Artifacts: Sendable, Equatable {
+    struct Artifacts: Sendable, Equatable {
 
         public let liftedSuggestions: [LiftedSuggestion]
 
@@ -164,7 +164,7 @@ extension TestLifter {
     /// the artifacts. M1.5 calls this with the same `discover` target
     /// directory the TemplateEngine uses; the M1 plan's open
     /// decision #1 default `(a)` resolves the layering.
-    public static func discover(
+    static func discover(
         in directory: URL,
         markerTable: MarkerTable = MarkerTable(
             pairs: MarkerTable.curatedPairs,
@@ -184,7 +184,7 @@ extension TestLifter {
     /// that no test target reaches lifts nothing. That is the case the scoping fix
     /// exists to produce — before it, such a target inherited every lifted law in
     /// the package (measured at 4 of 4 rows on two targets of this repo).
-    public static func discover(
+    static func discover(
         in directories: [URL],
         markerTable: MarkerTable = MarkerTable(
             pairs: MarkerTable.curatedPairs,
@@ -227,12 +227,9 @@ extension TestLifter {
             if !annotations.isEmpty {
                 annotationsByOrigin[origin] = annotations
             }
-            collectDetections(
-                in: slice,
-                origin: origin,
-                lifted: &lifted,
-                counterSignals: &counterSignals
-            )
+            let detections = detections(in: slice, origin: origin)
+            lifted += detections.lifted
+            counterSignals += detections.counterSignals
         }
         // M4.3 — build the corpus-wide construction record once per
         // discover run; the CLI pipeline's mock-inferred fallback
@@ -252,113 +249,5 @@ extension TestLifter {
             domainCallSitesByConsumer: domainCallSitesByConsumer,
             equivalenceClassCandidates: equivalenceClassCandidates
         )
-    }
-
-    /// Per-slice detector fan-out. Extracted from `discover(in:)` to
-    /// keep that function under SwiftLint's 50-line body cap; the M11.2
-    /// streaming-aggregator addition crossed the threshold.
-    private static func collectDetections(
-        in slice: SlicedTestBody,
-        origin: LiftedOrigin,
-        lifted: inout [LiftedSuggestion],
-        counterSignals: inout [LiftedCounterSignal]
-    ) {
-        for detection in AssertAfterTransformDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.roundTrip(from: detection, origin: origin))
-        }
-        for detection in AssertAfterDoubleApplyDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.idempotence(from: detection, origin: origin))
-        }
-        for detection in AssertSymmetryDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.commutativity(from: detection, origin: origin))
-        }
-        // M5.5 — second-wave detectors. Same per-summary slice surface
-        // as the M2 trio; each detection fans out to a LiftedSuggestion
-        // via the matching M5.0 factory.
-        for detection in AssertOrderingPreservedDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.monotonicity(from: detection, origin: origin))
-        }
-        for detection in AssertCountChangeDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.countInvariance(from: detection, origin: origin))
-        }
-        for detection in AssertReduceEquivalenceDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.reduceEquivalence(from: detection, origin: origin))
-        }
-        // Differential / oracle — the test-side route. The other detectors
-        // all corroborate a law the catalog could already state from
-        // signatures; this one reaches a law that only exists because a human
-        // wrote it down in a test, which is strictly better evidence than any
-        // naming heuristic.
-        for detection in AssertReferenceEquivalenceDetector.detect(in: slice) {
-            lifted.append(LiftedSuggestion.referenceEquivalence(from: detection, origin: origin))
-        }
-        // M7 — seventh-detector pass. Asymmetric-assertion detector
-        // surfaces negative-form mirrors of the six positive patterns;
-        // each detection becomes a LiftedCounterSignal keyed on the
-        // same CrossValidationKey shape the positive detectors use.
-        for detection in AsymmetricAssertionDetector.detect(in: slice) {
-            counterSignals.append(
-                counterSignal(from: detection, slice: slice, origin: origin)
-            )
-        }
-    }
-
-    /// Lift a `DetectedAsymmetricAssertion` into a
-    /// `LiftedCounterSignal` carrying the source location of the
-    /// triggering assertion + the originating test method's origin.
-    /// One arm per positive pattern; sourceLocation is taken from the
-    /// slice's terminal assertion (`slice.assertion?.location`) which
-    /// is the negative-form assertion the detector matched on.
-    private static func counterSignal(
-        from detection: DetectedAsymmetricAssertion,
-        slice: SlicedTestBody,
-        origin: LiftedOrigin
-    ) -> LiftedCounterSignal {
-        let location = slice.assertion?.location
-            ?? SourceLocation(file: origin.sourceLocation.file, line: 0, column: 0)
-        switch detection {
-        case let .roundTrip(forwardCallee, backwardCallee):
-            return .roundTrip(
-                forwardCallee: forwardCallee,
-                backwardCallee: backwardCallee,
-                sourceLocation: location,
-                origin: origin
-            )
-
-        case .idempotence(let calleeName):
-            return .idempotence(
-                calleeName: calleeName,
-                sourceLocation: location,
-                origin: origin
-            )
-
-        case .commutativity(let calleeName):
-            return .commutativity(
-                calleeName: calleeName,
-                sourceLocation: location,
-                origin: origin
-            )
-
-        case .monotonicity(let calleeName):
-            return .monotonicity(
-                calleeName: calleeName,
-                sourceLocation: location,
-                origin: origin
-            )
-
-        case .countInvariance(let calleeName):
-            return .countInvariance(
-                calleeName: calleeName,
-                sourceLocation: location,
-                origin: origin
-            )
-
-        case .reduceEquivalence(let opCalleeName):
-            return .reduceEquivalence(
-                opCalleeName: opCalleeName,
-                sourceLocation: location,
-                origin: origin
-            )
-        }
     }
 }

@@ -61,9 +61,7 @@ public struct DetectedRoundTrip: Equatable, Sendable {
 ///
 /// Both shapes produce a `DetectedRoundTrip` carrying the forward and
 /// backward callee names, the input binding identifier, and the
-/// recovered binding identifier (`nil` for the collapsed form). Either
-/// shape can have a `try` before any of its calls
-/// (`SlicedTestBody.droppingTry()`).
+/// recovered binding identifier (`nil` for the collapsed form).
 ///
 /// **Out of scope for M1:** receivers swapping mid-chain
 /// (`a.encode(...)` → `b.decode(...)` where `a != b`); side-effecting
@@ -73,14 +71,13 @@ public enum AssertAfterTransformDetector {
 
     /// Round-trips (`backward(forward(x)) == x`) asserted by `slice`, collapsed or across three lines.
     public static func detect(in slice: SlicedTestBody) -> [DetectedRoundTrip] {
-        let withoutTry = slice.droppingTry()
-        guard let assertion = withoutTry.assertion else {
+        guard let assertion = slice.assertion else {
             return []
         }
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: withoutTry.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
             return [explicit]
         }
         return []

@@ -10,8 +10,7 @@ import SwiftSyntax
 /// deferred to a future widening if a real corpus needs them):
 /// - **Round-trip negative:** `XCTAssertNotEqual(decode(encode(x)), x)`
 ///   / `#expect(decode(encode(x)) != x)`. Single-arg outer + single-
-///   arg inner; both `f`s differ; argument matches the bare side. Any
-///   call can have a `try` before it, as in the positive detector.
+///   arg inner; both `f`s differ; argument matches the bare side.
 /// - **Idempotence negative:** `XCTAssertNotEqual(f(f(x)), f(x))` /
 ///   `#expect(...)`. Same-callee outer + inner; argument matches.
 /// - **Commutativity negative:** `XCTAssertNotEqual(f(a, b), f(b, a))`
@@ -56,9 +55,7 @@ public enum AsymmetricAssertionDetector {
         // widening in one place and reaches detectors added later.
         let assertion = withResolvedBindings(sliceAssertion, propertyRegion: slice.propertyRegion)
         var detections: [DetectedAsymmetricAssertion] = []
-        // Read without its `try`s, because `AssertAfterTransformDetector` is: a test that refutes a
-        // round trip must be heard wherever a test that states one is.
-        if let detection = detectRoundTripNegative(in: slice.droppingTry()) {
+        if let detection = detectRoundTripNegative(assertion: assertion) {
             detections.append(detection)
         }
         if let detection = detectIdempotenceNegative(assertion: assertion) {
@@ -106,12 +103,9 @@ public enum AsymmetricAssertionDetector {
     // MARK: - Round-trip negative — `XCTAssertNotEqual(decode(encode(x)), x)`
 
     private static func detectRoundTripNegative(
-        in slice: SlicedTestBody
+        assertion: AssertionInvocation
     ) -> DetectedAsymmetricAssertion? {
-        guard let assertion = slice.assertion,
-              let pair = inequalityPair(
-                  in: withResolvedBindings(assertion, propertyRegion: slice.propertyRegion)
-              ) else {
+        guard let pair = inequalityPair(in: assertion) else {
             return nil
         }
         if let detected = roundTripNegativePair(transformed: pair.lhs, original: pair.rhs) {
