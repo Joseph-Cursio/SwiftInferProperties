@@ -44,10 +44,10 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 - `@undecided` marks a scenario that states what happens today, which may not be what should happen. Its comment says what the question is. It runs like any other.
 - `@wip` marks a scenario that isn't expected to pass yet. Its failure is recorded as a known issue, and once it passes the test fails at the scenario's line, saying to take the tag off.
 
-No scenario is `@wip`. Seven are `@undecided`:
+No scenario is `@wip`. Six are `@undecided`:
 
 - **Idempotence:** two of the PRD's counter-signals are never given, for a guard (-15) and for a result that isn't Equatable (veto).
-- **Round trips:** two bindings compared by `#expect`, one binding for both calls, and an assertion with `try` in it aren't read.
+- **Round trips:** two bindings compared by `#expect`, and one binding for both calls, aren't read.
 - **Preconditions:** a call with a negative number is left out, so three calls with 5 and one with -5 read as "positive".
 - **Drift:** a suggestion in the baseline as Likely that is now Strong gives no warning.
 

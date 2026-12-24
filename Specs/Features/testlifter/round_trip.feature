@@ -23,6 +23,29 @@ Feature: Which test assertions TestLifter reads as a round trip
         | roundTrip      | encode  | decode   |
         | valueFirst     | encode  | decode   |
 
+    Scenario: A `try` makes no difference
+      Coders usually throw, so this is how most of these tests are written. `try?` and `try!` are read the same way.
+
+      Given the test file:
+        """swift
+        final class CoderTests: XCTestCase {
+          func testRoundTrip() throws { XCTAssertEqual(try decode(encode(value)), value) }
+
+          func testBothThrow() throws {
+            let encoded = try encode(value)
+            let recovered = try decode(encoded)
+            XCTAssertEqual(recovered, value)
+          }
+        }
+
+        @Test func roundTrip() throws { #expect(try decode(encode(value)) == value) }
+        """
+      Then TestLifter reads these round trips:
+        | test          | forward | backward |
+        | testRoundTrip | encode  | decode   |
+        | testBothThrow | encode  | decode   |
+        | roundTrip     | encode  | decode   |
+
     Scenario: The functions can be methods, named without what they are called on
       The value goes in as an argument, or as what a method with no arguments is called on.
 
@@ -133,6 +156,15 @@ Feature: Which test assertions TestLifter reads as a round trip
         """
       Then TestLifter reads no round trip
 
+    Scenario: The value is only used to ask something of another one
+      The label is what the view already said, not a value made from "Sync Now".
+
+      Given the test file:
+        """swift
+        @Test func label() throws { #expect(try view.find(text: "Sync Now").string() == "Sync Now") }
+        """
+      Then TestLifter reads no round trip
+
     Scenario: Another assertion comes after it
       TestLifter reads the last assertion of a test, and what leads up to it.
 
@@ -149,19 +181,5 @@ Feature: Which test assertions TestLifter reads as a round trip
       Given the test file:
         """swift
         @Test func made() { #expect(decode(encode(makeValue())) == makeValue()) }
-        """
-      Then TestLifter reads no round trip
-
-    # Coders usually throw, so this is how many round-trip tests are written, and §5.2's own example test has `try` in it.
-    # No doc says these are left out. Should `try` be looked through?
-    @undecided
-    Scenario: An assertion with `try` in it isn't read
-      Given the test file:
-        """swift
-        final class CoderTests: XCTestCase {
-          func testRoundTrip() throws { XCTAssertEqual(try decode(encode(value)), value) }
-        }
-
-        @Test func roundTrip() throws { #expect(try decode(encode(value)) == value) }
         """
       Then TestLifter reads no round trip

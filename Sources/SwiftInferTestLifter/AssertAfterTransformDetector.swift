@@ -61,7 +61,9 @@ public struct DetectedRoundTrip: Equatable, Sendable {
 ///
 /// Both shapes produce a `DetectedRoundTrip` carrying the forward and
 /// backward callee names, the input binding identifier, and the
-/// recovered binding identifier (`nil` for the collapsed form).
+/// recovered binding identifier (`nil` for the collapsed form). Either
+/// shape can have a `try` before any of its calls
+/// (`SlicedTestBody.droppingTry()`).
 ///
 /// **Out of scope for M1:** receivers swapping mid-chain
 /// (`a.encode(...)` → `b.decode(...)` where `a != b`); side-effecting
@@ -71,13 +73,14 @@ public enum AssertAfterTransformDetector {
 
     /// Round-trips (`backward(forward(x)) == x`) asserted by `slice`, collapsed or across three lines.
     public static func detect(in slice: SlicedTestBody) -> [DetectedRoundTrip] {
-        guard let assertion = slice.assertion else {
+        let withoutTry = slice.droppingTry()
+        guard let assertion = withoutTry.assertion else {
             return []
         }
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: withoutTry.propertyRegion) {
             return [explicit]
         }
         return []
@@ -152,6 +155,7 @@ public enum AssertAfterTransformDetector {
               let backwardName = outerCall.calledExpression.trailingIdentifierName,
               let outerArg = outerCall.consumedValueExpression,
               let innerCall = outerArg.as(FunctionCallExprSyntax.self),
+              !outerCall.readsOffValue(answeredBy: innerCall),
               let forwardName = innerCall.calledExpression.trailingIdentifierName,
               let innerArg = innerCall.consumedValueExpression,
               let inputText = innerArg.stableValueReferenceText,
@@ -218,6 +222,7 @@ public enum AssertAfterTransformDetector {
               let intermediateRef = intermediateArg.as(DeclReferenceExprSyntax.self),
               let intermediateInit = bindings[intermediateRef.baseName.text],
               let innerCall = intermediateInit.as(FunctionCallExprSyntax.self),
+              !outerCall.readsOffValue(answeredBy: innerCall),
               let forwardName = innerCall.calledExpression.trailingIdentifierName,
               let inputArg = innerCall.consumedValueExpression,
               let inputRef = inputArg.as(DeclReferenceExprSyntax.self),
