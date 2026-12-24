@@ -41,6 +41,15 @@ public extension SwiftInferCommand {
 
         @Option(
             name: .long,
+            help: """
+                Second value, for an idempotence law on a method that takes one: \
+                a.merge(b).merge(b) == a.merge(b). Give the callee with its label, e.g. 'merge(with:)'.
+                """
+        )
+        public var operand: String?
+
+        @Option(
+            name: .long,
             help: "Reverse callee for round-trip / inverse-pair templates (e.g. decode for encode/decode)."
         )
         public var reverseCallee: String?
@@ -83,6 +92,7 @@ public extension SwiftInferCommand {
                 callee: callee,
                 type: type,
                 counterexample: counterexample,
+                operand: operand,
                 reverseCallee: reverseCallee,
                 identityElement: identityElement,
                 seedSource: seedSource,
