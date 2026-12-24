@@ -18,7 +18,7 @@ generator documents exactly the subset the measured-verify pipeline confirmed,
 and nothing weaker. (Inferred-but-unverified rows remain visible through
 `swift-infer query` / `discover`, which are understood as candidate surfaces.)
 
-Five consequences of that principle, baked in:
+Six consequences of that principle, baked in:
 - **A partial pass is left out.** An interaction run can pass without trying
   every action in full. The verifier can't build some payloads, and builds others
   in one fixed form: a `Result<_, any Error>` is only ever sent as `.failure`, a
@@ -46,10 +46,11 @@ Five consequences of that principle, baked in:
   `--directory`, else the one `--index-path` points into, else the current
   directory's. `--evidence-path` overrides where the evidence is read. The index
   records absolute paths; in a copied package `docc` reads the copy, not the original.
-- **The law is looked up in the file the index recorded.** If it is gone from there, one that
-  moved to another file the package builds counts; an old copy in `Tests` or `Examples` doesn't.
-  A law is left out when its function, or one it calls directly, became impure. For targets
-  kept outside `Sources`, the manifest says which directories to look in.
+- **The law is looked up in the file the index recorded.** While that file still declares the
+  function, only the copy there counts. If it is gone, one that moved to another file the package
+  builds does; an old copy in `Tests` or `Examples` doesn't. The manifest says which files each
+  target builds. A law is left out when its function became impure, or a free function it calls
+  directly did, judged by what its own target can call. A method call isn't followed.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.

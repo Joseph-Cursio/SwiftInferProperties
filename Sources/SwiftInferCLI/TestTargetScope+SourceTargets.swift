@@ -4,12 +4,18 @@ extension TestTargetScope {
 
     /// Where one non-test target's code is, as the manifest declares it.
     struct SourceTarget {
+        let name: String
         let directory: URL
+        /// The targets it depends on, directly or not. `nil` when that isn't known.
+        let dependencies: Set<String>?
         /// What the target builds and leaves out, as paths in `directory`. No `sources` means all of it.
-        let sources: [String]?
-        let exclude: [String]
+        var sources: [String]?
+        var exclude: [String] = []
         /// Directories below this one that belong to other targets.
         var nested: [URL] = []
+
+        /// Whether the target's code can call the code of the target called `name`.
+        func reaches(_ name: String) -> Bool { dependencies?.contains(name) ?? true }
 
         /// Whether the target builds `file`, a path with its symlinks resolved.
         func builds(_ file: String) -> Bool {
@@ -38,9 +44,12 @@ extension TestTargetScope {
                 .first { FileManager.default.fileExists(atPath: $0.path) }
         }
         let placed = dumped.targets.compactMap { target in directory(of: target).map { (target, $0) } }
+        let byName = Dictionary(dumped.targets.map { ($0.name, $0) }) { first, _ in first }
         return placed.filter { !$0.0.isTest }.map { target, directory in
             SourceTarget(
-                directory: directory, sources: target.sources, exclude: target.exclude ?? [],
+                name: target.name, directory: directory,
+                dependencies: Set(byName.keys.filter { reaches($0, from: target.name, in: byName) }),
+                sources: target.sources, exclude: target.exclude ?? [],
                 nested: placed.map(\.1).filter { $0.path.hasPrefix(directory.path + "/") }
             )
         }

@@ -148,17 +148,19 @@ struct DoccStaleEvidenceTests {
         }
     }
 
-    @Test("a target that a manifest keeps outside Sources is scanned where it is")
+    @Test("a package is scanned once: its Sources, or all of it when code is kept elsewhere")
     func scanRoots() throws {
         try Self.withVerifiedFunction { root, _ in
+            let sources = root.appendingPathComponent("Sources")
             let elsewhere = root.appendingPathComponent("GRDB/Core")
-            try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-            var entry = try #require(IndexStore.load(
-                from: IndexStore.defaultPath(for: root), nowTimestamp: ""
-            ).index.entries.first)
-            entry.location = elsewhere.appendingPathComponent("Row.swift").path + ":3"
-            let scanned = CurrentFingerprints.scanRoot(for: entry.location, packageRoot: root)
-            #expect(scanned.lastPathComponent == "GRDB")
+            for directory in [sources.appendingPathComponent("Tools"), elsewhere] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            for (directory, expected) in [(sources, sources), (elsewhere, root)] {
+                let file = directory.appendingPathComponent("Row.swift").resolvingSymlinksInPath().path
+                let roots = CurrentFingerprints.SourceLayout(for: [file], packageRoot: root).roots
+                #expect(roots.map { $0.resolvingSymlinksInPath().path } == [expected.resolvingSymlinksInPath().path])
+            }
         }
     }
 

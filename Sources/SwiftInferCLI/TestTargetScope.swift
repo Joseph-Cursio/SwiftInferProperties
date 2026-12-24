@@ -224,7 +224,7 @@ public enum TestTargetScope {
     /// dependency edges. Iterative with an explicit visited set: a manifest is
     /// user-authored input, and a dependency cycle must not become a stack
     /// overflow in a tool whose whole posture is "never crash on the user's code".
-    private static func reaches(
+    static func reaches(
         _ module: String,
         from origin: String,
         in targetsByName: [String: DumpedTarget]

@@ -6,7 +6,7 @@ import Testing
 extension DoccSourceRootTests {
 
     private static let coreAndModel = """
-    .target(name: "Core", path: "Core"), .target(name: "Model", path: "Model"),
+    .target(name: "Core", dependencies: ["Model"], path: "Core"), .target(name: "Model", path: "Model"),
     .testTarget(name: "CoreTests")
     """
 
@@ -82,6 +82,68 @@ extension DoccSourceRootTests {
                 "import Foundation\nfunc squeeze(_ text: String) -> String { text + UUID().uuidString }", to: callee
             )
             try Self.expectPages([], ["--directory", root.path])
+        }
+    }
+
+    /// `text + "!"` is a body no template proposes the law for, so it leaves no copy to find.
+    @Test("a law whose function was edited where it is isn't published from another target's copy", arguments: [
+        ("Sources/App", "Sources/AA", ""), ("Core", "Model", coreAndModel),
+    ])
+    func editedInPlace(target: String, other: String, manifest: String) throws {
+        let bodies = [target + "/TextTools.swift": Self.trims, other + "/TextTools.swift": Self.trims]
+        for body in ["text + UUID().uuidString", "text.replacingOccurrences(of: \"a\", with: \"aa\")"] {
+            try Self.withPackage(bodies, indexing: target, manifest: manifest) { root in
+                try Self.expectPages(["TextTools.md"], ["--directory", root.path])
+                let file = root.appendingPathComponent(target + "/TextTools.swift")
+                let text = try String(contentsOf: file, encoding: .utf8)
+                try Self.write(text.replacingOccurrences(of: Self.trims, with: body), to: file)
+                try Self.expectPages([], ["--directory", root.path], "\(body)")
+            }
+        }
+    }
+
+    /// `Tools` has a pure `squeeze` of its own, which `App` can't call.
+    @Test("a helper is judged by the targets the law's own target can call", arguments: ["Sources/App", "Core"])
+    func helperNamesakes(home: String) throws {
+        let manifest = """
+        .target(name: "App", dependencies: ["Core"]), .target(name: "Core", path: "Core"), .target(name: "Tools")
+        """
+        let helper = { (body: String) in "import Foundation\nfunc squeeze(_ text: String) -> String { \(body) }" }
+        try Self.withPackage(
+            ["Sources/App/TextTools.swift": "squeeze(text)"], indexing: "Sources/App", manifest: manifest
+        ) { root in
+            let squeeze = root.appendingPathComponent(home + "/Squeeze.swift")
+            try Self.write(helper("text.lowercased()"), to: root.appendingPathComponent("Sources/Tools/Squeeze.swift"))
+            try Self.write(helper("text.lowercased()"), to: squeeze)
+            try Self.expectPages(["TextTools.md"], ["--directory", root.path])
+            try Self.write(helper("text + UUID().uuidString"), to: squeeze)
+            try Self.expectPages([], ["--directory", root.path])
+        }
+    }
+
+    @Test("a target that isn't a test target is found in Tests too")
+    func targetInTests() throws {
+        try Self.withPackage(
+            ["Tests/Support/TextTools.swift": Self.trims], indexing: "Tests/Support",
+            manifest: ".target(name: \"App\"), .target(name: \"Support\", path: \"Tests/Support\")"
+        ) { root in
+            try Self.write("struct App {}", to: root.appendingPathComponent("Sources/App/App.swift"))
+            try Self.expectPages(["TextTools.md"], ["--directory", root.path])
+        }
+    }
+
+    /// `Core/D.swift` sorts before the file the law was recorded in, `Model/D.swift` after it.
+    @Test("a law about two functions is still found when one of them moves", arguments: ["Core", "Model"])
+    func movedHalf(target: String) throws {
+        let encode = "import Foundation\nstruct Tok { var v: String }\nfunc encode(_ t: Tok) -> String { t.v }\n"
+        let decode = "func decode(_ s: String) -> Tok { Tok(v: s) }\n"
+        try Self.withPackage(
+            ["Core/E.swift": encode + decode], indexing: "Core", manifest: Self.coreAndModel, template: "round-trip"
+        ) { root in
+            try Self.write(encode, to: root.appendingPathComponent("Core/E.swift"))
+            try Self.expectPages([], ["--directory", root.path], "only half of it is left")
+            try Self.write(decode, to: root.appendingPathComponent(target + "/D.swift"))
+            try Self.expectPages(["VerifiedProperties.md"], ["--directory", root.path])
         }
     }
 }

@@ -19,11 +19,15 @@ struct DoccSourceRootTests {
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
-    /// A package with one `TextTools.normalize` per entry of `bodies` (file path to body), and a
+    /// A package with one `TextTools.normalize` per entry of `bodies` (file path to body, or to a whole file), and a
     /// pass measured on the one in `target`, which is the only directory indexed. `manifest` is the
     /// text of its targets, needed where they aren't in `Sources`.
     static func withPackage(
-        _ bodies: [String: String], indexing target: String, manifest: String = "", _ check: (URL) throws -> Void
+        _ bodies: [String: String],
+        indexing target: String,
+        manifest: String = "",
+        template: String = "idempotence",
+        _ check: (URL) throws -> Void
     ) throws {
         let root = temporary("root")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -34,7 +38,7 @@ struct DoccSourceRootTests {
         )
         for (path, body) in bodies {
             try write(
-                """
+                body.hasPrefix("import") ? body : """
                 import Foundation
                 enum TextTools {
                     static func normalize(_ text: String) -> String {
@@ -53,7 +57,7 @@ struct DoccSourceRootTests {
             ),
             diagnostics: SilentDiagnostics()
         )
-        let entry = try #require(index.entries.first { $0.templateName == "idempotence" })
+        let entry = try #require(index.entries.first { $0.templateName == template })
         _ = VerifyEvidenceRecorder.record(
             VerifyEvidence(
                 identityHash: VerifyEvidenceRecorder.normalizedIdentityHash(entry.identityHash),
