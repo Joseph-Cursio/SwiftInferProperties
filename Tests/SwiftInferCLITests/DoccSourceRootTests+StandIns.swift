@@ -153,6 +153,27 @@ extension DoccSourceRootTests {
         }
     }
 
+    @Test("an identical private overload in another file doesn't stand in for one edited where it is")
+    func privateOverloads() throws {
+        let there = "fileprivate func convert(_ c: [Int]) -> [String] { c.map(String.init) }\n"
+        let back = "fileprivate func convert(_ s: [String]) -> [Int] { s.map { $0.count } }\n"
+        let source = "import Foundation\n" + there + back
+        try Self.withPackage(
+            ["Sources/App/A.swift": source, "Sources/App/B.swift": source], indexing: "Sources/App",
+            template: "round-trip"
+        ) { root in
+            try Self.expectPages(["VerifiedProperties.md"], ["--directory", root.path])
+            let file = root.appendingPathComponent("Sources/App/A.swift")
+            for (half, old, new) in [
+                (there, "String.init", "{ _ in UUID().uuidString }"), (back, "$0.count", "_ in UUID().hashValue"),
+            ] {
+                let impure = half.replacingOccurrences(of: old, with: new)
+                try Self.write(source.replacingOccurrences(of: half, with: impure), to: file)
+                try Self.expectPages([], ["--directory", root.path], "\(impure)")
+            }
+        }
+    }
+
     @Test("a law is found when its target's folder moves out of Sources, or is renamed", arguments: [
         ("Sources/Lib", ".target(name: \"Lib\")"), ("Lib", ".target(name: \"Lib\", path: \"Lib\")"),
     ])

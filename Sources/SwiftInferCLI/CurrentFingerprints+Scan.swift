@@ -19,11 +19,15 @@ extension CurrentFingerprints {
         let name: String
         /// Its type and name, which an edit where it stands is least likely to change.
         let key: String
+        /// The same with its parameters, which tells overloads apart.
+        let signature: String
 
         init(_ function: FunctionSummary) {
             file = resolved(function.location.file)
             name = function.name
             key = (function.containingTypeName.map { $0 + "." } ?? "") + function.name
+            let parameters = function.parameters.map { ($0.label ?? "_") + ":" + $0.typeText }
+            signature = key + "(" + parameters.joined(separator: ",") + ")"
         }
     }
 
@@ -38,7 +42,7 @@ extension CurrentFingerprints {
     struct Scan {
         private let layout: SourceLayout
         private var copies: [String: [LawCopy]] = [:]
-        /// The functions each file declares, and each target, by `LawSubject.key`.
+        /// The functions each file declares, and each target, by `LawSubject.key` and by `signature`.
         private var inFile: [String: Set<String>] = [:]
         private var inTarget: [String: Set<String>] = [:]
 
@@ -56,7 +60,7 @@ extension CurrentFingerprints {
                 ))
             }
             let summaries = Dictionary(grouping: scans.flatMap(\.summaries)) { resolved($0.location.file) }
-            inFile = summaries.mapValues { Set($0.map { LawSubject($0).key }) }
+            inFile = summaries.mapValues { Set($0.map(LawSubject.init).flatMap { [$0.key, $0.signature] }) }
             for (file, keys) in inFile {
                 if let target = layout.target(of: file) { inTarget[target.name, default: []].formUnion(keys) }
             }
@@ -128,9 +132,9 @@ extension CurrentFingerprints {
             let name = String(entry.primaryFunctionName.prefix { $0 != "(" })
             let found = (copies[identity] ?? []).filter { copy in
                 guard let file else { return true }
-                // With the primary where it was, another function of its name is the law's other half.
+                // With the primary where it was, another overload of it is the law's other half.
                 let isHome = copy.subjects.contains { $0.file == file && $0.name == name }
-                return !copy.subjects.contains { isStandIn($0, recordedIn: file, primary: isHome ? nil : name) }
+                return !copy.subjects.contains { isStandIn($0, recordedIn: file, primary: name, isHome: isHome) }
             }
             let own = file.map { file in closest(found.filter { $0.subjects.contains { $0.file == file } }) } ?? []
             guard own.isEmpty else { return own.allSatisfy(\.isProposed) ? own.first?.fingerprint : nil }
@@ -144,13 +148,16 @@ extension CurrentFingerprints {
         /// A function that moved is gone from its old file, or from its old target. One that isn't was
         /// edited there, and a namesake somewhere else says nothing about it. An overload left behind
         /// looks the same as an edit, so a law about one that moved is left out until the next `index`.
-        private func isStandIn(_ subject: LawSubject, recordedIn file: String, primary name: String?) -> Bool {
+        private func isStandIn(
+            _ subject: LawSubject, recordedIn file: String, primary name: String, isHome: Bool
+        ) -> Bool {
             guard subject.file != file else { return false }
-            if subject.name == name, inFile[file]?.contains(subject.key) == true { return true }
+            let key = isHome && subject.name == name ? subject.signature : subject.key
+            if subject.name == name, inFile[file]?.contains(key) == true { return true }
             guard let home = layout.target(of: file)?.name, layout.target(of: subject.file)?.name != home else {
                 return false
             }
-            return inTarget[home]?.contains(subject.key) == true
+            return inTarget[home]?.contains(key) == true
         }
 
         /// The copies that stay in one target, else those in code the package builds, else all.
