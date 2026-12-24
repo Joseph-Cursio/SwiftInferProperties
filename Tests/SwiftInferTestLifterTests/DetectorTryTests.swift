@@ -94,19 +94,84 @@ struct DetectorTryTests {
         #expect(found.lifted.isEmpty)
     }
 
-    @Test("A refutation is still read when its input comes from a throwing call", arguments: [
+    @Test("A refutation is read when its input comes from a call", arguments: [
         LawExample("idempotence", "clean", body: """
         let x = try load()
                 #expect(clean(clean(x)) != clean(x))
         """),
+        LawExample("idempotence", "clean", body: """
+        let x = load()
+                let once = clean(x)
+                let twice = clean(once)
+                #expect(once != twice)
+        """),
+        LawExample("round-trip", "encode", "decode", body: """
+        let value = load()
+                XCTAssertNotEqual(decode(encode(value)), value)
+        """),
+        LawExample("round-trip", "encode", "decode", body: """
+        let file = locate(name)
+                let value = load(file)
+                let encoded = encode(value)
+                let decoded = decode(encoded)
+                XCTAssertNotEqual(decoded, value)
+        """),
         LawExample("commutativity", "merge", body: """
         let a = try load()
-                let b = try load()
+                let b = load()
                 #expect(merge(a, b) != merge(b, a))
         """),
+        LawExample("commutativity", "merge", body: """
+        let a = load()
+                let b = load()
+                let one = merge(a, b)
+                let other = merge(b, a)
+                XCTAssertNotEqual(one, other)
+        """),
+        LawExample("monotonicity", "score", body: """
+        let a = load()
+                let low = score(a)
+                let b = load()
+                let high = score(b)
+                XCTAssertLessThan(a, b)
+                XCTAssertGreaterThan(low, high)
+        """),
+        LawExample("invariant-preservation", "sort", body: """
+        let xs = load()
+                let sorted = sort(xs)
+                XCTAssertNotEqual(sorted.count, xs.count)
+        """),
+        LawExample("associativity", "add", body: """
+        let xs = load()
+                #expect(xs.reduce(0, add) != xs.reversed().reduce(0, add))
+        """),
     ])
-    func inputFromThrowingCall(example: LawExample) {
+    func inputFromCall(example: LawExample) {
         #expect(Self.detections(example.body).counterSignals.map(\.crossValidationKey) == [example.key])
+    }
+
+    @Test("An input that comes from a call doesn't make a refutation of anything else", arguments: [
+        // Two values, not one: `load()` may answer differently each time.
+        "XCTAssertNotEqual(decode(encode(load())), load())",
+        """
+        let value = load()
+                let other = load()
+                XCTAssertNotEqual(decode(encode(value)), other)
+        """,
+        """
+        let x = load()
+                let once = clean(x)
+                let twice = polish(once)
+                XCTAssertNotEqual(once, twice)
+        """,
+        """
+        let a = load()
+                let b = load()
+                XCTAssertNotEqual(merge(a, b), merge(a, b))
+        """,
+    ])
+    func notARefutation(body: String) {
+        #expect(Self.detections(body).counterSignals.isEmpty)
     }
 
     @Test("`await` still hides a call", arguments: [

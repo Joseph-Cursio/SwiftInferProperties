@@ -43,7 +43,7 @@ public enum AsymmetricAssertionDetector {
 
     /// Negative-form assertions in `slice` that contradict a positive property, as counter-signals.
     public static func detect(in slice: SlicedTestBody) -> [DetectedAsymmetricAssertion] {
-        guard let sliceAssertion = slice.assertion else {
+        guard let assertion = slice.assertion, comparesNegatively(assertion) else {
             return []
         }
         // Substitute the slice's local `let` bindings into the assertion's arguments FIRST, so
@@ -53,51 +53,56 @@ public enum AsymmetricAssertionDetector {
         // and a law the repo's own suite refutes kept being promoted (road test §10.4).
         // Substituting once here rather than teaching six matchers about variables keeps the
         // widening in one place and reaches detectors added later.
-        let assertion = withResolvedBindings(sliceAssertion, propertyRegion: slice.propertyRegion)
+        let bindings = LocalBindingResolver.bindings(in: slice.propertyRegion)
+        let preconditions = slice.setup + slice.propertyRegion
         var detections: [DetectedAsymmetricAssertion] = []
-        if let detection = detectRoundTripNegative(assertion: assertion) {
-            detections.append(detection)
-        }
-        if let detection = detectIdempotenceNegative(assertion: assertion) {
-            detections.append(detection)
-        }
-        if let detection = detectCommutativityNegative(assertion: assertion) {
-            detections.append(detection)
-        }
-        if let detection = detectMonotonicityNegative(
-            conclusion: assertion,
-            candidatePreconditions: slice.setup + slice.propertyRegion
-        ) {
-            detections.append(detection)
-        }
-        if let detection = detectCountInvarianceNegative(assertion: assertion) {
-            detections.append(detection)
-        }
-        if let detection = detectReduceEquivalenceNegative(assertion: assertion) {
-            detections.append(detection)
+        for substitutions in LocalBindingResolver.leavingInputsNamed(bindings) {
+            let resolved = AssertionInvocation(
+                kind: assertion.kind,
+                arguments: assertion.arguments.map {
+                    LocalBindingResolver.substituting($0, bindings: substitutions)
+                },
+                location: assertion.location
+            )
+            for detection in refutedLaws(assertion: resolved, preconditions: preconditions)
+            where !detections.contains(detection) {
+                detections.append(detection)
+            }
         }
         return detections
     }
 
-    /// The assertion with its slice's local `let` bindings substituted in.
+    /// Whether `assertion` makes a comparison one of the matchers reads. Most assertions don't, and
+    /// substitution never changes the answer, so this settles them before any is done.
+    private static func comparesNegatively(_ assertion: AssertionInvocation) -> Bool {
+        switch assertion.kind {
+        case .xctAssertNotEqual, .xctAssertGreaterThan, .xctAssertGreaterThanOrEqual:
+            return true
+
+        case .expectMacro:
+            return assertion.arguments.first?.binaryOperands(matching: ["!=", ">", ">="]) != nil
+
+        default:
+            return false
+        }
+    }
+
+    /// One pass per negative matcher over `assertion`, whose bindings are already substituted.
     ///
-    /// `monotonicity` reads `slice.setup + slice.propertyRegion` for its preconditions and is
-    /// handed the substituted assertion as its conclusion; the precondition statements are
-    /// deliberately left alone, since substituting there would rewrite the very bindings the
-    /// precondition matcher looks for by name.
-    private static func withResolvedBindings(
-        _ assertion: AssertionInvocation,
-        propertyRegion: [CodeBlockItemSyntax]
-    ) -> AssertionInvocation {
-        let bindings = LocalBindingResolver.bindings(in: propertyRegion)
-        guard !bindings.isEmpty else { return assertion }
-        return AssertionInvocation(
-            kind: assertion.kind,
-            arguments: assertion.arguments.map {
-                LocalBindingResolver.substituting($0, bindings: bindings)
-            },
-            location: assertion.location
-        )
+    /// `monotonicity` reads `preconditions` too. They are deliberately left alone, since
+    /// substituting there would rewrite the very bindings the precondition matcher looks for by name.
+    private static func refutedLaws(
+        assertion: AssertionInvocation,
+        preconditions: [CodeBlockItemSyntax]
+    ) -> [DetectedAsymmetricAssertion] {
+        [
+            detectRoundTripNegative(assertion: assertion),
+            detectIdempotenceNegative(assertion: assertion),
+            detectCommutativityNegative(assertion: assertion),
+            detectMonotonicityNegative(conclusion: assertion, candidatePreconditions: preconditions),
+            detectCountInvarianceNegative(assertion: assertion),
+            detectReduceEquivalenceNegative(assertion: assertion),
+        ].compactMap(\.self)
     }
 
     // MARK: - Round-trip negative — `XCTAssertNotEqual(decode(encode(x)), x)`
