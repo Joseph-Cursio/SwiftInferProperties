@@ -39,6 +39,35 @@ extension FunctionCallExprSyntax {
         guard let member = calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
         return member.base
     }
+
+    /// Whether this call's result is read off what `inner` returned (`inner(x).read()`), when
+    /// `inner` was given `x` by a value that was already there.
+    ///
+    /// ```swift
+    /// #expect(try view.inspect().find(text: "Sync Now").string() == "Sync Now")
+    /// #expect(try promise.futureResult.unwrap(orReplace: 42).wait() == 42)
+    /// ```
+    ///
+    /// Both have the shape `f(x).g() == x`, and neither is a round trip: `x` is a key to look up,
+    /// or a fallback, and what comes back is the view's or the promise's. Reading through `try`
+    /// put the first at the top of a repo's output, as a Strong round trip of `find` and `string`.
+    ///
+    /// A chain that does round-trip makes its value from `x` alone: `Config.parse(x).serialized()`,
+    /// `parse(x).text()`. So the inner call has to be a free function or a type's.
+    /// `self.parse(x)` counts, since a helper in a test class is a free function in all but name.
+    ///
+    /// This also drops `parser.parse(x).serialized()`, which can be a round trip: nothing in the
+    /// spelling tells it from the two above. `decoder.decode(encoder.encode(x))` is unaffected,
+    /// because there the outer call takes the result as an argument.
+    func readsOffValue(answeredBy inner: Self) -> Bool {
+        guard arguments.isEmpty, !inner.arguments.isEmpty,
+              let base = inner.calledExpression.as(MemberAccessExprSyntax.self)?.base else {
+            return false
+        }
+        let named = base.as(GenericSpecializationExprSyntax.self)?.expression ?? base
+        guard let name = named.trailingIdentifierName else { return true }
+        return name != "self" && name.first?.isUppercase != true
+    }
 }
 
 extension ExprSyntax {
