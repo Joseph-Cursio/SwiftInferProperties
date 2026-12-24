@@ -113,4 +113,62 @@ extension DoccSourceRootTests {
             ])
         }
     }
+
+    /// `dump-package` writes a condition as an object among strings, which failed the whole manifest.
+    @Test("a helper in another folder is followed when the manifest has a conditional dependency, or is unreadable")
+    func conditionalDependency() throws {
+        let manifest = """
+        .target(name: "Core", dependencies: ["Model", .target(name: "Lin", condition: .when(platforms: [.linux]))],
+                path: "Core"),
+        .target(name: "Model", path: "Model"), .target(name: "Lin", path: "Lin")
+        """
+        try Self.withPackage(
+            ["Core/TextTools.swift": "squeeze(text)"], indexing: "Core", manifest: manifest
+        ) { root in
+            let helper = root.appendingPathComponent("Model/Squeeze.swift")
+            try Self.write("struct Lin {}", to: root.appendingPathComponent("Lin/Lin.swift"))
+            try Self.write(Self.helper("text"), to: helper)
+            let core = try #require(TestTargetScope.sourceTargets(packageRoot: root)?.first { $0.name == "Core" })
+            #expect(core.dependencies == ["Model", "Lin"])
+            try Self.expectPages(["TextTools.md"], ["--directory", root.path])
+            try Self.write(Self.helper("text + UUID().uuidString"), to: helper)
+            try Self.expectPages([], ["--directory", root.path], "conditional")
+            try Self.write("// swift-tools-version: 99.0\nlet x =", to: root.appendingPathComponent("Package.swift"))
+            try Self.expectPages([], ["--directory", root.path], "unreadable")
+        }
+    }
+
+    @Test("a law about two overloads in two files is found where both are")
+    func overloads() throws {
+        let back = "func convert(_ f: Fahrenheit) -> Celsius { Celsius(v: f.v) }\n"
+        let types = "import Foundation\nstruct Celsius { var v: Double }\nstruct Fahrenheit { var v: Double }\n"
+        try Self.withPackage(
+            [
+                "Sources/App/A.swift": types + "func convert(_ c: Celsius) -> Fahrenheit { Fahrenheit(v: c.v) }\n",
+                "Sources/App/B.swift": "import Foundation\n" + back,
+            ],
+            indexing: "Sources/App", template: "round-trip"
+        ) { root in
+            try Self.expectPages(["VerifiedProperties.md"], ["--directory", root.path])
+        }
+    }
+
+    @Test("a law is found when its target's folder moves out of Sources, or is renamed", arguments: [
+        ("Sources/Lib", ".target(name: \"Lib\")"), ("Lib", ".target(name: \"Lib\", path: \"Lib\")"),
+    ])
+    func movedFolder(from: String, manifest: String) throws {
+        try Self.withPackage([from + "/TextTools.swift": Self.trims], indexing: from, manifest: manifest) { root in
+            let new = root.appendingPathComponent("Modules/Lib")
+            try FileManager.default.createDirectory(
+                at: new.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try FileManager.default.moveItem(at: root.appendingPathComponent(from), to: new)
+            let file = root.appendingPathComponent("Package.swift")
+            let text = try String(contentsOf: file, encoding: .utf8)
+            try Self.write(
+                text.replacingOccurrences(of: manifest, with: ".target(name: \"Lib\", path: \"Modules/Lib\")"), to: file
+            )
+            try Self.expectPages(["TextTools.md"], ["--directory", root.path])
+        }
+    }
 }

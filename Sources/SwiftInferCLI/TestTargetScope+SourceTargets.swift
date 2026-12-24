@@ -30,7 +30,8 @@ extension TestTargetScope {
         }
     }
 
-    /// Every non-test target whose directory exists. `nil` when the manifest can't be read.
+    /// Every target with code of the package's own whose directory exists, except tests and plugins,
+    /// which nothing can call. `nil` when the manifest can't be read.
     static func sourceTargets(packageRoot: URL) -> [SourceTarget]? {
         guard let dumped = dump(packageRoot: packageRoot) else { return nil }
         func directory(of target: DumpedTarget) -> URL? {
@@ -45,7 +46,7 @@ extension TestTargetScope {
         }
         let placed = dumped.targets.compactMap { target in directory(of: target).map { (target, $0) } }
         let byName = Dictionary(dumped.targets.map { ($0.name, $0) }) { first, _ in first }
-        return placed.filter { !$0.0.isTest }.map { target, directory in
+        return placed.filter { !["test", "plugin", "binary", "system"].contains($0.0.type) }.map { target, directory in
             SourceTarget(
                 name: target.name, directory: directory,
                 dependencies: Set(byName.keys.filter { reaches($0, from: target.name, in: byName) }),

@@ -148,23 +148,26 @@ struct DoccStaleEvidenceTests {
         }
     }
 
-    @Test("a file no target builds is looked for in its folder, or in Sources")
+    @Test("a file no known target builds is looked for in Sources, or its folder, or the whole package")
     func scanRoots() throws {
         try Self.withVerifiedFunction { root, _ in
-            let sources = root.appendingPathComponent("Sources")
-            let elsewhere = root.appendingPathComponent("GRDB/Core")
-            for directory in [sources.appendingPathComponent("Tools"), elsewhere] {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
-            for (directory, expected) in [
-                (sources.appendingPathComponent("Tools"), [sources]),
-                (elsewhere, [root.appendingPathComponent("GRDB"), sources]),
-            ] {
-                let file = directory.appendingPathComponent("Row.swift").resolvingSymlinksInPath().path
-                let roots = CurrentFingerprints.SourceLayout(for: [file], packageRoot: root).roots
+            func roots(for directory: String) -> [String] {
+                let file = root.appendingPathComponent(directory + "/Row.swift").resolvingSymlinksInPath().path
+                return CurrentFingerprints.SourceLayout(for: [file], packageRoot: root).roots
                     .map { $0.resolvingSymlinksInPath().path }
-                #expect(roots == expected.map { $0.resolvingSymlinksInPath().path })
             }
+            func paths(_ names: String...) -> [String] {
+                names.map { root.appendingPathComponent($0).resolvingSymlinksInPath().path }
+            }
+            for directory in ["Sources/Tools", "GRDB/Core"] {
+                let url = root.appendingPathComponent(directory)
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                try "".write(to: url.appendingPathComponent("Row.swift"), atomically: true, encoding: .utf8)
+            }
+            #expect(roots(for: "Sources/Tools") == paths("Sources"))
+            #expect(roots(for: "GRDB/Core") == paths(""), "a manifest that names no target")
+            try FileManager.default.removeItem(at: root.appendingPathComponent("Package.swift"))
+            #expect(roots(for: "GRDB/Core") == paths("GRDB", "Sources"), "no manifest")
         }
     }
 

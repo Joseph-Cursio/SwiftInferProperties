@@ -16,6 +16,7 @@ extension CurrentFingerprints {
         init(for files: [String], packageRoot: URL) {
             self.packageRoot = packageRoot
             let declared = TestTargetScope.sourceTargets(packageRoot: packageRoot) ?? []
+            let isUnreadable = declared.isEmpty && ConstructionUniverse.holdsManifest(packageRoot)
             let known = declared.isEmpty ? Self.conventionalTargets(packageRoot: packageRoot) : declared
             // A law can have been indexed from code no known target builds. It is still looked for there.
             let unknown = Set(files.filter { file in !known.contains { $0.builds(file) } }.map {
@@ -24,19 +25,23 @@ extension CurrentFingerprints {
                 // One in another comes before it, since the first that builds a file is its target.
                 .sorted { $0.path > $1.path }
             targets = known + unknown.map { .init(name: $0.path, directory: $0, dependencies: nil) }
-            // A law can only be in, or have moved to, these. What they can't call isn't worth a scan:
-            // a plugin or a test helper kept outside `Sources` would cost one of the whole package.
+            // What these can't call isn't worth a scan: a test helper kept outside `Sources` would cost
+            // one of the whole package. A law whose file is gone can have moved to any target.
+            let isMoved = files.contains { !FileManager.default.fileExists(atPath: $0) }
             let sources = packageRoot.appendingPathComponent("Sources").standardizedFileURL.path
             let needed = known.filter { target in
-                target.directory.path == sources || target.directory.path.hasPrefix(sources + "/")
+                isMoved || target.directory.path == sources || target.directory.path.hasPrefix(sources + "/")
                     || files.contains(where: target.builds)
             }
             let reached = needed.reduce(into: Set(needed.map(\.name))) { $0.formUnion($1.dependencies ?? []) }
             var found = Set(known.filter { reached.contains($0.name) }.map {
                 Self.root(for: $0.directory, packageRoot: packageRoot)
             } + unknown.map { folder in
-                let whole = packageRoot.resolvingSymlinksInPath().appendingPathComponent("Sources")
-                return folder.path.hasPrefix(whole.path + "/") ? whole : folder
+                let whole = packageRoot.resolvingSymlinksInPath()
+                let inside = whole.appendingPathComponent("Sources")
+                if folder.path.hasPrefix(inside.path + "/") { return inside }
+                // With no word on what it depends on, that can be anywhere in the package.
+                return isUnreadable && folder.path.hasPrefix(whole.path + "/") ? whole : folder
             })
             let resolvedRoot = packageRoot.resolvingSymlinksInPath().path
             if let whole = found.first(where: { $0.resolvingSymlinksInPath().path == resolvedRoot }) {

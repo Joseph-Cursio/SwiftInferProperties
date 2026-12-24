@@ -18,7 +18,7 @@ generator documents exactly the subset the measured-verify pipeline confirmed,
 and nothing weaker. (Inferred-but-unverified rows remain visible through
 `swift-infer query` / `discover`, which are understood as candidate surfaces.)
 
-Six consequences of that principle, baked in:
+Seven consequences of that principle, baked in:
 - **A partial pass is left out.** An interaction run can pass without trying
   every action in full. The verifier can't build some payloads, and builds others
   in one fixed form: a `Result<_, any Error>` is only ever sent as `.failure`, a
@@ -49,10 +49,11 @@ Six consequences of that principle, baked in:
 - **The law is looked up in the file the index recorded.** While that file or its target still
   declares the function, a copy in another target doesn't count. If it is gone, one that moved to
   another file the package builds does; an old copy in `Tests` or `Examples` doesn't. The manifest
-  says which files each target builds. A law is left out when its function became impure, or a free
-  function it calls directly did, judged by what its own target can call. A method call isn't
-  followed. Two targets it depends on can each have a function of that name; then both must be
-  impure. If one of several overloads moves to another file, re-run `index`.
+  says which files each target builds. If one of several overloads moves, re-run `index`.
+- **A function that became impure loses its law.** So does one that directly calls a free function
+  that did, judged by what its own target can call. These are missed: a method call, a function in
+  another package (one in `Packages/` too), one in a target outside `Sources` that is used without
+  being declared as a dependency, and one whose name another dependency has for a pure function.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.

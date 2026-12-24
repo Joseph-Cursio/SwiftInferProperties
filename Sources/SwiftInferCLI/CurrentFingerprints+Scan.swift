@@ -108,7 +108,7 @@ extension CurrentFingerprints {
 
         /// What a target's code can call, to judge its functions by: first its own functions, since
         /// a name declared there means that one, then those of the targets it depends on as well,
-        /// then the whole package's, as an import works without the dependency being declared.
+        /// then all that was scanned, as an import works without the dependency being declared.
         ///
         /// A whole scan can't tell them apart. It takes a name as impure only when every function
         /// of that name is, so a pure one in an unrelated target would cover for an impure helper.
@@ -128,7 +128,9 @@ extension CurrentFingerprints {
             let name = String(entry.primaryFunctionName.prefix { $0 != "(" })
             let found = (copies[identity] ?? []).filter { copy in
                 guard let file else { return true }
-                return !copy.subjects.contains { isStandIn($0, recordedIn: file, primary: name) }
+                // With the primary where it was, another function of its name is the law's other half.
+                let isHome = copy.subjects.contains { $0.file == file && $0.name == name }
+                return !copy.subjects.contains { isStandIn($0, recordedIn: file, primary: isHome ? nil : name) }
             }
             let own = file.map { file in closest(found.filter { $0.subjects.contains { $0.file == file } }) } ?? []
             guard own.isEmpty else { return own.allSatisfy(\.isProposed) ? own.first?.fingerprint : nil }
@@ -142,7 +144,7 @@ extension CurrentFingerprints {
         /// A function that moved is gone from its old file, or from its old target. One that isn't was
         /// edited there, and a namesake somewhere else says nothing about it. An overload left behind
         /// looks the same as an edit, so a law about one that moved is left out until the next `index`.
-        private func isStandIn(_ subject: LawSubject, recordedIn file: String, primary name: String) -> Bool {
+        private func isStandIn(_ subject: LawSubject, recordedIn file: String, primary name: String?) -> Bool {
             guard subject.file != file else { return false }
             if subject.name == name, inFile[file]?.contains(subject.key) == true { return true }
             guard let home = layout.target(of: file)?.name, layout.target(of: subject.file)?.name != home else {
