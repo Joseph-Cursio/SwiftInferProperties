@@ -1,10 +1,15 @@
 name: CI
 
 # Runs on pushes to main and on pull requests into main; it can also be
-# started by hand from the Actions tab. The job uses a standard GitHub-hosted
-# runner, which is free because this repository is public. Minutes become
+# started by hand from the Actions tab. Both jobs use standard GitHub-hosted
+# runners, which are free because this repository is public. Minutes become
 # billable if the repository goes private or a job moves to a larger runner
 # (e.g. `xcode-27-xlarge`).
+#
+# macOS runners are scarce, and jobs waiting for one have been cancelled
+# without running (run 51602399237). So the macOS job waits for Linux to pass,
+# and does not run on pushes to main. The cost: a macOS-only break that comes
+# from two pull requests combining shows on the next pull request, not on main.
 on:
   push:
     branches: [main]
@@ -19,6 +24,8 @@ concurrency:
 jobs:
   test-macos:
     name: Test (macOS)
+    needs: test-linux
+    if: github.event_name != 'push'
     # `xcode-27` is GitHub's macOS 27 image with Xcode 27, still marked preview
     # (actions/runner-images#14404). The `macos-15` image tops out at Xcode
     # 26.3 (Swift 6.2), which failed to type-check a test in run 40910337304;
