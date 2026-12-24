@@ -46,6 +46,10 @@ struct RawStoredField: Equatable {
     let isObservationIgnored: Bool
     /// `true` when the binding has an initializer (`var x = 0` / `var x: T = …`).
     let hasDefault: Bool
+    /// See `ViewModelStateField.isPrivate`.
+    var isPrivate: Bool = false
+    /// See `ViewModelStateField.unannotatedInitializer`.
+    var unannotatedInitializer: String?
     var isOptional: Bool { typeText.hasSuffix("?") }
 }
 
@@ -156,7 +160,13 @@ public enum ViewModelDiscoverer {
                     )
                 } else {
                     state.append(
-                        ViewModelStateField(name: field.name, typeText: field.typeText, isMutable: field.isMutable)
+                        ViewModelStateField(
+                            name: field.name,
+                            typeText: field.typeText,
+                            isMutable: field.isMutable,
+                            isPrivate: field.isPrivate,
+                            unannotatedInitializer: field.unannotatedInitializer
+                        )
                     )
                 }
             }

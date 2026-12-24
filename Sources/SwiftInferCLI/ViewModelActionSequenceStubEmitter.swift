@@ -1,6 +1,28 @@
 import PropertyLawCore
 import SwiftInferCore
 
+/// The stub lines that watch for `Inputs.exercisedWhen`. All empty without a
+/// condition, so such a stub stays byte-identical.
+private struct ExerciseWatch {
+    var setup: [String] = []
+    var check: [String] = []
+    var verdict: [String] = []
+
+    init(condition: String?, excluded: [String]) {
+        guard let condition else { return }
+        let notDriven = excluded.isEmpty ? "" : "; not driven: " + excluded.joined(separator: ", ")
+        setup = ["        var exercised = false"]
+        check = ["if \(condition) { exercised = true }"]
+        verdict = [
+            "        guard exercised else {",
+            "            print(\"VERIFY_NOT_EXERCISED: nothing was checked, because "
+                + "`\(condition)` never held in any trial\(notDriven)\")",
+            "            exit(2)",
+            "        }",
+        ]
+    }
+}
+
 /// PROTOTYPE — the M1′ multi-step ViewModel interaction verifier
 /// (Observable Carrier thread 1, Slice 3). Where
 /// `ViewModelInvariantStubEmitter` drives randomized sequences against a
@@ -44,6 +66,10 @@ public enum ViewModelActionSequenceStubEmitter {
         public let sequenceCount: Int
         public let lengthLowerBound: Int
         public let lengthUpperBound: Int
+        /// A condition over `probe` that some state must meet for a pass to mean
+        /// anything, such as `probe.selectedTrackID != nil`. When no trial meets it
+        /// the stub reports `VERIFY_NOT_EXERCISED` instead of a pass. `nil` = no condition.
+        public let exercisedWhen: String?
 
         public init(
             typeName: String,
@@ -52,7 +78,8 @@ public enum ViewModelActionSequenceStubEmitter {
             actions: [ViewModelAction],
             sequenceCount: Int = 100,
             lengthLowerBound: Int = 0,
-            lengthUpperBound: Int = 16
+            lengthUpperBound: Int = 16,
+            exercisedWhen: String? = nil
         ) {
             self.typeName = typeName
             self.userModuleName = userModuleName
@@ -61,6 +88,7 @@ public enum ViewModelActionSequenceStubEmitter {
             self.sequenceCount = sequenceCount
             self.lengthLowerBound = lengthLowerBound
             self.lengthUpperBound = lengthUpperBound
+            self.exercisedWhen = exercisedWhen
         }
     }
 
@@ -213,10 +241,20 @@ public enum ViewModelActionSequenceStubEmitter {
             verifierStruct(
                 inputs: inputs,
                 generatorSetup: plan.setup,
-                isAsyncDispatcher: lifted.isAsyncDispatcher
+                isAsyncDispatcher: lifted.isAsyncDispatcher,
+                excluded: excludedActions(lifted: lifted, plan: plan)
             ),
         ]
         .joined(separator: "\n\n")
+    }
+
+    /// The actions no trial can call, each with its reason.
+    private static func excludedActions(
+        lifted: ViewModelActionEnumEmitter.Result,
+        plan: GeneratorPlan
+    ) -> [String] {
+        lifted.skipped.map { "\($0.action) (\($0.reason.rawValue))" }
+            + plan.excludedNonConstructible.map { "\($0) (non-generatable payload)" }
     }
 
     private static func headerBlock(
@@ -224,8 +262,7 @@ public enum ViewModelActionSequenceStubEmitter {
         lifted: ViewModelActionEnumEmitter.Result,
         plan: GeneratorPlan
     ) -> String {
-        var excluded = lifted.skipped.map { "\($0.action) (\($0.reason.rawValue))" }
-        excluded += plan.excludedNonConstructible.map { "\($0) (non-generatable payload)" }
+        let excluded = excludedActions(lifted: lifted, plan: plan)
         let note = excluded.isEmpty
             ? ""
             : "\n// Excluded from the action surface: " + excluded.joined(separator: ", ")
@@ -244,7 +281,8 @@ public enum ViewModelActionSequenceStubEmitter {
     private static func verifierStruct(
         inputs: Inputs,
         generatorSetup: [String],
-        isAsyncDispatcher: Bool
+        isAsyncDispatcher: Bool,
+        excluded: [String]
     ) -> String {
         // `@main` supports `static func main() async`; the marker (and the
         // `await` on the drive call) appears only when an admitted action is
@@ -259,18 +297,29 @@ public enum ViewModelActionSequenceStubEmitter {
             "        var rng = Xoshiro(seed: (\(seedTuple(from: inputs.typeName))))",
         ]
         lines.append(contentsOf: generatorSetup)
+        let exercise = ExerciseWatch(condition: inputs.exercisedWhen, excluded: excluded)
+        lines.append("        var clean = 0")
+        lines.append(contentsOf: exercise.setup)
         lines.append(contentsOf: [
-            "        var clean = 0",
             "        for trial in 0..<\(inputs.sequenceCount) {",
             "            let actions = generator.run(using: &rng)",
             "            let probe = \(inputs.typeName)()",
             "            if !(\(inputs.predicate)) { report(fail: trial); return }",
+        ])
+        lines.append(contentsOf: exercise.check.map { "            " + $0 })
+        lines.append(contentsOf: [
             "            for action in actions {",
             "                \(driveCall)",
             "                if !(\(inputs.predicate)) { report(fail: trial); return }",
+        ])
+        lines.append(contentsOf: exercise.check.map { "                " + $0 })
+        lines.append(contentsOf: [
             "            }",
             "            clean += 1",
             "        }",
+        ])
+        lines.append(contentsOf: exercise.verdict)
+        lines.append(contentsOf: [
             "        report(passTrials: clean)",
             "    }",
             "",

@@ -83,6 +83,9 @@ struct KitCoverageDriftTests {
         "DequeSymmetry": .notAConformance,
         "Heap": .notAConformance,
         "Ring": .notAConformance,
+        // Added in SwiftPropertyLaws 4.14.0. It checks an operator the caller builds over the kit's
+        // own `LifetimeProbeSource`, so no carrier conforms to anything.
+        "AsyncLifetime": .notAConformance,
 
         // Fixed 2026-07-30 — was the study's one live double-report, and fully closed once
         // the scanner learned to record protocol inheritance. See the suite doc.

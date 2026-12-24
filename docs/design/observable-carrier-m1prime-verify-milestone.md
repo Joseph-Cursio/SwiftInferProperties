@@ -3,7 +3,7 @@
 > **Status:** `shipped` · **As of:** 2026-08-07
 
 
-**Status:** **Largely implemented — calibration gate cleared.** S1–S4 shipped (`ViewModelVerifyInteractionPipeline` + `…Survey`, measured proof, live wiring into `verify-interaction --all`). The 7-corpus diff (§5.1) found **zero false-positive REFUTEs**, so M1′ was wired live. Remaining: imported-path end-to-end fixture, keyed-refint resolution, and evidence-tier fold-back (§7).
+**Status:** **Largely implemented — calibration gate cleared.** S1–S4 shipped (`ViewModelVerifyInteractionPipeline` + `…Survey`, measured proof, live wiring into `verify-interaction --all`). The 7-corpus diff (§5.1) found **zero false-positive REFUTEs**, so M1′ was wired live. Nothing in §7 remains; the notes there say when each item really shipped.
 **Author context:** written after the Observable Carrier "thread 1" work (materialize the action enum, M1′ live-class), then updated with the as-built record + calibration results. Slices 1–3b + the same-target groundwork shipped first; this milestone promoted that emitter from a measured-test engine into the live inference loop.
 **Relates to:** the Observable Carrier Proposal (`docs/ideas/Observable Carrier Proposal.md`, removed in `c5c685b` once implemented; recover with `git show c5c685b^:"docs/ideas/Observable Carrier Proposal.md"`), `docs/design/measured-verify-architecture.md`, PRD §3.5 (ViewModel suggestions as an inference source), PRD §5 (interaction families).
 
@@ -105,6 +105,7 @@ Two findings the diff surfaced:
 
 - **Fixed — integer-payload overflow trap.** `SelectionModel.setStep(_ n: Int)` accumulates `cursor = cursor + n`; the unbounded `Gen<Int>.int()` payload overflow-trapped the verifier subprocess (exit 5) over a 16-step sequence — a generator-domain crash, *not* an invariant break. Integer payloads now use the kit's `boundedForArithmetic()` (magnitude `2^(bitWidth/4)`), which still reaches the out-of-range / negative / zero values that falsify membership. Re-run → `SelectionModel` VERIFIED, every other verdict unchanged. (This is the calibration mechanism working as intended.)
 - **Coverage gap (false negative, not a false positive) — keyed refint.** `ViewModelRefintResolver.resolve` returns `nil` for the scalar-key-over-`Identifiable` shape (`selectedTrackID: Int?` over `[Track]`), so `GhostPlaylistModel`'s real bug isn't caught. Single-pass covers this via its keyed path; wiring keyed-refint resolution into the survey is a follow-up for full parity.
+  **Closed 2026-12-23 (#756):** `runLive` now builds an `IdentifiableResolver` from the target's type declarations, and `verify-interaction --all` reports `GhostPlaylistModel` REFUTED and `SafePlaylistModel` VERIFIED. See the note on item 7 in §7.
 
 ## 6. Risks & non-goals
 
@@ -132,6 +133,24 @@ Two findings the diff surfaced:
 > unchecked box that has been overtaken reads identically to one that is still
 > waiting, and this milestone was filed as live work on 2026-08-07 on the strength
 > of it.
+
+> **Item 7's ✅ was wrong too — corrected and fixed 2026-12-23 (#756).** `0af9b75` taught
+> `ViewModelRefintResolver` the keyed form, but behind an optional `identifiable:` argument
+> that only tests passed. The survey called `resolve(candidate)`, got `nil`, and said nothing.
+> The survey's parameter is now required, and `ViewModelKeyedRefintVerifyMeasuredTests` drives
+> `runLive` as well as the resolver.
+>
+> **Going live needed more than the wiring**, because a wrong pairing now refutes a correct
+> model and records it. A review found these, and `ViewModelKeyedRefintResolverTests` holds them:
+> the name must say it is an ID (`selectedTrackIndex` is not) unless the key is a `UUID`; the ID
+> may come from **any** list of the element; each selection gets its own row; and a pass in which
+> nothing was ever selected is reported as unchecked. Where the declarations don't settle the
+> pairing, the row reads `skipped`, with the reason.
+>
+> **Not covered, and disclosed as skipped:** a key type outside `keyLikeTypes` (such as
+> `Track.ID?`), a name that doesn't name the element (`selectedID`), and an element type declared
+> in another target. **Not covered, and not disclosed:** a `VERIFIED` row doesn't list the actions
+> no trial could call, such as `select(_ id: UUID)`, for any family.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no

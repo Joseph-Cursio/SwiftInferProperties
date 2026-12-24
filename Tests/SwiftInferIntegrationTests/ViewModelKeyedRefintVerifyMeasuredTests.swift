@@ -64,6 +64,34 @@ struct ViewModelKeyedRefintVerifyMeasuredTests {
         }
     }
 
+    /// #756 — the test above passes the resolver in by hand, which is why it stayed
+    /// green while `verify-interaction --all` never built this check. This one drives
+    /// `runLive`, the function the command calls, against a real package.
+    @Test("verify-interaction --all's survey refutes the dangling id and records the verdict")
+    func surveyRefutesDanglingID() throws {
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vm-keyed-survey-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let module = "PlaylistCorpus"
+        let packageRoot = try CorpusPackager.package(
+            moduleName: module,
+            fromSourcesDirectory: Self.corpusDirectory,
+            into: parent
+        )
+        let render = try ViewModelVerifyInteractionSurvey.runLive(
+            sourceDirectory: packageRoot.appendingPathComponent("Sources/\(module)"),
+            userModuleName: module,
+            packageRoot: packageRoot,
+            workdirRoot: packageRoot
+        )
+        #expect(render.contains("GhostPlaylistModel.referential-integrity (selectedTrackID): REFUTED"), "\(render)")
+        #expect(render.contains("SafePlaylistModel.referential-integrity (selectedTrackID): VERIFIED"), "\(render)")
+        let outcomes = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records.map(\.outcome)
+        #expect(Set(outcomes) == [.measuredBothPass, .measuredDefaultFails])
+        #expect(outcomes.count == 2)
+    }
+
     static func makeInputs(
         _ candidate: ViewModelCandidate,
         predicate: String
