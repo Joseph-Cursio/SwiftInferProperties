@@ -51,8 +51,7 @@ public enum ConventionRoleDiscoverer {
         into table: inout [String: RawTypeInfo]
     ) {
         let tree = Parser.parse(source: source)
-        let converter = SourceLocationConverter(fileName: file, tree: tree)
-        let visitor = ViewModelDiscoveryVisitor(file: file, converter: converter)
+        let visitor = ViewModelDiscoveryVisitor(file: file, tree: tree)
         visitor.walk(tree)
         for (typeName, partial) in visitor.collected {
             table[typeName, default: RawTypeInfo()].merge(partial)

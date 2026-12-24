@@ -168,13 +168,24 @@ Two findings the diff surfaced:
 > taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
 > rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
 >
-> **An action the verifier can't call is named, and never written into the stub.** Three reasons join
-> `async`, `throws` and `non-generatable payload`. `starts a Task`: it changes state in a `Task`, or on
-> a dispatch queue, that it doesn't wait for, so checking the state on return races that work.
-> `not public`: the survey imports the module. `@MainActor`: the stub's dispatcher is nonisolated. The
-> stub declares a case only for the actions it drives, because one it can't spell, such as an
-> `@escaping` closure or a nested type, stopped the whole model from building. Work handed to any other
-> escaping closure, such as a completion handler, isn't recognised as unfinished.
+> **An action the verifier can't call is named, and never written into the stub.** These reasons join
+> `async`, `throws` and `non-generatable payload`:
+>
+> - `starts a Task`: it changes state in a `Task`, or on a dispatch queue, that it doesn't wait for, so
+>   checking the state on return races that work.
+> - `not public`: the survey imports the module.
+> - `@MainActor` or `on a global actor`, by the method's own attribute or its extension's: the stub's
+>   dispatcher is nonisolated. The method's own `nonisolated` wins.
+> - `unavailable`, or `not compiled in this build` for a method in an `#if` branch that a macOS build
+>   leaves out.
+>
+> The stub declares a case only for the actions it drives, because one it can't spell, such as an
+> `@escaping` closure or a nested type, stopped the whole model from building.
+>
+> **Not recognised.** Work handed to another escaping closure, such as a completion handler, can still
+> make a verdict vary. Four shapes can still stop the build: a `@MainActor` class, `@MainActor` inherited
+> from a protocol, an `#if` the scan can't decide (`canImport(UIKit)`), and an async `@MainActor`
+> `@ClockDeterministic` method on a class that isn't `Sendable`.
 >
 > **Writes other than `field = value` are found since 2026-12-24.** Discovery missed a write through a
 > subscript or an optional chain (`items[0] = x`, `groups[key]?.append(x)`, `draft?.title = x`),

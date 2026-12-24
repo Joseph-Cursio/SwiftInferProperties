@@ -12,4 +12,10 @@ public enum ViewModelActionObstacle: String, Sendable, Equatable, Codable {
     /// Synchronous and `@MainActor` by its own attribute, which the verifier's
     /// nonisolated dispatcher can't call.
     case mainActor = "@MainActor"
+    /// The same, on another global actor.
+    case globalActor = "on a global actor"
+    /// `@available(*, unavailable)`, on it or on what encloses it.
+    case unavailable = "unavailable"
+    /// Inside an `#if` branch that the verifier's macOS build leaves out, such as `#if os(iOS)`.
+    case notCompiled = "not compiled in this build"
 }

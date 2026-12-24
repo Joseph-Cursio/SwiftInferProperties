@@ -151,6 +151,12 @@ struct ViewModelPrivateHelperTests {
         "func act() { Task<Void, Never>.detached { await self.load() } }",
         "func act() { queue.async { self.pick() } }",
         "func act() { begin() }\n    private func begin() { Task { await load() } }",
+        "func act() { selected = 0; Task { [weak self] in await self?.load() } }",
+        "func act() { selected = 0; Task { [weak self] in self?.selected = 1 } }",
+        "func act() { selected = 0; Task { [weak self] in self!.items.removeAll() } }",
+        "func act() { selected = 0; Task { [weak self] in self?.items[0] = 1 } }",
+        "func act() { selected = 0; Task { await fill(&self.items) } }",
+        // Found through the task alone, so it has to be named.
         "func act() { Task { [weak self] in await self?.load() } }",
         "func act() { Task { choice = 1 } }\n    var choice: Int { get { 0 } set { selected = newValue } }",
         "func act() { choice = 1 }\n    var choice: Int { get { 0 } set { Task { selected = newValue } } }",
@@ -192,6 +198,31 @@ struct ViewModelPrivateHelperTests {
         ),
         AccessCase(member: "@MainActor public func act() { selected = 1 }", expected: [.mainActor]),
         AccessCase(member: "@MainActor public func act() async { selected = 1 }", expected: []),
+        AccessCase(member: "@AudioActor public func act() { selected = 1 }", expected: [.globalActor]),
+        AccessCase(
+            member: "", after: "@MainActor extension Model { public func act() { selected = 1 } }",
+            expected: [.mainActor]
+        ),
+        AccessCase(
+            member: "", after: "@MainActor extension Model { nonisolated public func act() { selected = 1 } }",
+            expected: []
+        ),
+        AccessCase(
+            member: "", after: "@MainActor extension Model { @AudioActor public func act() { selected = 1 } }",
+            expected: [.globalActor]
+        ),
+        AccessCase(
+            member: "@available(*, unavailable) public func act() { selected = 1 }", expected: [.unavailable]
+        ),
+        AccessCase(member: "@available(*, deprecated) public func act() { selected = 1 }", expected: []),
+        AccessCase(member: "#if os(iOS)\npublic func act() { selected = 1 }\n#endif", expected: [.notCompiled]),
+        AccessCase(member: "#if os(macOS)\npublic func act() { selected = 1 }\n#endif", expected: []),
+        // The same method on two platforms is one action, and nothing is left out.
+        AccessCase(
+            member: "#if os(iOS)\npublic func act() { selected = 1 }\n#else\n"
+                + "public func act() { selected = 2 }\n#endif",
+            expected: []
+        ),
     ])
     func access(_ example: AccessCase) throws {
         let actions = try Self.actions(example.member, after: example.after)

@@ -12,11 +12,14 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     private(set) var collected: [String: RawTypeInfo] = [:]
     private let file: String
     private let converter: SourceLocationConverter
+    /// The `#if` branches that the verifier's build leaves out.
+    private let inactiveClauses: Set<SyntaxIdentifier>
     private var typeStack: [String] = []
 
-    init(file: String, converter: SourceLocationConverter) {
+    init(file: String, tree: SourceFileSyntax) {
         self.file = file
-        self.converter = converter
+        self.converter = SourceLocationConverter(fileName: file, tree: tree)
+        self.inactiveClauses = InactiveClauses.of(tree, conditions: InactiveClauses.conditions(forFile: file))
         super.init(viewMode: .sourceAccurate)
     }
 
@@ -184,7 +187,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             isThrows: effects?.throwsClause != nil,
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
             isPrivate: Self.isPrivate(node),
-            obstacles: Self.declaredObstacles(of: node),
+            obstacles: declaredObstacles(of: node),
             body: rawBody(body)
         )
         collected[typeName, default: RawTypeInfo()].methods.append(method)
@@ -199,16 +202,28 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
     }
 
     /// The obstacles that show in the declaration. `resolveActions` adds the one that takes the body.
-    static func declaredObstacles(of method: FunctionDeclSyntax) -> Set<ViewModelActionObstacle> {
+    private func declaredObstacles(of method: FunctionDeclSyntax) -> Set<ViewModelActionObstacle> {
         var obstacles: Set<ViewModelActionObstacle> = []
-        if !["public", "open"].contains(accessLevel(of: method)) { obstacles.insert(.notPublic) }
-        // An `async` action is driven with `await`, which can reach the main actor.
-        let attributes = [method.attributes, enclosingExtension(of: method)?.attributes].compactMap(\.self).joined()
-        let isMainActor = attributes.contains {
-            $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "MainActor"
+        if !["public", "open"].contains(Self.accessLevel(of: method)) { obstacles.insert(.notPublic) }
+        if UncallableDeclaration.isWithdrawn(method) { obstacles.insert(.unavailable) }
+        if isInactive(method) { obstacles.insert(.notCompiled) }
+        // An `async` action is driven with `await`, which can reach the actor.
+        if method.signature.effectSpecifiers?.asyncSpecifier == nil, let actor = Self.globalActor(of: method) {
+            obstacles.insert(actor == "MainActor" ? .mainActor : .globalActor)
         }
-        if isMainActor, method.signature.effectSpecifiers?.asyncSpecifier == nil { obstacles.insert(.mainActor) }
         return obstacles
+    }
+
+    private func isInactive(_ method: FunctionDeclSyntax) -> Bool {
+        guard !inactiveClauses.isEmpty else { return false }
+        return sequence(first: Syntax(method), next: \.parent).contains { inactiveClauses.contains($0.id) }
+    }
+
+    /// By its own isolation or, when it has none, its extension's.
+    private static func globalActor(of method: FunctionDeclSyntax) -> String? {
+        if let own = FunctionScannerVisitor.globalActor(of: method.attributes) { return own }
+        if method.modifiers.contains(where: { $0.name.text == "nonisolated" }) { return nil }
+        return enclosingExtension(of: method).flatMap { FunctionScannerVisitor.globalActor(of: $0.attributes) }
     }
 
     private static func accessLevel(of method: FunctionDeclSyntax) -> String {
