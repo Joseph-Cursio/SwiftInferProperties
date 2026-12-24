@@ -150,22 +150,27 @@ public enum ActionSequenceStubEmitter {
             isMobius: isMobius,
             isAsync: isAsync
         )
-        let postLoopCheck = makePostLoopCheck(
-            invariant: inputs.invariant,
-            shape: inputs.candidate.signatureShape,
-            reducerCall: reducerCall,
-            isTCA: isTCA,
-            actionFirst: actionFirst,
-            isMobius: isMobius,
-            isAsync: isAsync,
-            witnessExpr: idempotenceWitnessExpression(inputs)
-        )
+        let postLoopCheck = { (witness: String?) in
+            makePostLoopCheck(
+                invariant: inputs.invariant,
+                shape: inputs.candidate.signatureShape,
+                reducerCall: reducerCall,
+                isTCA: isTCA,
+                actionFirst: actionFirst,
+                isMobius: isMobius,
+                isAsync: isAsync,
+                witnessExpr: witness
+            )
+        }
         return assembleStub(
             inputs: inputs,
             stateInit: stateInit,
             applyStep: applyStep,
-            perStepCheck: perStepCheck,
-            postLoopCheck: postLoopCheck
+            checks: LoopChecks(
+                perStep: perStepCheck,
+                afterMinedTrace: postLoopCheck(idempotenceWitnessExpression(inputs)),
+                afterSequence: overWitnesses(inputs, check: postLoopCheck)
+            )
         )
     }
 
@@ -179,8 +184,7 @@ public enum ActionSequenceStubEmitter {
         inputs: Inputs,
         stateInit: String,
         applyStep: [String],
-        perStepCheck: [String],
-        postLoopCheck: [String]
+        checks: LoopChecks
     ) -> String {
         var lines: [String] = [
             stubHeaderMarker,
@@ -234,8 +238,7 @@ public enum ActionSequenceStubEmitter {
             inputs: inputs,
             stateInit: stateInit,
             applyStep: applyStep,
-            perStepCheck: perStepCheck,
-            postLoopCheck: postLoopCheck
+            checks: checks
         ))
         lines.append("    }")
         lines.append("}")

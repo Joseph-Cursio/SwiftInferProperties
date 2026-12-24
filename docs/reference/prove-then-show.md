@@ -59,7 +59,9 @@ PROVEN — surface these (verified by an executed property test)
 ```
 
 An action sent in one fixed form only is named too: `partly tried: loaded (only .failure)` means
-the run never sent `.loaded(.success(_))`.
+the run never sent `.loaded(.success(_))`. Outside TCA the run sends what `allCases` lists, and an
+`Action` with payloads has to write that list by hand, so its payload cases read `(only the forms in
+allCases)`, even when the list happens to be complete.
 
 Read such a row as "no counterexample among the actions it tried". `swift-infer docc` doesn't
 publish it.

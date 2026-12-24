@@ -51,40 +51,56 @@ public struct ActionCaseSpec: Equatable, Sendable {
 }
 
 /// Finds the target Action enum (by name, optionally qualified by an enclosing
-/// type) and reads its cases. Stops at the first match per file.
+/// type) and reads its cases, keeping the first match of each kind per file.
 private final class ActionEnumVisitor: SyntaxVisitor {
 
     private let enumName: String
-    private let enclosing: String?
+    /// Dotted, or empty for a bare name.
+    private let enclosing: String
     private var typeStack: [String] = []
-    private(set) var cases: [ActionCaseSpec]?
+    /// The enum declared exactly where the name says.
+    private(set) var exact: [ActionCaseSpec]?
+    /// One nested deeper than the name says, or less deep because the name starts with a module:
+    /// right only when nothing matches exactly.
+    private(set) var nested: [ActionCaseSpec]?
 
-    init(enumName: String, enclosing: String?) {
+    init(enumName: String, enclosing: String) {
         self.enumName = enumName
         self.enclosing = enclosing
         super.init(viewMode: .sourceAccurate)
     }
 
-    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        typeStack.append(node.name.text)
+    private func enter(_ name: String) -> SyntaxVisitorContinueKind {
+        typeStack.append(name)
         return .visitChildren
     }
+
+    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind { enter(node.name.text) }
     override func visitPost(_: StructDeclSyntax) { typeStack.removeLast() }
 
+    override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind { enter(node.name.text) }
+    override func visitPost(_: ClassDeclSyntax) { typeStack.removeLast() }
+
+    override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind { enter(node.name.text) }
+    override func visitPost(_: ActorDeclSyntax) { typeStack.removeLast() }
+
+    override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+        enter(node.extendedType.trimmedDescription)
+    }
+    override func visitPost(_: ExtensionDeclSyntax) { typeStack.removeLast() }
+
     override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-        if cases == nil, matches(node) {
-            cases = readCases(node)
+        if node.name.text == enumName {
+            let path = typeStack.joined(separator: ".")
+            if path == enclosing {
+                exact = exact ?? readCases(node)
+            } else if enclosing.isEmpty || path.hasSuffix("." + enclosing) || enclosing.hasSuffix("." + path) {
+                nested = nested ?? readCases(node)
+            }
         }
-        typeStack.append(node.name.text)
-        return .visitChildren
+        return enter(node.name.text)
     }
     override func visitPost(_: EnumDeclSyntax) { typeStack.removeLast() }
-
-    private func matches(_ node: EnumDeclSyntax) -> Bool {
-        guard node.name.text == enumName else { return false }
-        guard let enclosing else { return true }  // bare name: any match
-        return typeStack.last == enclosing        // dotted: enclosing type must match
-    }
 
     private func readCases(_ node: EnumDeclSyntax) -> [ActionCaseSpec] {
         var specs: [ActionCaseSpec] = []
@@ -113,9 +129,12 @@ private final class ActionEnumVisitor: SyntaxVisitor {
 /// (`.tca`), and it carries the argument labels payload generalization needs.
 ///
 /// Matching:
-///   - bare name (`"AppAction"`) → any enum whose name matches;
-///   - dotted name (`"Feature.Action"`) → an enum named `Action` whose
-///     enclosing type stack ends with `Feature`.
+///   - bare name (`"AppAction"`) → a top-level enum of that name;
+///   - dotted name (`"Feature.Action"`) → an enum named `Action` declared in
+///     `Feature` or an extension of it;
+///   - failing that in every file, the first one nested deeper than the name
+///     says (`Checkout.Feature.Action`), or whose path the name ends with
+///     (`"MyApp.Feature.Action"`, where `MyApp` is the module).
 ///
 /// Best-effort + never throws: an unreadable / missing directory yields `[]`
 /// (→ the selector mines nothing → byte-identical un-mined path).
@@ -132,10 +151,10 @@ enum ActionAlphabetScanner {
     /// returning empty silently switches lifting off and looks identical to having nothing to
     /// suggest."*
     ///
-    /// Deliberately NOT claimed: that this corrupts a partial-coverage denominator. It cannot
-    /// — the scan returns the cases of the FIRST file declaring the enum and never
-    /// accumulates across files, so a skipped file yields all-or-nothing, not a short
-    /// alphabet. An earlier reading of this function got that wrong.
+    /// The scan returns the cases of ONE enum and never accumulates across files, so a skipped
+    /// file yields all-or-nothing, not a short alphabet. Outside TCA the result is also what a
+    /// pass's coverage is counted from; `ActionCoverage.init(of:family:alphabet:)` reads an
+    /// empty one as "cases not found", not as full coverage.
     static func scan(
         directory: URL,
         actionTypeName: String,
@@ -143,7 +162,8 @@ enum ActionAlphabetScanner {
     ) -> [ActionCaseSpec] {
         let components = actionTypeName.split(separator: ".").map(String.init)
         guard let enumName = components.last else { return [] }
-        let enclosing = components.dropLast().last  // nil for a bare name
+        let enclosing = components.dropLast().joined(separator: ".")  // empty for a bare name
+        var nested: [ActionCaseSpec]?
         for fileURL in SwiftSourceFiles.sorted(in: directory) {
             let source: String
             do {
@@ -158,10 +178,11 @@ enum ActionAlphabetScanner {
             }
             let visitor = ActionEnumVisitor(enumName: enumName, enclosing: enclosing)
             visitor.walk(Parser.parse(source: source))
-            if let found = visitor.cases {
+            if let found = visitor.exact {
                 return found
             }
+            nested = nested ?? visitor.nested
         }
-        return []
+        return nested ?? []
     }
 }

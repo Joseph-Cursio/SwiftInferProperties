@@ -134,7 +134,7 @@ extension ActionSequenceStubEmitter {
     /// The raw scalar generator expression for a single-raw-payload case
     /// (delegated to `DerivationStrategist`'s `RawType`, PRD §11), or nil
     /// when the case isn't a single recognized-raw-payload case.
-    private static func rawGenerator(for caseInfo: ActionCaseInfo) -> String? {
+    static func rawGenerator(for caseInfo: ActionCaseInfo) -> String? {
         guard caseInfo.payloadTypes.count == 1,
               let raw = RawType(typeName: caseInfo.payloadTypes[0]) else { return nil }
         return raw.generatorExpression
