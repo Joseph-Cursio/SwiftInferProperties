@@ -7,10 +7,24 @@ extension CurrentFingerprints {
     /// One statement of a law in the current source.
     struct LawCopy {
         let fingerprint: String
-        /// The files its subjects are in, symlinks resolved.
-        let files: [String]
+        let subjects: [LawSubject]
         /// Whether `discover` would still propose it. A subject that became impure isn't.
         let isProposed: Bool
+    }
+
+    /// One of the functions a law is about, and where it is now.
+    struct LawSubject {
+        /// Its file, symlinks resolved.
+        let file: String
+        let name: String
+        /// Its type and name, which an edit where it stands is least likely to change.
+        let key: String
+
+        init(_ function: FunctionSummary) {
+            file = resolved(function.location.file)
+            name = function.name
+            key = (function.containingTypeName.map { $0 + "." } ?? "") + function.name
+        }
     }
 
     /// The functions of one file, and the target that builds it.
@@ -24,8 +38,9 @@ extension CurrentFingerprints {
     struct Scan {
         private let layout: SourceLayout
         private var copies: [String: [LawCopy]] = [:]
-        /// The names of the functions each file declares.
-        private var declared: [String: Set<String>] = [:]
+        /// The functions each file declares, and each target, by `LawSubject.key`.
+        private var inFile: [String: Set<String>] = [:]
+        private var inTarget: [String: Set<String>] = [:]
 
         init(
             of identities: Set<String>, in layout: SourceLayout, diagnostics: any DiagnosticOutput
@@ -41,27 +56,31 @@ extension CurrentFingerprints {
                 ))
             }
             let summaries = Dictionary(grouping: scans.flatMap(\.summaries)) { resolved($0.location.file) }
-            declared = summaries.mapValues { Set($0.map(\.name)) }
+            inFile = summaries.mapValues { Set($0.map { LawSubject($0).key }) }
+            for (file, keys) in inFile {
+                if let target = layout.target(of: file) { inTarget[target.name, default: []].formUnion(keys) }
+            }
             let built = summaries.sorted { $0.key < $1.key }.compactMap { file, functions in
                 layout.target(of: file).map { BuiltFile(target: $0.name, functions: functions) }
             }
             var views: [String: [[FunctionSummary]]] = [:]
             for scan in scans {
                 let byLocation = SubjectFingerprint.byLocation(scan.summaries)
+                let functions = Dictionary(scan.summaries.map { ($0.location, $0) }) { first, _ in first }
                 let laws = scan.everyCopy.filter { identities.contains($0.identity.normalized) }
                 // In the scan's order, since `discover` keeps the first of two copies in one file.
                 for (law, isProposed) in zip(laws, Self.judge(laws, in: layout, built: built, views: &views)) {
                     guard let fingerprint = SubjectFingerprint.forSuggestion(law, byLocation: byLocation)
                     else { continue }
-                    let files = law.evidence.map { resolved($0.location.file) }
+                    let subjects = law.evidence.compactMap { functions[$0.location].map(LawSubject.init) }
                     copies[law.identity.normalized, default: []].append(
-                        LawCopy(fingerprint: fingerprint, files: files, isProposed: isProposed)
+                        LawCopy(fingerprint: fingerprint, subjects: subjects, isProposed: isProposed)
                     )
                 }
             }
         }
 
-        /// Whether each law would still be proposed, judged by what its first subject's target can call.
+        /// Whether each law would still be proposed, judged by what the target of each subject can call.
         private static func judge(
             _ laws: [Suggestion],
             in layout: SourceLayout,
@@ -69,11 +88,12 @@ extension CurrentFingerprints {
             views: inout [String: [[FunctionSummary]]]
         ) -> [Bool] {
             var isProposed = laws.map { $0.score.tier != .suppressed }
-            let byTarget = Dictionary(grouping: laws.indices) { index in
-                laws[index].evidence.first.flatMap { layout.target(of: resolved($0.location.file)) }?.name
+            let homes = laws.map { law in
+                Set(law.evidence.compactMap { layout.target(of: resolved($0.location.file))?.name })
             }
             for target in layout.targets {
-                guard let indices = byTarget[target.name] else { continue }
+                let indices = laws.indices.filter { homes[$0].contains(target.name) }
+                guard !indices.isEmpty else { continue }
                 let visible = views[target.name] ?? Self.views(from: target, built: built)
                 views[target.name] = visible
                 for view in visible {
@@ -102,24 +122,38 @@ extension CurrentFingerprints {
             }
         }
 
-        /// The fingerprint of the law in the file the index recorded, else of one in another file the
-        /// package builds. `nil` when there is neither.
-        ///
-        /// Also `nil` when the recorded file still declares the function but the law isn't proposed
-        /// for it: then it didn't move, and a copy elsewhere says nothing about it.
+        /// The fingerprint of the law in the file the index recorded, else of one that moved to
+        /// another file the package builds. `nil` when there is neither.
         func fingerprint(of identity: String, _ entry: SemanticIndexEntry, recordedIn file: String?) -> String? {
-            let found = copies[identity] ?? []
-            // A law about two functions can pair the recorded one with a namesake of the other.
-            let own = file.map { file in closest(found.filter { $0.files.contains(file) }) } ?? []
-            guard own.isEmpty else { return own.allSatisfy(\.isProposed) ? own.first?.fingerprint : nil }
             let name = String(entry.primaryFunctionName.prefix { $0 != "(" })
-            if let file, declared[file]?.contains(name) == true { return nil }
-            return found.first { $0.isProposed && $0.files.allSatisfy { layout.target(of: $0) != nil } }?.fingerprint
+            let found = (copies[identity] ?? []).filter { copy in
+                guard let file else { return true }
+                return !copy.subjects.contains { isStandIn($0, recordedIn: file, primary: name) }
+            }
+            let own = file.map { file in closest(found.filter { $0.subjects.contains { $0.file == file } }) } ?? []
+            guard own.isEmpty else { return own.allSatisfy(\.isProposed) ? own.first?.fingerprint : nil }
+            return found.first { copy in
+                copy.isProposed && copy.subjects.allSatisfy { layout.target(of: $0.file) != nil }
+            }?.fingerprint
+        }
+
+        /// Whether `subject` only has the name of the function the index recorded, which is still where it was.
+        ///
+        /// A function that moved is gone from its old file, or from its old target. One that isn't was
+        /// edited there, and a namesake somewhere else says nothing about it. An overload left behind
+        /// looks the same as an edit, so a law about one that moved is left out until the next `index`.
+        private func isStandIn(_ subject: LawSubject, recordedIn file: String, primary name: String) -> Bool {
+            guard subject.file != file else { return false }
+            if subject.name == name, inFile[file]?.contains(subject.key) == true { return true }
+            guard let home = layout.target(of: file)?.name, layout.target(of: subject.file)?.name != home else {
+                return false
+            }
+            return inTarget[home]?.contains(subject.key) == true
         }
 
         /// The copies that stay in one target, else those in code the package builds, else all.
         private func closest(_ candidates: [LawCopy]) -> [LawCopy] {
-            let targets = candidates.map { copy in copy.files.map { layout.target(of: $0)?.name } }
+            let targets = candidates.map { copy in copy.subjects.map { layout.target(of: $0.file)?.name } }
             let within = zip(candidates, targets).filter { !$0.1.contains(nil) && Set($0.1).count == 1 }.map(\.0)
             let built = zip(candidates, targets).filter { !$0.1.contains(nil) }.map(\.0)
             return within.isEmpty ? (built.isEmpty ? candidates : built) : within

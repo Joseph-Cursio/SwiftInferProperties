@@ -46,11 +46,13 @@ Six consequences of that principle, baked in:
   `--directory`, else the one `--index-path` points into, else the current
   directory's. `--evidence-path` overrides where the evidence is read. The index
   records absolute paths; in a copied package `docc` reads the copy, not the original.
-- **The law is looked up in the file the index recorded.** While that file still declares the
-  function, only the copy there counts. If it is gone, one that moved to another file the package
-  builds does; an old copy in `Tests` or `Examples` doesn't. The manifest says which files each
-  target builds. A law is left out when its function became impure, or a free function it calls
-  directly did, judged by what its own target can call. A method call isn't followed.
+- **The law is looked up in the file the index recorded.** While that file or its target still
+  declares the function, a copy in another target doesn't count. If it is gone, one that moved to
+  another file the package builds does; an old copy in `Tests` or `Examples` doesn't. The manifest
+  says which files each target builds. A law is left out when its function became impure, or a free
+  function it calls directly did, judged by what its own target can call. A method call isn't
+  followed. Two targets it depends on can each have a function of that name; then both must be
+  impure. If one of several overloads moves to another file, re-run `index`.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.

@@ -16,16 +16,28 @@ extension CurrentFingerprints {
         init(for files: [String], packageRoot: URL) {
             self.packageRoot = packageRoot
             let declared = TestTargetScope.sourceTargets(packageRoot: packageRoot) ?? []
-            targets = declared.isEmpty ? Self.conventionalTargets(packageRoot: packageRoot) : declared
-            let isBuilt = { [targets] file in targets.contains { $0.builds(file) } }
-            var found = Set(targets.map { Self.root(for: $0.directory, packageRoot: packageRoot) })
-            // A law can have been indexed from code no target builds. It is still looked for there.
-            for file in files where !isBuilt(file) {
-                let directory = URL(fileURLWithPath: file).deletingLastPathComponent()
-                if FileManager.default.fileExists(atPath: directory.path) {
-                    found.insert(Self.root(for: directory, packageRoot: packageRoot.resolvingSymlinksInPath()))
-                }
+            let known = declared.isEmpty ? Self.conventionalTargets(packageRoot: packageRoot) : declared
+            // A law can have been indexed from code no known target builds. It is still looked for there.
+            let unknown = Set(files.filter { file in !known.contains { $0.builds(file) } }.map {
+                Self.folder(of: $0, packageRoot: packageRoot)
+            }).filter { FileManager.default.fileExists(atPath: $0.path) }
+                // One in another comes before it, since the first that builds a file is its target.
+                .sorted { $0.path > $1.path }
+            targets = known + unknown.map { .init(name: $0.path, directory: $0, dependencies: nil) }
+            // A law can only be in, or have moved to, these. What they can't call isn't worth a scan:
+            // a plugin or a test helper kept outside `Sources` would cost one of the whole package.
+            let sources = packageRoot.appendingPathComponent("Sources").standardizedFileURL.path
+            let needed = known.filter { target in
+                target.directory.path == sources || target.directory.path.hasPrefix(sources + "/")
+                    || files.contains(where: target.builds)
             }
+            let reached = needed.reduce(into: Set(needed.map(\.name))) { $0.formUnion($1.dependencies ?? []) }
+            var found = Set(known.filter { reached.contains($0.name) }.map {
+                Self.root(for: $0.directory, packageRoot: packageRoot)
+            } + unknown.map { folder in
+                let whole = packageRoot.resolvingSymlinksInPath().appendingPathComponent("Sources")
+                return folder.path.hasPrefix(whole.path + "/") ? whole : folder
+            })
             let resolvedRoot = packageRoot.resolvingSymlinksInPath().path
             if let whole = found.first(where: { $0.resolvingSymlinksInPath().path == resolvedRoot }) {
                 // It holds the others, except what a scan reaches only by starting there.
@@ -67,6 +79,16 @@ extension CurrentFingerprints {
             }
             return path.dropFirst(below.count).first == "Sources"
                 ? packageRoot.appendingPathComponent("Sources") : packageRoot
+        }
+
+        /// The folder to take as the target of a file no known target builds: the one in `Sources` or
+        /// in the package that holds it, else its own.
+        private static func folder(of file: String, packageRoot: URL) -> URL {
+            let root = packageRoot.resolvingSymlinksInPath()
+            let directory = URL(fileURLWithPath: file).deletingLastPathComponent()
+            guard directory.pathComponents.starts(with: root.pathComponents) else { return directory }
+            let below = directory.pathComponents.dropFirst(root.pathComponents.count)
+            return below.prefix(below.first == "Sources" ? 2 : 1).reduce(root) { $0.appendingPathComponent($1) }
         }
 
         /// The folders in `Sources`, for a manifest that can't be read.

@@ -148,7 +148,7 @@ struct DoccStaleEvidenceTests {
         }
     }
 
-    @Test("a package is scanned once: its Sources, or all of it when code is kept elsewhere")
+    @Test("a file no target builds is looked for in its folder, or in Sources")
     func scanRoots() throws {
         try Self.withVerifiedFunction { root, _ in
             let sources = root.appendingPathComponent("Sources")
@@ -156,10 +156,14 @@ struct DoccStaleEvidenceTests {
             for directory in [sources.appendingPathComponent("Tools"), elsewhere] {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             }
-            for (directory, expected) in [(sources, sources), (elsewhere, root)] {
+            for (directory, expected) in [
+                (sources.appendingPathComponent("Tools"), [sources]),
+                (elsewhere, [root.appendingPathComponent("GRDB"), sources]),
+            ] {
                 let file = directory.appendingPathComponent("Row.swift").resolvingSymlinksInPath().path
                 let roots = CurrentFingerprints.SourceLayout(for: [file], packageRoot: root).roots
-                #expect(roots.map { $0.resolvingSymlinksInPath().path } == [expected.resolvingSymlinksInPath().path])
+                    .map { $0.resolvingSymlinksInPath().path }
+                #expect(roots == expected.map { $0.resolvingSymlinksInPath().path })
             }
         }
     }
