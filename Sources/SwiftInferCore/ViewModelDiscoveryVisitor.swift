@@ -86,6 +86,10 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             return .skipChildren
         }
         let isMutable = node.bindingSpecifier.text == "var"
+        // `private(set)` carries a detail and leaves the getter readable.
+        let isPrivate = node.modifiers.contains {
+            ["private", "fileprivate"].contains($0.name.text) && $0.detail == nil
+        }
         let isObservationIgnored = node.attributes.contains { attribute in
             attribute.as(AttributeSyntax.self)?
                 .attributeName.trimmedDescription == "ObservationIgnored"
@@ -102,7 +106,10 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
                     typeText: typeText,
                     isMutable: isMutable,
                     isObservationIgnored: isObservationIgnored,
-                    hasDefault: binding.initializer != nil
+                    hasDefault: binding.initializer != nil,
+                    isPrivate: isPrivate,
+                    unannotatedInitializer: binding.typeAnnotation == nil
+                        ? binding.initializer?.value.trimmedDescription : nil
                 )
             )
         }

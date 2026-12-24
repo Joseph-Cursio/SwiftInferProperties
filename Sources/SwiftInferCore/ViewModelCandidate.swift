@@ -90,11 +90,25 @@ public struct ViewModelStateField: Sendable, Equatable, Codable {
     /// `let` constants are state-but-immutable; `var`s are the mutable
     /// surface the action alphabet writes to.
     public let isMutable: Bool
+    /// `private` or `fileprivate` to read. A verifier in another module can't
+    /// name such a field; `private(set)` stays readable and is `false` here.
+    public let isPrivate: Bool
+    /// The initializer's text when the field has no type annotation
+    /// (`var tracks = [Track]()`), where `typeText` is only `"?"`.
+    public let unannotatedInitializer: String?
 
-    public init(name: String, typeText: String, isMutable: Bool) {
+    public init(
+        name: String,
+        typeText: String,
+        isMutable: Bool,
+        isPrivate: Bool = false,
+        unannotatedInitializer: String? = nil
+    ) {
         self.name = name
         self.typeText = typeText
         self.isMutable = isMutable
+        self.isPrivate = isPrivate
+        self.unannotatedInitializer = unannotatedInitializer
     }
 }
 

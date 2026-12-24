@@ -13,11 +13,9 @@ import SwiftInferCore
 ///   - `selected: T?` ∈ `items` (or nil)
 ///     → `selected == nil || Set(items).contains(selected!)`
 ///
-/// **Gated (deferred):** keyed selection where the selection element type
-/// differs from the collection element type (`selectedID: UUID?` over
-/// `items: [Item]` referenced by `\.id`). That needs `Identifiable` + the
-/// key path — the MVVM analog of the reducer refint `Identifiable` gate.
-/// `resolve` returns `nil`, and verify skips the candidate.
+/// **Keyed shape:** the selection holds the ID of an `Identifiable` element
+/// (`selectedTrackID: Int?` over `tracks: [Track]`) — see
+/// `ViewModelRefintResolver+Keyed.swift`.
 public enum ViewModelRefintResolver {
 
     public struct Resolved: Equatable {
@@ -25,21 +23,27 @@ public enum ViewModelRefintResolver {
         /// `probe.selected.isSubset(of: Set(probe.items))`).
         public let predicate: String
         public let selectionField: String
-        public let collectionField: String
+        /// The condition under which `predicate` says anything, such as
+        /// `probe.selectedTrackID != nil`. The verifier won't report a pass when no
+        /// trial met it. `nil` for the value-membership form, which doesn't track it.
+        public let exercisedWhen: String?
+    }
+
+    /// What can be done about one selection field.
+    public enum SelectionCheck: Equatable {
+        case check(Resolved)
+        case declined(selectionField: String, reason: String)
     }
 
     enum CollectionShape: Equatable { case array, set }
 
-    /// `identifiable` (optional) enables the **keyed** form — a scalar-key
-    /// selection (`selectedID: UUID?` / `Set<UUID>`) over a collection of
-    /// `Identifiable` elements referenced by `\.id`. It's gated exactly like
-    /// the reducer refint `Identifiable` gate (cycle 139): keyed pairing
-    /// fires only against a collection whose element classifies
-    /// `.identifiable`. Pass `nil` for value-membership only.
-    public static func resolve(
+    /// One entry per selection field that references a sibling collection, in
+    /// field order. `identifiable` enables the **keyed** form (see
+    /// `keyedCheck`); without it only value membership is resolved.
+    public static func checks(
         _ candidate: ViewModelCandidate,
         identifiable: IdentifiableResolver? = nil
-    ) -> Resolved? {
+    ) -> [SelectionCheck] {
         let collections = candidate.stateFields.compactMap { field -> (String, String)? in
             guard !isSelectionName(field.name),
                   let element = collectionElement(of: field.typeText)?.1 else {
@@ -47,73 +51,28 @@ public enum ViewModelRefintResolver {
             }
             return (field.name, element)
         }
-
-        // Value-membership first (selection element type == collection element).
-        for selection in candidate.stateFields where isSelectionName(selection.name) {
-            if let resolved = resolveSetSelection(selection, collections: collections) {
-                return resolved
+        return candidate.stateFields.filter { isSelectionName($0.name) }.compactMap { selection in
+            // An ID that names its list outranks a list that merely shares its type:
+            // `selectedTrackID: String?` indexes `tracks: [Track]`, not `tags: [String]`.
+            let keyed = identifiable.flatMap { keyedCheck(selection, candidate: candidate, identifiable: $0) }
+            if case .check = keyed { return keyed }
+            // Value membership (selection element type == collection element).
+            if let resolved = resolveSetSelection(selection, collections: collections)
+                ?? resolveOptionalSelection(selection, collections: collections) {
+                return .check(resolved)
             }
-            if let resolved = resolveOptionalSelection(selection, collections: collections) {
-                return resolved
-            }
+            return keyed
         }
-
-        // Keyed (Identifiable) fallback.
-        guard let identifiable else { return nil }
-        for selection in candidate.stateFields where isSelectionName(selection.name) {
-            if let resolved = resolveKeyed(selection, candidate: candidate, identifiable: identifiable) {
-                return resolved
-            }
-        }
-        return nil
     }
 
-    /// Scalar key types a keyed selection (`selectedID`) plausibly indexes
-    /// a collection by — matched against the selection's element type.
-    static let keyLikeTypes: Set<String> = ["UUID", "Int", "String", "Int64", "Int32"]
-
-    /// Keyed refint: a scalar-key selection over an `Identifiable`-element
-    /// collection, referenced by `\.id`. The selection's key type must be
-    /// scalar (`keyLikeTypes`) and the paired collection's element must
-    /// classify `.identifiable`.
-    private static func resolveKeyed(
-        _ selection: ViewModelStateField,
-        candidate: ViewModelCandidate,
-        identifiable: IdentifiableResolver
+    /// The first selection of `candidate` that can be checked. The survey uses
+    /// `checks`, which covers every selection.
+    public static func resolve(
+        _ candidate: ViewModelCandidate,
+        identifiable: IdentifiableResolver? = nil
     ) -> Resolved? {
-        // Require name affinity between the selection and the collection's
-        // element type — `selectedViolationId` ↔ `[Violation]`, NOT
-        // `selectedFiles` ↔ `[Violation]` (which would emit a type-mismatched
-        // `Set<String>.isSubset(of: Set<UUID>)`). Real-VM dogfood finding.
-        let stem = selectionStem(selection.name)
-        let collections = candidate.stateFields.compactMap { field -> (String, String)? in
-            guard !isSelectionName(field.name),
-                  let element = collectionElement(of: field.typeText)?.1,
-                  identifiable.classify(typeText: element) == .identifiable,
-                  matchesElementAffinity(stem: stem, element: element) else {
-                return nil
-            }
-            return (field.name, element)
-        }
-        guard let collection = collections.first else { return nil }
-
-        // `Set<K>` selection → subset of the collection's id set.
-        if case let (.set, key)? = collectionElement(of: selection.typeText), keyLikeTypes.contains(key) {
-            return Resolved(
-                predicate: "probe.\(selection.name).isSubset(of: Set(probe.\(collection.0).map { $0.id }))",
-                selectionField: selection.name,
-                collectionField: collection.0
-            )
-        }
-        // `K?` selection → nil, or an element with a matching id exists.
-        if collectionElement(of: selection.typeText) == nil,
-           let key = optionalElement(of: selection.typeText), keyLikeTypes.contains(key) {
-            return Resolved(
-                predicate: "(probe.\(selection.name) == nil "
-                    + "|| probe.\(collection.0).contains { $0.id == probe.\(selection.name)! })",
-                selectionField: selection.name,
-                collectionField: collection.0
-            )
+        for case let .check(resolved) in checks(candidate, identifiable: identifiable) {
+            return resolved
         }
         return nil
     }
@@ -131,7 +90,7 @@ public enum ViewModelRefintResolver {
         return Resolved(
             predicate: "probe.\(selection.name).isSubset(of: Set(probe.\(collection.0)))",
             selectionField: selection.name,
-            collectionField: collection.0
+            exercisedWhen: nil
         )
     }
 
@@ -150,7 +109,7 @@ public enum ViewModelRefintResolver {
             predicate: "(probe.\(selection.name) == nil "
                 + "|| Set(probe.\(collection.0)).contains(probe.\(selection.name)!))",
             selectionField: selection.name,
-            collectionField: collection.0
+            exercisedWhen: nil
         )
     }
 

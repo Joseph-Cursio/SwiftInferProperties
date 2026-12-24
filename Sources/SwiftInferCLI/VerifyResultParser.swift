@@ -155,6 +155,11 @@ public enum VerifyResultParser {
             return defaultFailure(from: lines)
         }
 
+        // Every trial ran and none reached a state the law says anything about.
+        if let reason = value(forMarker: "VERIFY_NOT_EXERCISED:", in: lines) {
+            return .error(reason: reason)
+        }
+
         if defaultPass, edgeFail, output.exitCode == 1 {
             let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
             let edgeTrial = Int(value(forMarker: "VERIFY_EDGE_TRIAL:", in: lines) ?? "") ?? -1

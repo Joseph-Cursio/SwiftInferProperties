@@ -3,40 +3,45 @@
 // of `Identifiable` elements (`[Track]`) by `\.id`. This is the common
 // real-world shape (e.g. `ViolationInspectorViewModel.selectedViolationId`
 // over `[Violation]`), gated by the Identifiable classifier. Self-contained.
+// Public, because `verify-interaction --all` imports the module it verifies.
 
 import Combine
 
-struct Track: Identifiable {
-    let id: Int
-    let title: String
+public struct Track: Identifiable {
+    public let id: Int
+    public let title: String
 }
 
-final class SafePlaylistModel: ObservableObject {
-    @Published var tracks: [Track] = [Track(id: 1, title: "a"), Track(id: 2, title: "b")]
-    @Published var selectedTrackID: Int?
+public final class SafePlaylistModel: ObservableObject {
+    @Published public var tracks: [Track] = [Track(id: 1, title: "a"), Track(id: 2, title: "b")]
+    @Published public var selectedTrackID: Int?
+
+    public init() {}
 
     /// Selects an existing track's id → keyed refint maintained → bothPass.
-    func selectFirst() {
+    public func selectFirst() {
         selectedTrackID = tracks.first?.id
     }
 
-    func deselect() {
+    public func deselect() {
         selectedTrackID = nil
     }
 }
 
-final class GhostPlaylistModel: ObservableObject {
-    @Published var tracks: [Track] = [Track(id: 1, title: "a"), Track(id: 2, title: "b")]
-    @Published var selectedTrackID: Int?
+public final class GhostPlaylistModel: ObservableObject {
+    @Published public var tracks: [Track] = [Track(id: 1, title: "a"), Track(id: 2, title: "b")]
+    @Published public var selectedTrackID: Int?
 
-    func selectFirst() {
+    public init() {}
+
+    public func selectFirst() {
         selectedTrackID = tracks.first?.id
     }
 
     /// Selects an id no track has → `selectedTrackID` dangles → the keyed
     /// invariant `tracks.contains { $0.id == selectedTrackID! }` fails →
     /// defaultFails.
-    func selectGhost() {
+    public func selectGhost() {
         selectedTrackID = 999
     }
 }

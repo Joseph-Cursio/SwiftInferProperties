@@ -44,13 +44,15 @@ public enum ViewModelVerifyInteractionPipeline {
     /// - `userModuleName`: `nil` (inlined — model in the verifier target) or the
     ///   module to `import` (imported — model in a path-dependency product).
     ///   Must match the runner's workdir shape.
+    /// - `exercisedWhen`: see `ViewModelActionSequenceStubEmitter.Inputs`.
     public static func verify(
         candidate: ViewModelCandidate,
         predicate: String,
         sourceFiles: [CorpusPackager.SourceFile],
         workdir: URL,
         runner: VerifyRunner,
-        userModuleName: String? = nil
+        userModuleName: String? = nil,
+        exercisedWhen: String? = nil
     ) -> StepResult {
         // Gate 1 — the verifier must construct `Type()`.
         if case let .requiresArguments(fields) = candidate.constructibility {
@@ -68,7 +70,8 @@ public enum ViewModelVerifyInteractionPipeline {
                     typeName: candidate.typeName,
                     userModuleName: userModuleName,
                     predicate: predicate,
-                    actions: candidate.actions
+                    actions: candidate.actions,
+                    exercisedWhen: exercisedWhen
                 )
             )
         } catch {

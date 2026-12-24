@@ -21,28 +21,71 @@ enum ViewModelVerifyInteractionSurvey {
     struct Entry: Equatable, Sendable {
         let typeName: String
         let family: String
+        /// The state field checked, where a model can have several (its selections).
+        var subject: String?
         let result: ViewModelVerifyInteractionPipeline.StepResult
     }
 
-    /// One (family name, resolved predicate) per invariant a candidate exposes.
-    /// A `nil` predicate means the family doesn't apply — omitted, not surveyed.
-    static func resolvedFamilies(for candidate: ViewModelCandidate) -> [(family: String, predicate: String)] {
-        let raw: [(String, String?)] = [
-            ("referential-integrity", ViewModelRefintResolver.resolve(candidate)?.predicate),
+    /// Run a predicate, or say why there is none to run.
+    enum CheckAction: Equatable {
+        case verify(predicate: String, exercisedWhen: String?)
+        case skip(reason: String)
+    }
+
+    /// One invariant a candidate exposes, and what to do about it.
+    struct FamilyCheck: Equatable {
+        let family: String
+        var subject: String?
+        let action: CheckAction
+    }
+
+    /// The checks a candidate exposes. A family that doesn't apply is omitted.
+    ///
+    /// Referential integrity gets one entry per selection field, so a model with
+    /// `selectedAlbumID` and `selectedTrackID` can't pass on the strength of one.
+    ///
+    /// `identifiable` is required, with no default: without one
+    /// `ViewModelRefintResolver` ignores a selected ID, and this survey once left
+    /// it out and said nothing (#756).
+    static func familyChecks(
+        for candidate: ViewModelCandidate,
+        identifiable: IdentifiableResolver
+    ) -> [FamilyCheck] {
+        let refint = ViewModelRefintResolver.checks(candidate, identifiable: identifiable).map { check in
+            switch check {
+            case let .check(resolved):
+                FamilyCheck(
+                    family: "referential-integrity",
+                    subject: resolved.selectionField,
+                    action: .verify(predicate: resolved.predicate, exercisedWhen: resolved.exercisedWhen)
+                )
+
+            case let .declined(selectionField, reason):
+                FamilyCheck(
+                    family: "referential-integrity",
+                    subject: selectionField,
+                    action: .skip(reason: reason)
+                )
+            }
+        }
+        let others: [(String, String?)] = [
             ("cardinality", ViewModelCardinalityResolver.resolve(candidate)),
             ("biconditional", ViewModelBiconditionalResolver.resolve(candidate)),
             ("conservation", ViewModelConservationResolver.resolve(candidate)),
         ]
-        return raw.compactMap { family, predicate in
-            predicate.map { (family, $0) }
+        return refint + others.compactMap { family, predicate in
+            predicate.map { FamilyCheck(family: family, action: .verify(predicate: $0, exercisedWhen: nil)) }
         }
     }
 
     /// Verify every resolvable (candidate × family) through the M1′ pipeline.
     /// Deterministic order: candidate name, then family. `userModuleName` is
     /// forwarded to the pipeline (`nil` inlined / a module for imported).
+    /// `identifiable` classifies the collections' element types — build it from
+    /// the type declarations of the sources the candidates came from.
     static func run(
         candidates: [ViewModelCandidate],
+        identifiable: IdentifiableResolver,
         sourceFiles: [CorpusPackager.SourceFile],
         workdir: URL,
         runner: ViewModelVerifyInteractionPipeline.VerifyRunner,
@@ -50,16 +93,26 @@ enum ViewModelVerifyInteractionSurvey {
     ) -> [Entry] {
         var entries: [Entry] = []
         for candidate in candidates.sorted(by: { $0.typeName < $1.typeName }) {
-            for (family, predicate) in resolvedFamilies(for: candidate) {
-                let result = ViewModelVerifyInteractionPipeline.verify(
-                    candidate: candidate,
-                    predicate: predicate,
-                    sourceFiles: sourceFiles,
-                    workdir: workdir,
-                    runner: runner,
-                    userModuleName: userModuleName
-                )
-                entries.append(Entry(typeName: candidate.typeName, family: family, result: result))
+            for check in familyChecks(for: candidate, identifiable: identifiable) {
+                let result: ViewModelVerifyInteractionPipeline.StepResult
+                switch check.action {
+                case let .skip(reason):
+                    result = .skipped(reason: reason)
+
+                case let .verify(predicate, exercisedWhen):
+                    result = ViewModelVerifyInteractionPipeline.verify(
+                        candidate: candidate,
+                        predicate: predicate,
+                        sourceFiles: sourceFiles,
+                        workdir: workdir,
+                        runner: runner,
+                        userModuleName: userModuleName,
+                        exercisedWhen: exercisedWhen
+                    )
+                }
+                entries.append(Entry(
+                    typeName: candidate.typeName, family: check.family, subject: check.subject, result: result
+                ))
             }
         }
         return entries
@@ -84,6 +137,8 @@ enum ViewModelVerifyInteractionSurvey {
     ) throws -> String {
         let candidates = try ViewModelDiscoverer.discover(directory: sourceDirectory)
         guard !candidates.isEmpty else { return "" }
+        // Declarations only — no verdict is read, so no construction table is built.
+        let typeDecls = try FunctionScanner.scanTypeDecls(directory: sourceDirectory)
         let product = PackageProductResolver.libraryProduct(
             exposingModule: userModuleName,
             packageRoot: packageRoot
@@ -92,12 +147,16 @@ enum ViewModelVerifyInteractionSurvey {
             packagePath: packageRoot,
             productNames: [product]
         )
+        // SwiftPM names a package by its directory, so a workdir named after the module
+        // collides with a user package whose folder is too (`Shop/Sources/Shop`), and
+        // every build fails with "product 'Shop' … not found". Hence the suffix.
         let workdir = workdirRoot
             .appendingPathComponent(".swiftinfer")
             .appendingPathComponent("vm-verify-workdir")
-            .appendingPathComponent(userModuleName.replacingOccurrences(of: ".", with: "_"))
+            .appendingPathComponent(userModuleName.replacingOccurrences(of: ".", with: "_") + "-verifier")
         let entries = run(
             candidates: candidates,
+            identifiable: IdentifiableResolver(typeDecls: typeDecls),
             sourceFiles: [],
             workdir: workdir,
             runner: runner ?? ViewModelVerifyInteractionPipeline.importedRunner(userPackage: userPackage),
@@ -146,7 +205,8 @@ enum ViewModelVerifyInteractionSurvey {
     /// `referentialIntegrity`, `conservation` and `biconditional` may each
     /// surface *several* suggestions for one candidate, while the resolvers
     /// return at most one predicate per family — so `(type, family)` does not
-    /// identify an invariant. Recording under an ambiguous key would attach a
+    /// identify an invariant. (Referential integrity checks each selection and
+    /// names it in `Entry.subject`, which does.) Recording under an ambiguous key would attach a
     /// measured verdict to a law that was never run, promoting it to
     /// `.verified` on someone else's evidence. Withholding under-claims; the
     /// alternative over-claims, and only one of those is recoverable.
@@ -163,9 +223,16 @@ enum ViewModelVerifyInteractionSurvey {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: 0))
                 continue
             }
-            let matches = ViewModelInteractionAnalyzer
-                .suggestions(for: candidate, firstSeenAt: firstSeenAt)
-                .filter { $0.family.rawValue == entry.family && $0.reducerQualifiedName == entry.typeName }
+            // `suggestions` maps `analyze` one to one, and only the latter names its subjects.
+            let matches = zip(
+                ViewModelInteractionAnalyzer.analyze(candidate),
+                ViewModelInteractionAnalyzer.suggestions(for: candidate, firstSeenAt: firstSeenAt)
+            )
+            .filter { invariant, _ in
+                invariant.family.rawValue == entry.family
+                    && (entry.subject.map { invariant.subjects == [$0] } ?? true)
+            }
+            .map(\.1)
             guard matches.count == 1, let suggestion = matches.first else {
                 out.unpairable.append(.init(typeName: entry.typeName, family: entry.family, matches: matches.count))
                 continue
@@ -212,7 +279,8 @@ enum ViewModelVerifyInteractionSurvey {
         }
         var lines = ["ViewModel interaction verify — \(target)"]
         for entry in entries {
-            lines.append("  \(entry.typeName).\(entry.family): \(verdict(entry.result))")
+            let subject = entry.subject.map { " (\($0))" } ?? ""
+            lines.append("  \(entry.typeName).\(entry.family)\(subject): \(verdict(entry.result))")
         }
         if let folded {
             if !folded.paired.isEmpty {
