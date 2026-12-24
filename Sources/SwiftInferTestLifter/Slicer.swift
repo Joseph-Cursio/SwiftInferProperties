@@ -263,12 +263,21 @@ public enum Slicer {
         let liveSeed = identifierNames(in: anchored.assertion.arguments)
         let backslice = backwardSlice(items: items, anchorIndex: anchored.index, seed: liveSeed)
         let parameterized = parameterizedValues(in: backslice.propertyRegion)
-        return SlicedTestBody(
+        var slice = SlicedTestBody(
             setup: backslice.setup,
             propertyRegion: backslice.propertyRegion,
             parameterizedValues: parameterized,
             assertion: anchored.assertion
         )
+        let outdated = outdated(
+            before: anchored.index,
+            in: items,
+            declared: ScopeNames(visibleFrom: items[anchored.index], upTo: body),
+            steps: Set(backslice.propertyRegion.compactMap { boundName(of: $0)?.name })
+        )
+        slice.outdatedNames = outdated.names
+        slice.outdatedStatements = outdated.statements
+        return slice
     }
 
     // MARK: - Backward slice
@@ -313,7 +322,7 @@ public enum Slicer {
         return SliceResult(setup: setup, propertyRegion: propertyRegion)
     }
 
-    private struct BoundName {
+    struct BoundName {
         let name: String
         let initializer: ExprSyntax?
     }
@@ -324,7 +333,7 @@ public enum Slicer {
     /// falls through to setup, which means the slicer will conservatively
     /// drop a statement that should arguably be in the slice. Acceptable
     /// for M1's round-trip target which never produces tuple bindings.
-    private static func boundName(of item: CodeBlockItemSyntax) -> BoundName? {
+    static func boundName(of item: CodeBlockItemSyntax) -> BoundName? {
         guard case .decl(let decl) = item.item,
               let varDecl = decl.as(VariableDeclSyntax.self),
               let firstBinding = varDecl.bindings.first,

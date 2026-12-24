@@ -53,8 +53,8 @@ public enum AsymmetricAssertionDetector {
         // and a law the repo's own suite refutes kept being promoted (road test §10.4).
         // Substituting once here rather than teaching six matchers about variables keeps the
         // widening in one place and reaches detectors added later.
-        let bindings = LocalBindingResolver.bindings(in: slice.propertyRegion)
-        let preconditions = slice.setup + slice.propertyRegion
+        let bindings = LocalBindingResolver.bindings(in: slice.currentBindings)
+        let preconditions = slice.currentPreconditions
         var detections: [DetectedAsymmetricAssertion] = []
         for substitutions in LocalBindingResolver.leavingInputsNamed(bindings) {
             let resolved = AssertionInvocation(
@@ -160,13 +160,11 @@ public enum AsymmetricAssertionDetector {
               let outerName = outerCall.calledExpression.trailingIdentifierName,
               let outerArg = outerCall.arguments.first?.expression,
               let innerCall = outerArg.as(FunctionCallExprSyntax.self),
-              let innerName = innerCall.calledExpression.trailingIdentifierName,
-              outerName == innerName,
+              innerCall.appliesSameFunction(as: outerCall),
               let innerArg = innerCall.arguments.first?.expression,
               let innerInput = innerArg.as(DeclReferenceExprSyntax.self),
               let singleCall = single.as(FunctionCallExprSyntax.self),
-              let singleName = singleCall.calledExpression.trailingIdentifierName,
-              singleName == outerName,
+              singleCall.appliesSameFunction(as: outerCall),
               let singleArg = singleCall.arguments.first?.expression,
               let singleInput = singleArg.as(DeclReferenceExprSyntax.self),
               singleInput.baseName.text == innerInput.baseName.text else {
@@ -186,8 +184,7 @@ public enum AsymmetricAssertionDetector {
         guard let leftCall = pair.lhs.as(FunctionCallExprSyntax.self),
               let rightCall = pair.rhs.as(FunctionCallExprSyntax.self),
               let leftName = leftCall.calledExpression.trailingIdentifierName,
-              let rightName = rightCall.calledExpression.trailingIdentifierName,
-              leftName == rightName,
+              leftCall.appliesSameOperation(as: rightCall),
               leftCall.arguments.count == 2,
               rightCall.arguments.count == 2,
               let leftA = leftCall.arguments.first?.expression.as(DeclReferenceExprSyntax.self),

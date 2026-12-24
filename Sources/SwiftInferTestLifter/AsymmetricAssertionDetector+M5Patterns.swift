@@ -79,8 +79,7 @@ extension AsymmetricAssertionDetector {
         rightCall: FunctionCallExprSyntax
     ) -> ConclusionShape? {
         guard let leftCallee = leftCall.calledExpression.trailingIdentifierName,
-              let rightCallee = rightCall.calledExpression.trailingIdentifierName,
-              leftCallee == rightCallee,
+              leftCall.appliesSameFunction(as: rightCall),
               let leftArg = leftCall.arguments.first?.expression
                 .as(DeclReferenceExprSyntax.self),
               let rightArg = rightCall.arguments.first?.expression

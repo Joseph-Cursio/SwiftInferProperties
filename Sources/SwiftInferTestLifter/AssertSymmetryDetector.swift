@@ -58,7 +58,8 @@ public struct DetectedCommutativity: Equatable, Sendable {
 /// **Invariants** — all three required for detection:
 /// - **Single-callee**: both call sites must reference the same `f`.
 ///   Different callees (`f(a, b) == g(b, a)`) aren't a commutativity
-///   claim, they're an unrelated equality.
+///   claim, they're an unrelated equality. The labels, the trailing
+///   closures and, for `f(a, b)`, the receivers must match too.
 /// - **Distinct-argument**: the two argument identifier names must
 ///   differ (`a != b` by name). `f(a, a) == f(a, a)` is a tautology
 ///   carrying no commutativity evidence and must not detect.
@@ -79,7 +80,7 @@ public enum AssertSymmetryDetector {
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
             return [explicit]
         }
         return []
@@ -177,7 +178,7 @@ public enum AssertSymmetryDetector {
     ) -> DetectedCommutativity? {
         guard let lhsPair = extractCommutativityPair(from: lhs),
               let rhsPair = extractCommutativityPair(from: rhs),
-              lhsPair.calleeName == rhsPair.calleeName,
+              lhs.appliesSameOperation(as: rhs),
               lhsPair.leftArgName != lhsPair.rightArgName,
               lhsPair.leftArgName == rhsPair.rightArgName,
               lhsPair.rightArgName == rhsPair.leftArgName else {

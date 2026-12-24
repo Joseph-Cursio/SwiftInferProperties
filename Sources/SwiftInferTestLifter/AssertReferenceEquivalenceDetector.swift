@@ -85,7 +85,7 @@ public enum AssertReferenceEquivalenceDetector {
               let (lhs, rhs) = equalityOperands(of: assertion) else {
             return []
         }
-        let bindings = slice.propertyRegion.bindingInitializers()
+        let bindings = slice.currentBindings.bindingInitializers()
         guard let left = resolve(lhs, bindings: bindings),
               let right = resolve(rhs, bindings: bindings),
               left.callee != right.callee else {

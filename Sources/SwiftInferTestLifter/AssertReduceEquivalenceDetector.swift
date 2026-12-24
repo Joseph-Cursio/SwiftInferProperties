@@ -53,7 +53,7 @@ public enum AssertReduceEquivalenceDetector {
         if let collapsed = detectCollapsed(assertion: assertion) {
             return [collapsed]
         }
-        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.propertyRegion) {
+        if let explicit = detectExplicit(assertion: assertion, propertyRegion: slice.currentBindings) {
             return [explicit]
         }
         return []

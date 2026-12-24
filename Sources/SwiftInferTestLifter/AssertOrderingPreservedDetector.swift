@@ -34,6 +34,11 @@ import SwiftSyntax
 /// **Single-callee invariant.** The conclusion's `f(a)` and `f(b)`
 /// reference the same `f`. `f(a) <= g(b)` is rejected (different
 /// callees aren't monotonic; that's a different relationship).
+/// Their labels, other arguments and receivers must match too:
+/// `scale(a, by: 2) <= scale(b, by: 3)` is about two functions.
+///
+/// **Current-precondition invariant.** `a < b` counts only while neither
+/// value may have changed since (`SlicedTestBody.currentPreconditions`).
 ///
 /// **Distinct-argument invariant.** The two argument identifiers are
 /// textually distinct (`a` vs `b`). `f(a) <= f(a)` (no precondition
@@ -51,16 +56,11 @@ public enum AssertOrderingPreservedDetector {
         guard let conclusion = slice.assertion else {
             return []
         }
-        // Walk setup + propertyRegion looking for a precondition `a < b`
-        // statement that pairs with the terminal `f(a) <= f(b)`
-        // conclusion. Setup is the typical home (the precondition
-        // doesn't bind anything in the live set so the slicer routes
-        // it there); propertyRegion is checked too in case future
-        // slicer changes pull it into the slice.
-        let candidates = slice.setup + slice.propertyRegion
+        // Setup is the typical home of the precondition: it binds nothing the
+        // assertion depends on, so the slicer routes it there.
         guard let detected = detectFromConclusion(
             conclusion: conclusion,
-            candidatePreconditions: candidates
+            candidatePreconditions: slice.currentPreconditions
         ) else {
             return []
         }
@@ -147,8 +147,7 @@ public enum AssertOrderingPreservedDetector {
         rightCall: FunctionCallExprSyntax
     ) -> ConclusionShape? {
         guard let leftCallee = leftCall.calledExpression.trailingIdentifierName,
-              let rightCallee = rightCall.calledExpression.trailingIdentifierName,
-              leftCallee == rightCallee,
+              leftCall.appliesSameFunction(as: rightCall),
               let leftArgExpr = leftCall.arguments.first?.expression,
               let rightArgExpr = rightCall.arguments.first?.expression,
               let leftArg = leftArgExpr.as(DeclReferenceExprSyntax.self),
