@@ -215,6 +215,8 @@ extension StrategistDispatchEmitter {
                 print("VERIFY_DEFAULT_INPUT: \\(value) | operand: \\(operand)")
                 print("VERIFY_DEFAULT_FORWARD: \\(onceResult)")
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceResult)")
+                print("VERIFY_DEFAULT_VALUE_SOURCE: \\(String(reflecting: value))")
+                print("VERIFY_DEFAULT_OPERAND_SOURCE: \\(String(reflecting: operand))")
                 exit(1)
             }
         }

@@ -24,6 +24,13 @@ struct ValueSemanticVerifyReportTests {
         #expect(out == "swift-infer verify-value-semantics: no value-semantics candidates found in MyKit.\n")
     }
 
+    @Test func reproOnSeveralLinesStaysOnOne() {
+        let out = ValueSemanticVerifyReport.render(
+            results: [result("LeakyStore", .confirmedLeak(repro: "a\nb"))], moduleName: "MyKit"
+        )
+        #expect(out.contains(#"      "a\nb""#), "\(out)")
+    }
+
     @Test func groupsByStatusWithLeaksLeadingAndRepro() throws {
         let out = ValueSemanticVerifyReport.render(
             results: [

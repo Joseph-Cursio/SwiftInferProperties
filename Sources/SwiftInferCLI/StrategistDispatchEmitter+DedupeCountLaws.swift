@@ -52,10 +52,13 @@ extension StrategistDispatchEmitter {
             let value = defaultGenerator.run(using: &companionRng)
             if let element = value.first(where: { applyOnce([$0]).count != 1 }) {
                 companionC1Failed = true
+                // Called before the prints: what the subject logs must not land between two markers,
+                // where it would be read as part of the first one's value.
+                let output = applyOnce([element])
                 print("VERIFY_DEFAULT_LAW_C1_RESULT: FAIL")
                 print("VERIFY_DEFAULT_LAW_C1_TRIAL: \\(trial)")
                 print("VERIFY_DEFAULT_LAW_C1_INPUT: \\([element])")
-                print("VERIFY_DEFAULT_LAW_C1_OUTPUT: \\(applyOnce([element]))")
+                print("VERIFY_DEFAULT_LAW_C1_OUTPUT: \\(output)")
             }
         }
         if !companionC1Failed { print("VERIFY_DEFAULT_LAW_C1_RESULT: PASS") }

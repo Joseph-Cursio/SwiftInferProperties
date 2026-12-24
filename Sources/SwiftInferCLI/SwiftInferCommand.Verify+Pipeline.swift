@@ -60,10 +60,9 @@ extension SwiftInferCommand.Verify {
         let companions = VerifyResultParser.companionLaws(runOutput)
         // V1.142 — emit the regression test once; its path feeds both the
         // persisted evidence and the rendered output note.
-        let regressionPath: URL? = {
-            guard emitRegression, case let .defaultFails(detail) = parsed else { return nil }
-            return emitRegressionTest(entry: entry, detail: detail, packageRoot: packageRoot)
-        }()
+        let regressionPath = bankRefutation(
+            parsed, entry: entry, packageRoot: packageRoot, allShapes: resolved.allShapes, enabled: emitRegression
+        )
         persistSingleRun(
             parsed: parsed,
             // The RE-SCANNED entry, not `entry`: its fingerprint is the one discover checks. An

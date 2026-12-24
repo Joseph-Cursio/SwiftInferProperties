@@ -96,17 +96,23 @@ extension SwiftInferCommand.Verify {
         )
     }
 
-    /// V1.142.C — survey-mode auto-bridge (opt-in via `--emit-regression`):
-    /// write a regression test per counterexample. Off by default so a
-    /// full-index survey doesn't flood `Tests/Generated/`.
-    static func emitSurveyRegression(
+    /// V1.142.C — the auto-bridge both verify modes share (opt-in via
+    /// `--emit-regression`): write a regression test per counterexample. Off by
+    /// default so a full-index survey doesn't flood `Tests/Generated/`. A
+    /// refutation that is not banked says why on stderr.
+    @discardableResult
+    static func bankRefutation(
         _ parsed: VerifyOutcome,
         entry: SemanticIndexEntry,
         packageRoot: URL,
+        allShapes: [String: IndexedTypeShape],
         enabled: Bool
-    ) {
-        guard enabled, case let .defaultFails(detail) = parsed else { return }
-        _ = emitRegressionTest(entry: entry, detail: detail, packageRoot: packageRoot)
+    ) -> URL? {
+        guard enabled, case let .defaultFails(detail) = parsed else { return nil }
+        return emitRegressionTest(
+            entry: entry, detail: detail, packageRoot: packageRoot, allShapes: allShapes,
+            diagnostic: PrintDiagnosticOutput().writeDiagnostic
+        )
     }
 
     /// Translate the `VerifyOutcome` (from the parser) into a

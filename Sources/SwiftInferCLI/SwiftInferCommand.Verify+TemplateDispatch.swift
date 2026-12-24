@@ -200,24 +200,7 @@ extension SwiftInferCommand.Verify {
         allShapes: [String: IndexedTypeShape] = [:]
     ) throws -> VerifyStubBundle {
         let calls = try resolveFunctionCalls(for: entry)
-        // V1.149 — generator carrier is `carrierTypeName` (param `T`), distinct
-        // from `typeName` (the call-site owner `resolveFunctionCalls` already
-        // used); `?? typeName` keeps pre-v1.149 entries bit-identical.
-        // The `selfType:` overload rebinds a bare `Self` carrier to the owning
-        // type; `Self.Index` / `Self.Element` keep their curated bindings.
-        let boundCarrier = GenericBindingResolver.bound(
-            roundTripDomainCarrier(entry: entry)
-                ?? monotonicityReceiverCarrier(entry: entry)
-                ?? entry.carrierTypeName ?? entry.typeName ?? "(none)",
-            selfType: entry.typeName
-        )
-        // Homomorphism quantifies over arrays `[T]`; its composer draws arrays by
-        // wrapping an ELEMENT generator, so the generator carrier is the element
-        // type — strip the array brackets (`[Int]` → `Int`).
-        let elementCarrier = entry.templateName == "homomorphism"
-            ? arrayElementType(of: boundCarrier)
-            : boundCarrier
-        let generatorCarrier = qualifyingNestedCarrier(elementCarrier, in: allShapes)
+        let generatorCarrier = Self.generatorCarrier(for: entry, allShapes: allShapes)
         let inputs = StrategistDispatchEmitter.Inputs(
             carrier: generatorCarrier,
             typeShape: entry.typeShape,
@@ -251,7 +234,9 @@ extension SwiftInferCommand.Verify {
             forwardName: calls.rendererForwardName,
             inverseName: calls.rendererInverseName,
             carrierType: generatorCarrier,
-            operandCall: operandCallDescription(entry)
+            operandCall: operandCallDescription(entry),
+            // `dedupeMismatch` drops the order on exactly this route.
+            equality: inputs.dedupeBody?.keepsFirst == false ? .ignoringOrder : .exact
         )
         return VerifyStubBundle(source: source, rendererContext: context)
     }
@@ -280,6 +265,7 @@ extension SwiftInferCommand.Verify {
         entry: SemanticIndexEntry,
         detail: DefaultFailDetail,
         packageRoot: URL,
+        allShapes: [String: IndexedTypeShape] = [:],
         diagnostic: (String) -> Void = { _ in /* no-op */ }
     ) -> URL? {
         let autoDerivable = Set(TemplateName.regressionAutoDerivable.rawValues)
@@ -307,10 +293,39 @@ extension SwiftInferCommand.Verify {
             )
             return nil
         }
-        // Prefer the minimal (shrunk) counterexample; fall back to the first
-        // failing input when the carrier wasn't shrinkable.
-        let counterexample = detail.shrink?.minimal ?? detail.input
-        let args = ConvertCounterexampleEngine.Args(
+        let args: ConvertCounterexampleEngine.Args
+        do {
+            args = try regressionArgs(entry: entry, calls: calls, detail: detail, allShapes: allShapes)
+        } catch {
+            let reason = (error as? OperandRegressionDecline)?.reason ?? "\(error)"
+            diagnostic(
+                "note: \(entry.primaryFunctionName) was refuted, but no regression test is banked: \(reason)"
+            )
+            return nil
+        }
+        guard let stub = try? ConvertCounterexampleEngine.renderRegressionStub(args: args),
+            let path = try? ConvertCounterexampleEngine.writeRegressionStub(
+                args: args,
+                stub: stub,
+                packageRoot: packageRoot
+            ) else { return nil }
+        return path
+    }
+
+    /// The law and the values `emitRegressionTest` banks.
+    private static func regressionArgs(
+        entry: SemanticIndexEntry,
+        calls: ResolvedCalls,
+        detail: DefaultFailDetail,
+        allShapes: [String: IndexedTypeShape]
+    ) throws -> ConvertCounterexampleEngine.Args {
+        // The question the emitter and the report ask, so the banked law is the one that was checked.
+        if operandCallDescription(entry) != nil {
+            return try operandRegressionArgs(
+                entry: entry, callee: calls.rendererForwardName, detail: detail, allShapes: allShapes
+            )
+        }
+        return ConvertCounterexampleEngine.Args(
             template: entry.templateName,
             callee: calls.rendererForwardName,
             // The type the law QUANTIFIES OVER, which is the declaring type only when the forward
@@ -319,16 +334,11 @@ extension SwiftInferCommand.Verify {
             // type, so the two disagreed about the law's domain and the stub could not compile
             // (#249). #236 fixed this on the verify side and did not reach here.
             type: roundTripDomainCarrier(entry: entry) ?? entry.typeName ?? "(none)",
-            counterexample: counterexample,
+            // Prefer the minimal (shrunk) counterexample; fall back to the first
+            // failing input when the carrier wasn't shrinkable.
+            counterexample: detail.shrink?.minimal ?? detail.input,
             reverseCallee: entry.templateName == "round-trip" ? calls.rendererInverseName : nil
         )
-        guard let stub = try? ConvertCounterexampleEngine.renderRegressionStub(args: args),
-            let path = try? ConvertCounterexampleEngine.writeRegressionStub(
-                args: args,
-                stub: stub,
-                packageRoot: packageRoot
-            ) else { return nil }
-        return path
     }
 
     private static func roundTripStubBundle(

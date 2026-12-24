@@ -19,7 +19,7 @@ extension VerifyResultParser {
     static let companionLawNames = ["C1", "C2"]
 
     static func companionLaws(_ output: VerifierSubprocess.Output) -> [CompanionLawOutcome] {
-        let lines = output.stdout.split(separator: "\n").map(String.init)
+        let lines = markerLines(output.stdout)
         return companionLawNames.compactMap { law in
             companionLaw(law, prefix: "VERIFY_DEFAULT_LAW_\(law)_", in: lines)
         }
@@ -63,7 +63,7 @@ extension VerifyResultParser {
                 law: law,
                 status: .failed,
                 trial: value(forMarker: prefix + "TRIAL:", in: lines).flatMap { Int($0) },
-                input: value(forMarker: prefix + "INPUT:", in: lines),
+                input: printedValue(forMarker: prefix + "INPUT:", in: lines),
                 output: value(forMarker: prefix + "OUTPUT:", in: lines)
             )
 

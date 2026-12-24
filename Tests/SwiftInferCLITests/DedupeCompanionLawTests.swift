@@ -41,6 +41,21 @@ struct DedupeCompanionLawTests {
         #expect(companions.contains("if doubled != once {"), "keep-first: C2 as equality")
     }
 
+    /// A subject that logs would otherwise write into the value the marker before it opened.
+    @Test("no companion calls the subject once it has started printing a refutation")
+    func subjectIsNotCalledBetweenMarkers() throws {
+        let lines = try Self.stub(DedupeBody(route: .set)).components(separatedBy: "\n")
+        let printed = lines.filter { $0.contains("print(\"VERIFY_DEFAULT_LAW_") }
+        #expect(printed.count == 12)
+        #expect(!printed.contains { $0.contains("applyOnce") }, "\(printed)")
+    }
+
+    @Test("a value on several lines stays on the companion's one line")
+    func multilineValueIsOneLine() {
+        let law = CompanionLawOutcome(law: "C1", status: .failed, trial: 0, input: "[a\nb]", output: "[]")
+        #expect(law.rendered.hasSuffix(#"input [a\nb], output []"#), "\(law.rendered)")
+    }
+
     @Test("the dictionary route's C2 compares counts; a row with no route emits no companions")
     func routeShapesTheLaws() throws {
         #expect(try Self.stub(DedupeBody(route: .dictionary)).contains("if doubled.count != once.count {"))

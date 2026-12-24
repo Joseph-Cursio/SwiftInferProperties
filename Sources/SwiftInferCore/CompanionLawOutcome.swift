@@ -68,8 +68,10 @@ public struct CompanionLawOutcome: Sendable, Equatable, Codable {
 
         case .failed:
             let at = trial.map { " at trial \($0)" } ?? ""
-            let detail = [input.map { "input \($0)" }, output.map { "output \($0)" }]
-                .compactMap(\.self).joined(separator: ", ")
+            let parts = [input.map { "input \($0)" }, output.map { "output \($0)" }].compactMap(\.self)
+            // A value may span several lines, and this is one.
+            let lines = parts.joined(separator: ", ").split(separator: "\n", omittingEmptySubsequences: false)
+            let detail = lines.joined(separator: "\\n")
             return "\(law) FAILED\(at): \(statement)" + (detail.isEmpty ? "" : " — \(detail)")
         }
     }

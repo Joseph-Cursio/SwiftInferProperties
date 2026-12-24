@@ -196,7 +196,7 @@ enum ProveThenShowRenderer {
         for row in rows.sorted(by: { $0.sortKey < $1.sortKey }) {
             var line = "  ! \(row.label)"
             if let example = row.counterexample {
-                line += "   [counterexample: \(example)]"
+                line += "   [counterexample: \(VerifyResultRenderer.displayValue(example))]"
             }
             lines.append(line)
         }
@@ -222,7 +222,7 @@ enum ProveThenShowRenderer {
         for row in rows.sorted(by: { $0.sortKey < $1.sortKey }) {
             var line = "  \(marker) \(row.label)"
             if showCounterexample, let example = row.counterexample {
-                line += "   [counterexample: \(example)]"
+                line += "   [counterexample: \(VerifyResultRenderer.displayValue(example))]"
             } else if showDetail, let detail = row.detail {
                 line += "   (\(detail))"
             }

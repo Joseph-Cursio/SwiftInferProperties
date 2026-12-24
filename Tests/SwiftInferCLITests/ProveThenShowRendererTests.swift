@@ -36,6 +36,18 @@ struct ProveThenShowRendererTests {
         #expect(rendered.contains("index is empty"))
     }
 
+    @Test("a counterexample on several lines stays in its row")
+    func multilineCounterexample() {
+        for tier in [nil, "Strong"] as [String?] {
+            let row = Record(
+                identityHash: "0x1", templateName: "commutativity", primaryFunctionName: "merge(_:)",
+                carrier: "Note", outcome: .measuredDefaultFails, outcomeDetail: nil, tier: tier, counterexample: "a\nb"
+            )
+            let rendered = ProveThenShowRenderer.render([row])
+            #expect(rendered.contains(#"[counterexample: "a\nb"]"#), "\(rendered)")
+        }
+    }
+
     @Test("V1.144 — the buckets classify by outcome, with a summary tally")
     func fourBuckets() {
         let disproven = record(

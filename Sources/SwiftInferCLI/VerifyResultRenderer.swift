@@ -3,6 +3,9 @@ import Foundation
 /// Renders a `VerifyOutcome` as the human-readable report `swift-infer verify` prints.
 public enum VerifyResultRenderer {
 
+    /// How a stub compared an equation's two sides.
+    public enum Equality: Equatable, Sendable { case approximate, exact, ignoringOrder }
+
     /// Context the renderer needs to produce a human-readable line.
     /// V1.44.D adds `templateName` so the renderer can adapt the
     /// "round-trip" vs "idempotence" phrasing — `forwardName` /
@@ -20,19 +23,25 @@ public enum VerifyResultRenderer {
         /// `merge(with: operand)` when the check was `a.merge(with: b)` applied twice — see
         /// `RenderShape.operandIdempotence`. `nil` for every check on one value.
         public let operandCall: String?
+        /// The comparison the stub made. The strategist's stubs compare with `!=`; only the v1.46
+        /// floating-point ones use `isApproximatelyEqual`. The carrier does not decide it: a
+        /// `Double` drawn for a method on another type goes through the strategist.
+        public let equality: Equality
 
         public init(
             templateName: String,
             forwardName: String,
             inverseName: String,
             carrierType: String,
-            operandCall: String? = nil
+            operandCall: String? = nil,
+            equality: Equality = .approximate
         ) {
             self.templateName = templateName
             self.forwardName = forwardName
             self.inverseName = inverseName
             self.carrierType = carrierType
             self.operandCall = operandCall
+            self.equality = equality
         }
     }
 
