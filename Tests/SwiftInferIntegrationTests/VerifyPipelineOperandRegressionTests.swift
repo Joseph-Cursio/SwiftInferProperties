@@ -68,14 +68,10 @@ struct VerifyPipelineOperandRegressionTests {
         )
         #expect(record.outcome == .measuredDefaultFails, "\(record.outcomeDetail ?? "")")
 
-        let generated = root.appendingPathComponent("Tests/Generated/SwiftInfer/idempotence")
-        let names = try FileManager.default.contentsOfDirectory(atPath: generated.path)
-        let written = try String(
-            contentsOf: generated.appendingPathComponent(try #require(names.first)), encoding: .utf8
-        )
-        try Self.adopt(written, in: root)
+        let written = try WrittenRegressionTests.adopt(in: root, module: Self.module)
+        #expect(written.count == 1)
 
-        let refuted = try Self.swiftTest(root)
+        let refuted = try WrittenRegressionTests.run(root)
         #expect(refuted.contains("Build complete!"), "\(written)\n\(refuted)")
         #expect(refuted.contains("Expectation failed: "), "\(written)\n\(refuted)")
         #expect(refuted.contains("value.merge(with: operand).merge(with: operand)"), "\(refuted)")
@@ -84,43 +80,8 @@ struct VerifyPipelineOperandRegressionTests {
         try Self.absorbing.write(
             to: root.appendingPathComponent("Sources/\(Self.module)/Bag.swift"), atomically: true, encoding: .utf8
         )
-        let fixed = try Self.swiftTest(root)
+        let fixed = try WrittenRegressionTests.run(root)
         #expect(fixed.contains("Test run with 1 test") && fixed.contains("passed"), "\(fixed)")
         #expect(!fixed.contains("Expectation failed"), "\(fixed)")
-    }
-
-    /// What the file's header tells its reader to do: move it into a test target and add the import.
-    private static func adopt(_ written: String, in root: URL) throws {
-        let tests = root.appendingPathComponent("Tests/\(module)Tests")
-        try FileManager.default.createDirectory(at: tests, withIntermediateDirectories: true)
-        try "@testable import \(module)\n\(written)\n".write(
-            to: tests.appendingPathComponent("Regression.swift"), atomically: true, encoding: .utf8
-        )
-        try """
-        // swift-tools-version: 6.1
-        import PackageDescription
-        let package = Package(
-            name: "\(module)", platforms: [.macOS(.v14)],
-            products: [.library(name: "\(module)", targets: ["\(module)"])],
-            targets: [
-                .target(name: "\(module)"),
-                .testTarget(name: "\(module)Tests", dependencies: ["\(module)"]),
-            ]
-        )
-        """.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-    }
-
-    /// `swift test`'s output, both streams: the build's errors and the run's failures.
-    private static func swiftTest(_ root: URL) throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["swift", "test", "--package-path", root.path]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(data: data, encoding: .utf8) ?? ""
     }
 }

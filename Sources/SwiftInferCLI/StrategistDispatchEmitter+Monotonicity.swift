@@ -178,6 +178,7 @@ extension StrategistDispatchEmitter {
                 print("VERIFY_DEFAULT_INPUT: (\\(valueA), \\(valueB))")
                 print("VERIFY_DEFAULT_FORWARD: \\(resultA)")
                 print("VERIFY_DEFAULT_INVERSE: \\(resultB)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: (valueA, valueB)))")
         \(shrink)
                 exit(1)
             }

@@ -4,23 +4,6 @@ import SwiftInferTemplates
 /// What `emitRegressionTest` banks for a law with a second value, `a.merge(b).merge(b) == a.merge(b)`.
 extension SwiftInferCommand.Verify {
 
-    /// Why an operand-law refutation is not banked.
-    enum OperandRegressionDecline: Error, Equatable {
-        case valuesNotPrinted
-        case notWritable(String)
-
-        var reason: String {
-            switch self {
-            case .valuesNotPrinted:
-                return "the verifier did not print its two values as source."
-
-            case let .notWritable(value):
-                return "its counterexample cannot be written as Swift source: "
-                    + VerifyResultRenderer.displayValue(value)
-            }
-        }
-    }
-
     /// `ConvertCounterexampleEngine`'s arguments for a refuted operand law, both values included.
     static func operandRegressionArgs(
         entry: SemanticIndexEntry,
@@ -28,15 +11,12 @@ extension SwiftInferCommand.Verify {
         detail: DefaultFailDetail,
         allShapes: [String: IndexedTypeShape]
     ) throws -> ConvertCounterexampleEngine.Args {
-        guard let printed = detail.operandValues else { throw OperandRegressionDecline.valuesNotPrinted }
+        guard let printed = detail.operandValues else { throw RegressionDecline.valuesNotPrinted }
         let carrier = generatorCarrier(for: entry, allShapes: allShapes)
-        var shapes = allShapes
-        // An index from before `typeShapes` carries only the entry's own shape.
-        if shapes[carrier] == nil { shapes[carrier] = entry.typeShape }
-        let writer = CounterexampleSource(shapes: shapes)
+        let writer = regressionWriter(entry: entry, carrier: carrier, allShapes: allShapes)
         func source(_ value: String) throws -> String {
             guard let expression = writer.expression(for: value, ofType: carrier) else {
-                throw OperandRegressionDecline.notWritable(value)
+                throw RegressionDecline.notWritable(value)
             }
             return expression
         }

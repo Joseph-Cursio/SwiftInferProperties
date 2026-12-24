@@ -17,6 +17,7 @@ extension StrategistDispatchEmitter {
                     print("VERIFY_DEFAULT_INPUT: \\(collisionValue)")
                     print("VERIFY_DEFAULT_FORWARD: \\(collisionOnce)")
                     print("VERIFY_DEFAULT_INVERSE: \\(collisionTwice)")
+                    print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: collisionValue))")
                     exit(1)
                 }
         """

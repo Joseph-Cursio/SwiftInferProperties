@@ -45,7 +45,8 @@ struct StrategistDispatchEmitterCodableTests {
         let source = try emit(carrier: "Int")
         #expect(source.contains("VERIFY_DEFAULT_RESULT: PASS"))
         #expect(source.contains("VERIFY_DEFAULT_RESULT: FAIL"))
-        #expect(source.contains("VERIFY_DEFAULT_DECODED"))
+        #expect(source.contains("VERIFY_DEFAULT_FORWARD: \\(encodedText)"))
+        #expect(source.contains("VERIFY_DEFAULT_INVERSE: \\(decoded)"))
         #expect(source.contains("codec threw"))
         #expect(source.contains("exit(1)"))
     }

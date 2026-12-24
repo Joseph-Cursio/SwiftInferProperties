@@ -47,11 +47,21 @@ public extension LiftedTestEmitter {
     /// Regression-stub for idempotence. Body asserts
     /// `f(f(value)) == f(value)` for the user-supplied counterexample
     /// `inputSource` interpreted at type `typeName`.
+    ///
+    /// `call` says how the function is called; `nil` calls `funcName` as a function.
     static func idempotentRegression(
         funcName: String,
         typeName: String,
-        inputSource: String
+        inputSource: String,
+        call: LawCall? = nil
     ) -> String {
+        let law = call ?? .function(funcName)
+        if case .mutatingMethod = law {
+            return mutatingIdempotentRegression(
+                funcName: funcName, call: law, typeName: typeName, inputSource: inputSource
+            )
+        }
+        let once = law.applied(to: "value")
         let testFunctionName = "\(funcName)_isIdempotent_regression_"
             + regressionFileHash(for: inputSource)
         return makeRegressionTestStub(
@@ -59,7 +69,7 @@ public extension LiftedTestEmitter {
             inputBinding: "value",
             inputType: typeName,
             inputSource: inputSource,
-            propertyExpression: "\(funcName)(\(funcName)(value)) == \(funcName)(value)"
+            propertyExpression: "\(law.applied(to: once)) == \(once)"
         )
     }
 
@@ -89,8 +99,10 @@ public extension LiftedTestEmitter {
     static func monotonicRegression(
         funcName: String,
         tupleType: String,
-        inputSource: String
+        inputSource: String,
+        call: LawCall? = nil
     ) -> String {
+        let law = call ?? .function(funcName)
         let testFunctionName = "\(funcName)_isMonotonic_regression_"
             + regressionFileHash(for: inputSource)
         return makeRegressionTestStub(
@@ -98,7 +110,7 @@ public extension LiftedTestEmitter {
             inputBinding: "pair",
             inputType: tupleType,
             inputSource: inputSource,
-            propertyExpression: "\(funcName)(pair.0) <= \(funcName)(pair.1)"
+            propertyExpression: "\(law.applied(to: "pair.0")) <= \(law.applied(to: "pair.1"))"
         )
     }
 
@@ -107,8 +119,10 @@ public extension LiftedTestEmitter {
     static func commutativeRegression(
         funcName: String,
         tupleType: String,
-        inputSource: String
+        inputSource: String,
+        call: LawCall? = nil
     ) -> String {
+        let law = call ?? .function(funcName)
         let testFunctionName = "\(funcName)_isCommutative_regression_"
             + regressionFileHash(for: inputSource)
         return makeRegressionTestStub(
@@ -117,7 +131,7 @@ public extension LiftedTestEmitter {
             inputType: tupleType,
             inputSource: inputSource,
             propertyExpression:
-                "\(funcName)(pair.0, pair.1) == \(funcName)(pair.1, pair.0)"
+                "\(law.applied(to: "pair.0", "pair.1")) == \(law.applied(to: "pair.1", "pair.0"))"
         )
     }
 
@@ -127,8 +141,12 @@ public extension LiftedTestEmitter {
     static func associativeRegression(
         funcName: String,
         tripleType: String,
-        inputSource: String
+        inputSource: String,
+        call: LawCall? = nil
     ) -> String {
+        let law = call ?? .function(funcName)
+        let left = law.applied(to: law.applied(to: "triple.0", "triple.1"), "triple.2")
+        let right = law.applied(to: "triple.0", law.applied(to: "triple.1", "triple.2"))
         let testFunctionName = "\(funcName)_isAssociative_regression_"
             + regressionFileHash(for: inputSource)
         return makeRegressionTestStub(
@@ -136,9 +154,7 @@ public extension LiftedTestEmitter {
             inputBinding: "triple",
             inputType: tripleType,
             inputSource: inputSource,
-            propertyExpression:
-                "\(funcName)(\(funcName)(triple.0, triple.1), triple.2) == "
-                + "\(funcName)(triple.0, \(funcName)(triple.1, triple.2))"
+            propertyExpression: "\(left) == \(right)"
         )
     }
 

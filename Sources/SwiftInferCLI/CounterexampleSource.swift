@@ -46,19 +46,32 @@ struct CounterexampleSource {
         if let dictionary = type.as(DictionaryTypeSyntax.self) {
             return writeDictionary(value, key: dictionary.key, value: dictionary.value)
         }
+        if let tuple = type.as(TupleTypeSyntax.self) { return writeTuple(value, types: tuple.elements.map(\.type)) }
         if let identifier = type.as(IdentifierTypeSyntax.self), let clause = identifier.genericArgumentClause {
             let arguments = clause.arguments.compactMap { $0.argument.as(TypeSyntax.self) }
-            switch (identifier.name.text, arguments.count) {
-            case ("Optional", 1): return writeOptional(value, wrapped: arguments[0])
-            case ("Array", 1): return writeArray(value, element: arguments[0])
-            case ("Set", 1): return writeSet(value, element: arguments[0])
-            case ("Dictionary", 2): return writeDictionary(value, key: arguments[0], value: arguments[1])
-            default: return nil
-            }
+            return writeGeneric(value, name: identifier.name.text, arguments: arguments)
         }
         let name = type.trimmedDescription
         return writeScalar(value, typeName: name.hasPrefix("Swift.") ? String(name.dropFirst(6)) : name)
             ?? writeNominal(value)
+    }
+
+    private func writeGeneric(_ value: ExprSyntax, name: String, arguments: [TypeSyntax]) -> String? {
+        guard let first = arguments.first, let last = arguments.last else { return nil }
+        switch (name, arguments.count) {
+        case ("Optional", 1): return writeOptional(value, wrapped: first)
+
+        case ("Set", 1): return writeSet(value, element: first)
+
+        case ("Array", 1), ("OrderedSet", 1), ("Deque", 1): return writeArray(value, element: first)
+
+        case ("Dictionary", 2), ("OrderedDictionary", 2): return writeDictionary(value, key: first, value: last)
+
+        // swift-numerics prints one as `(1.0, 2.0)`, and as `inf` when it is not finite.
+        case ("Complex", 1): return writeTuple(value, types: [first, first]).map { "Complex\($0)" }
+
+        default: return nil
+        }
     }
 
     // MARK: - Standard library values
@@ -108,6 +121,12 @@ struct CounterexampleSource {
               call.calledExpression.trimmedDescription == callee,
               call.arguments.count == 1, let argument = call.arguments.first, argument.label == nil else { return nil }
         return argument.expression
+    }
+
+    private func writeTuple(_ value: ExprSyntax, types: [TypeSyntax]) -> String? {
+        guard let tuple = value.as(TupleExprSyntax.self), tuple.elements.count == types.count else { return nil }
+        let written = zip(tuple.elements, types).compactMap { write($0.expression, as: $1) }
+        return written.count == types.count ? "(\(written.joined(separator: ", ")))" : nil
     }
 
     private func writeArray(_ value: ExprSyntax, element: TypeSyntax) -> String? {

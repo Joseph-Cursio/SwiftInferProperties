@@ -164,6 +164,7 @@ enum CollisionPass {
                 print("VERIFY_DEFAULT_INPUT: (\\(lhs), \\(rhs))")
                 print("VERIFY_DEFAULT_FORWARD: \\(lhsResult)")
                 print("VERIFY_DEFAULT_INVERSE: \\(rhsResult)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: (lhs, rhs)))")
                 exit(1)
             }
         }
@@ -193,6 +194,7 @@ enum CollisionPass {
                 print("VERIFY_DEFAULT_INPUT: (\\(aValue), \\(bValue), \\(cValue))")
                 print("VERIFY_DEFAULT_FORWARD: \\(leftResult)")
                 print("VERIFY_DEFAULT_INVERSE: \\(rightResult)")
+                print("VERIFY_DEFAULT_INPUT_SOURCE: \\(String(reflecting: (aValue, bValue, cValue)))")
                 exit(1)
             }
         }
