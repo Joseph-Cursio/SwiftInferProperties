@@ -114,10 +114,18 @@ struct ViewModelPartialCoverageTests {
     @Test("an action the stub can't call is left out by name, and never written into the stub", arguments: [
         ("public func act() { Task { await finish() } }\nprivate func finish() async { isLoading = true }",
          "act (starts a Task)"),
+        ("public func act() { finish(); Task { [weak self] in self?.finish() } }\n"
+            + "private func finish() { isLoading = true }", "act (starts a Task)"),
         ("func act() { finish() }\nprivate func finish() { isLoading = true }", "act (not public)"),
         ("@MainActor public func act() { finish() }\nprivate func finish() { isLoading = true }", "act (@MainActor)"),
         ("public func act(then done: @escaping () -> Void) { finish() }\nprivate func finish() { isLoading = true }",
          "act (non-generatable payload)"),
+        ("@AudioActor public func act() { finish() }\nprivate func finish() { isLoading = true }",
+         "act (on a global actor)"),
+        ("@available(*, unavailable) public func act() { finish() }\nprivate func finish() { isLoading = true }",
+         "act (unavailable)"),
+        ("#if os(iOS)\npublic func act() { finish() }\n#endif\nprivate func finish() { isLoading = true }",
+         "act (not compiled in this build)"),
         ("public enum Mode { case on }\npublic func act(_ mode: Mode) { finish() }\n"
             + "private func finish() { isLoading = true }", "act (non-generatable payload)"),
     ])

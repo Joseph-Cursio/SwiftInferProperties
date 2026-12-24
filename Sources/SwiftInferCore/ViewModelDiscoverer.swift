@@ -167,8 +167,7 @@ public enum ViewModelDiscoverer {
         into table: inout [String: RawTypeInfo]
     ) {
         let tree = Parser.parse(source: source)
-        let converter = SourceLocationConverter(fileName: file, tree: tree)
-        let visitor = ViewModelDiscoveryVisitor(file: file, converter: converter)
+        let visitor = ViewModelDiscoveryVisitor(file: file, tree: tree)
         visitor.walk(tree)
         for (typeName, partial) in visitor.collected {
             table[typeName, default: RawTypeInfo()].merge(partial)
@@ -294,8 +293,14 @@ public enum ViewModelDiscoverer {
                 || found.isCalled(by: method.signals, in: method.file)
         }
         let taskStarters = ReachedMethods(among: methods, where: startsTask)
+        // `#if os(iOS) … #else …` around two versions of one method is one action, and nothing is left out.
+        func hasCompiledTwin(_ method: RawMethod) -> Bool {
+            method.obstacles.contains(.notCompiled) && methods.contains {
+                $0.name == method.name && $0.parameters == method.parameters && !$0.obstacles.contains(.notCompiled)
+            }
+        }
         return methods
-            .filter { !$0.isPrivate && mutators.actions.contains($0.name) }
+            .filter { !$0.isPrivate && mutators.actions.contains($0.name) && !hasCompiledTwin($0) }
             .map { method in
                 // An `async` action isn't driven without a claim that its timing is settled.
                 let isRacy = !method.isAsync && startsTask(method, taskStarters)

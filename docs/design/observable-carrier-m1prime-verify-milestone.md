@@ -168,13 +168,26 @@ Two findings the diff surfaced:
 > taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
 > rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
 >
-> **An action the verifier can't call is named, and never written into the stub.** Three reasons join
-> `async`, `throws` and `non-generatable payload`. `starts a Task`: it changes state in a `Task`, or on
-> a dispatch queue, that it doesn't wait for, so checking the state on return races that work.
-> `not public`: the survey imports the module. `@MainActor`: the stub's dispatcher is nonisolated. The
-> stub declares a case only for the actions it drives, because one it can't spell, such as an
-> `@escaping` closure or a nested type, stopped the whole model from building. Work handed to any other
-> escaping closure, such as a completion handler, isn't recognised as unfinished.
+> **An action the verifier can't call is named, and never written into the stub.** These reasons join
+> `async`, `throws` and `non-generatable payload`:
+>
+> - `starts a Task`: it changes state in a `Task`, or on a dispatch queue, that it doesn't wait for, so
+>   checking the state on return races that work. Inside a task, `self?`, `self!`, subscripts, optional
+>   chains and `inout` are looked through too, since a write missed there makes the verdict vary.
+> - `not public`: the survey imports the module.
+> - `@MainActor` or `on a global actor`, by the method's own attribute or its extension's: the stub's
+>   dispatcher is nonisolated. The method's own `nonisolated` wins.
+> - `unavailable`, or `not compiled in this build` for a method in an `#if` branch that a macOS build
+>   leaves out.
+>
+> The stub declares a case only for the actions it drives, because one it can't spell, such as an
+> `@escaping` closure or a nested type, stopped the whole model from building.
+>
+> **Not recognised.** Two shapes can still make a verdict vary: a task that changes state only through a
+> property's setter or observer, and work handed to another escaping closure, such as a completion
+> handler. Four can still stop the build: a `@MainActor` class, `@MainActor` inherited from a protocol, an
+> `#if` the scan can't decide (`canImport(UIKit)`), and an async `@MainActor` `@ClockDeterministic` method
+> on a class that isn't `Sendable`.
 >
 > **Still not found, so neither driven nor named:** a change made only through a subscript
 > (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a

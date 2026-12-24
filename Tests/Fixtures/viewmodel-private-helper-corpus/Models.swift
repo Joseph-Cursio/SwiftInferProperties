@@ -54,7 +54,8 @@ public final class ObstaclePlaylistModel: ObservableObject, @unchecked Sendable 
     }
 
     public func clearLater() {
-        Task { await self.clearSlowly() }
+        clear()
+        Task { [weak self] in await self?.clearSlowly() }
     }
 
     func clearInternally() {

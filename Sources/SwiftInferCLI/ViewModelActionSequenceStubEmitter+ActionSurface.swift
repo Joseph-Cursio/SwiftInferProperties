@@ -25,9 +25,10 @@ extension ViewModelActionSequenceStubEmitter {
         private static func reasonUncallable(_ action: ViewModelAction, isImported: Bool) -> String? {
             if let effect = ViewModelActionEnumEmitter.skipReason(for: action) { return effect.rawValue }
             // A model compiled into the stub's own target is called without an import.
-            let order: [ViewModelActionObstacle] = isImported
-                ? [.startsTask, .notPublic, .mainActor] : [.startsTask, .mainActor]
-            return order.first(where: action.obstacles.contains)?.rawValue
+            let order: [ViewModelActionObstacle] = [
+                .notCompiled, .unavailable, .startsTask, .notPublic, .mainActor, .globalActor,
+            ]
+            return order.first { action.obstacles.contains($0) && (isImported || $0 != .notPublic) }?.rawValue
         }
 
         /// Payload-free, or one raw scalar the kit can draw.
