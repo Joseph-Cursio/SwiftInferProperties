@@ -70,15 +70,15 @@ public enum InteractionVerifyOutcomeParser {
         public let failingSequenceIndex: Int?
 
         /// Cycle 136 — which Action cases the run explored, and which it
-        /// left out (Phase B non-constructible composition cases).
-        /// `nil` = not yet stamped (pre-`foldPartialExplorationDisclosure`).
-        /// Its excluded count is carried into
+        /// left out (Phase B non-constructible composition cases) or tried
+        /// only in part. `nil` = not yet stamped
+        /// (pre-`foldPartialExplorationDisclosure`). Its count is carried into
         /// `VerifyEvidence.excludedActionCount` so the discover-side fold can
         /// gate the cycle-135 Finding-G pin-overrule on full coverage.
         public let coverage: ActionCoverage?
 
         /// `0` = full coverage; `nil` = not yet stamped.
-        public var excludedActionCount: Int? { coverage?.excluded.count }
+        public var excludedActionCount: Int? { coverage?.notFullyTried }
 
         /// Set only when `outcome` came from a non-zero exit; `nil` otherwise.
         public let trapOrigin: TrapOrigin?

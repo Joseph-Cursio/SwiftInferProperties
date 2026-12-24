@@ -58,6 +58,9 @@ PROVEN — surface these (verified by an executed property test)
   ✓ idempotence  NavFeature.reduce
 ```
 
+An action sent in one fixed form only is named too: `partly tried: loaded (only .failure)` means
+the run never sent `.loaded(.success(_))`.
+
 Read such a row as "no counterexample among the actions it tried". `swift-infer docc` doesn't
 publish it.
 

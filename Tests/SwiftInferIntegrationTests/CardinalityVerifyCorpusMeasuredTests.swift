@@ -16,6 +16,10 @@ import Testing
 ///     Action carries a non-constructible `received(Data)` case → PARTIAL
 ///     coverage (`excludedActionCount == 1`) → the pin is NOT overruled →
 ///     stays `.possible`. The coverage gate, not the bothPass, decides.
+///   - **InboxFeature** — BREAKS the mutex, in the one branch of a `Result`
+///     payload no run ever sends. It passes with nothing excluded, so the
+///     coverage gate has to count a partly tried action too → stays
+///     `.possible`, and `docc` leaves it out.
 ///   - **LeakyFeature** — does NOT enforce the mutex (the cardinality false
 ///     positive) → `measured-defaultFails` → suppressed.
 ///
@@ -48,24 +52,26 @@ struct CardinalityVerifyCorpusMeasuredTests {
         // Cycle 141 — widened to 5 reducers: + SheetRouterFeature
         // (Optional-presentation, mutex → full-coverage bothPass → Verified)
         // and PopoverFeature (3 Optional fields, no mutex → defaultFails).
-        #expect(summary.contains("Identities: 5 (--family cardinality)"))
-        #expect(summary.contains("3 measured-bothPass"))
+        // InboxFeature (a `Result` whose `.success` is never sent) makes 6.
+        #expect(summary.contains("Identities: 6 (--family cardinality)"))
+        #expect(summary.contains("4 measured-bothPass"))
         #expect(summary.contains("2 measured-defaultFails"))
         // DrawerFeature discloses its excluded case (partial exploration);
         // the full-coverage reducers disclose nothing.
         #expect(summary.contains("explored 3 of 4 action types (excluded: received)"))
+        #expect(summary.contains("explored 3 of 3 action types (partly tried: loaded (only .failure))"))
 
-        // Evidence: 5 records; the coverage field distinguishes full vs
+        // Evidence: 6 records; the coverage field distinguishes full vs
         // partial — the gate the overrule reads.
         let stored = VerifyEvidenceStore.load(startingFrom: root)
-        #expect(stored.log.records.count == 5)
-        #expect(stored.log.records.filter { $0.outcome == .measuredBothPass }.count == 3)
+        #expect(stored.log.records.count == 6)
+        #expect(stored.log.records.filter { $0.outcome == .measuredBothPass }.count == 4)
         #expect(stored.log.records.filter { $0.outcome == .measuredDefaultFails }.count == 2)
         let bothPass = stored.log.records.filter { $0.outcome == .measuredBothPass }
         // Full-coverage (0 excluded) bothPasses (Router, SheetRouter) and the
-        // partial one (1 excluded, Drawer).
-        #expect(bothPass.contains { $0.excludedActionCount == 0 })
-        #expect(bothPass.contains { $0.excludedActionCount == 1 })
+        // partial ones (Drawer excludes a case, Inbox tries one in part).
+        #expect(bothPass.filter { $0.excludedActionCount == 0 }.count == 2)
+        #expect(bothPass.filter { $0.excludedActionCount == 1 }.count == 2)
 
         // Payoff: discover folds the evidence through the cycle-135 overrule.
         let discovered = try SwiftInferCommand.DiscoverInteraction.runPipeline(
@@ -83,6 +89,10 @@ struct CardinalityVerifyCorpusMeasuredTests {
         // DrawerFeature: partial bothPass → stays Possible (not promoted).
         #expect(discovered.contains("(Possible)"))
         #expect(discovered.contains("isShowingMenu"))
+        // InboxFeature: every case was sent, one of them only as `.failure`.
+        let inbox = discovered.components(separatedBy: "[Interaction-Invariant Suggestion]")
+            .first { $0.contains("isShowingInbox") }
+        #expect(inbox?.contains("(Possible)") == true)
         // The false positives are suppressed (their flags absent).
         #expect(!discovered.contains("isShowingBanner"))          // LeakyFeature
         #expect(!discovered.contains("activePopover"))            // PopoverFeature

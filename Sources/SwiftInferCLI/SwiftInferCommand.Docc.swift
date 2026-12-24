@@ -120,7 +120,7 @@ public extension SwiftInferCommand {
 
         static func withheldNote(_ lines: [String]) -> String {
             let noun = lines.count == 1 ? "invariant" : "invariants"
-            return (["Left out \(lines.count) \(noun) that passed without trying every action:"]
+            return (["Left out \(lines.count) \(noun) that passed without fully trying every action:"]
                 + lines.map { "  \($0)" })
                 .joined(separator: "\n")
         }
