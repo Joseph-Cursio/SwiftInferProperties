@@ -153,6 +153,7 @@ public enum AssertAfterTransformDetector {
               let outerArg = outerCall.consumedValueExpression,
               let innerCall = outerArg.as(FunctionCallExprSyntax.self),
               !outerCall.readsOffValue(answeredBy: innerCall),
+              !outerCall.writesToFirstArgument,
               let forwardName = innerCall.calledExpression.trailingIdentifierName,
               let innerArg = innerCall.consumedValueExpression,
               let inputText = innerArg.stableValueReferenceText,
@@ -178,10 +179,9 @@ public enum AssertAfterTransformDetector {
         assertion: AssertionInvocation,
         propertyRegion: [CodeBlockItemSyntax]
     ) -> DetectedRoundTrip? {
-        guard assertion.kind == .xctAssertEqual,
-              assertion.arguments.count == 2,
-              let lhsRef = assertion.arguments[0].as(DeclReferenceExprSyntax.self),
-              let rhsRef = assertion.arguments[1].as(DeclReferenceExprSyntax.self) else {
+        guard let operands = assertion.equatedOperands,
+              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
+              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
         let bindings = propertyRegion.bindingInitializers()
@@ -220,6 +220,7 @@ public enum AssertAfterTransformDetector {
               let intermediateInit = bindings[intermediateRef.baseName.text],
               let innerCall = intermediateInit.as(FunctionCallExprSyntax.self),
               !outerCall.readsOffValue(answeredBy: innerCall),
+              !outerCall.writesToFirstArgument,
               let forwardName = innerCall.calledExpression.trailingIdentifierName,
               let inputArg = innerCall.consumedValueExpression,
               let inputRef = inputArg.as(DeclReferenceExprSyntax.self),

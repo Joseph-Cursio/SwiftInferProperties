@@ -95,6 +95,21 @@ public struct AssertionInvocation {
         self.arguments = arguments
         self.location = location
     }
+
+    /// The two sides of `XCTAssertEqual(lhs, rhs)` or `#expect(lhs == rhs)`, for a detector that then
+    /// looks up what each side is bound to.
+    var equatedOperands: (lhs: ExprSyntax, rhs: ExprSyntax)? {
+        switch kind {
+        case .xctAssertEqual:
+            return arguments.count == 2 ? (arguments[0], arguments[1]) : nil
+
+        case .expectMacro:
+            return arguments.first?.equalityOperands
+
+        default:
+            return nil
+        }
+    }
 }
 
 /// The result of `Slicer.slice(_:)` — partitions a test method body

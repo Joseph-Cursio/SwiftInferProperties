@@ -68,6 +68,17 @@ extension FunctionCallExprSyntax {
         guard let name = named.trailingIdentifierName else { return true }
         return name != "self" && name.first?.isUppercase != true
     }
+
+    /// Whether this call's first argument is where it writes, rather than what it reads:
+    /// `data.copyBytes(to: buffer)`, `value.encode(to: encoder)`, `text.write(into: file)`.
+    ///
+    /// A backward function reads what the forward one made. swift-foundation allocates a buffer of
+    /// `size` bytes, copies into it and expects `size` bytes copied, which has the shape
+    /// `copyBytes(allocate(size)) == size` and is no round trip.
+    var writesToFirstArgument: Bool {
+        guard let label = arguments.first?.label?.text else { return false }
+        return label == "to" || label == "into"
+    }
 }
 
 extension ExprSyntax {

@@ -55,9 +55,8 @@ public struct DetectedIdempotence: Equatable, Sendable {
 /// the doubled side and is rejected at the first guard (the "doubled"
 /// side's argument isn't a function call).
 ///
-/// **Out of scope for M2.1:** `#expect(once == twice)` explicit form
-/// (mirrors M1.3's posture — explicit form supports `XCTAssertEqual`
-/// only); receivers swapping mid-chain; side-effecting transforms.
+/// **Out of scope for M2.1:** receivers swapping mid-chain;
+/// side-effecting transforms.
 public enum AssertAfterDoubleApplyDetector {
 
     /// Idempotence (`f(f(x)) == f(x)`) asserted by `slice`, collapsed or across three lines.
@@ -168,10 +167,9 @@ public enum AssertAfterDoubleApplyDetector {
         assertion: AssertionInvocation,
         propertyRegion: [CodeBlockItemSyntax]
     ) -> DetectedIdempotence? {
-        guard assertion.kind == .xctAssertEqual,
-              assertion.arguments.count == 2,
-              let lhsRef = assertion.arguments[0].as(DeclReferenceExprSyntax.self),
-              let rhsRef = assertion.arguments[1].as(DeclReferenceExprSyntax.self) else {
+        guard let operands = assertion.equatedOperands,
+              let lhsRef = operands.lhs.as(DeclReferenceExprSyntax.self),
+              let rhsRef = operands.rhs.as(DeclReferenceExprSyntax.self) else {
             return nil
         }
         let bindings = propertyRegion.bindingInitializers()

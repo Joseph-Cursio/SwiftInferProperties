@@ -81,7 +81,7 @@ Feature: Which test assertions TestLifter reads as a round trip
 
   Rule: Or each step can have a `let` of its own
 
-    Scenario: Two bindings, then XCTAssertEqual
+    Scenario: Two bindings, then XCTAssertEqual or `#expect`
       Given the test file:
         """swift
         final class CoderTests: XCTestCase {
@@ -97,25 +97,18 @@ Feature: Which test assertions TestLifter reads as a round trip
             XCTAssertEqual(original, recovered)
           }
         }
-        """
-      Then TestLifter reads these round trips:
-        | test              | forward | backward |
-        | testRoundTrip     | encode  | decode   |
-        | testOriginalFirst | encode  | decode   |
 
-    # §7.3 names the shape without tying it to XCTest, and the shape in one assertion is read with either. Should this be
-    # read too?
-    @undecided
-    Scenario: The same two bindings aren't read when `#expect` compares them
-      Given the test file:
-        """swift
         @Test func roundTrip() {
           let encoded = encode(original)
           let recovered = decode(encoded)
           #expect(recovered == original)
         }
         """
-      Then TestLifter reads no round trip
+      Then TestLifter reads these round trips:
+        | test              | forward | backward |
+        | testRoundTrip     | encode  | decode   |
+        | testOriginalFirst | encode  | decode   |
+        | roundTrip         | encode  | decode   |
 
     # §7.3 names only "collapsed and explicit two-binding shapes", and this is between them. Should it be read?
     @undecided
