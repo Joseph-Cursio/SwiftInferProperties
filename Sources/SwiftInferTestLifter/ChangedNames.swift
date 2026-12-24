@@ -24,9 +24,13 @@ final class ChangedNames: SyntaxVisitor {
     /// Names that some method is called on.
     private(set) var called: Set<String> = []
 
-    /// The call that makes a step of the law, which is let off: `wire.unpacked()` in
-    /// `let back = wire.unpacked()`, when the assertion depends on `back`.
-    private var step: SyntaxIdentifier?
+    /// The calls that make a step of the law, which are let off: `wire.unpacked()` in
+    /// `let back = wire.unpacked()`, and both calls in `let sum = xs.reversed().reduce(0, add)`, when
+    /// the assertion depends on `back` and `sum`.
+    private var steps: Set<SyntaxIdentifier> = []
+
+    /// The names that each closure around the current node has for itself.
+    private var closureNames: [Set<String>] = []
 
     /// The names `item` may change, given the names that are `var`s.
     ///
@@ -37,7 +41,7 @@ final class ChangedNames: SyntaxVisitor {
         isStep: Bool
     ) -> Set<String> {
         let visitor = ChangedNames(viewMode: .sourceAccurate)
-        visitor.step = isStep ? item.boundCall?.id : nil
+        visitor.steps = isStep ? item.boundCalls : []
         visitor.walk(item)
         return visitor.assigned.union(visitor.called.intersection(variables))
     }
@@ -45,37 +49,76 @@ final class ChangedNames: SyntaxVisitor {
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
         let elements = Array(node.elements)
         for (index, element) in elements.enumerated().dropFirst() where element.assigns {
-            assigned.formUnion(elements[index - 1].rootNames)
+            assigned.formUnion(outside(elements[index - 1].rootNames))
         }
         return .visitChildren
     }
 
     override func visit(_ node: InfixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.operator.assigns { assigned.formUnion(node.leftOperand.rootNames) }
+        if node.operator.assigns { assigned.formUnion(outside(node.leftOperand.rootNames)) }
         return .visitChildren
     }
 
     override func visit(_ node: InOutExprSyntax) -> SyntaxVisitorContinueKind {
-        assigned.formUnion(node.expression.rootNames)
+        assigned.formUnion(outside(node.expression.rootNames))
         return .visitChildren
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.id != step, let base = node.calledExpression.as(MemberAccessExprSyntax.self)?.base {
-            called.formUnion(base.rootNames)
+        if !steps.contains(node.id), let base = node.calledExpression.as(MemberAccessExprSyntax.self)?.base {
+            called.formUnion(outside(base.rootNames))
         }
         return .visitChildren
+    }
+
+    override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+        closureNames.append(node.ownNames)
+        return .visitChildren
+    }
+
+    override func visitPost(_: ClosureExprSyntax) {
+        closureNames.removeLast()
+    }
+
+    /// `names` without a closure's own: in `pack(value) { $0.strict = true }`, `$0` is nothing that
+    /// the test can compare.
+    private func outside(_ names: Set<String>) -> Set<String> {
+        closureNames.reduce(names) { $0.subtracting($1) }.filter { !$0.hasPrefix("$") }
     }
 }
 
 private extension CodeBlockItemSyntax {
 
-    /// `wire.unpacked()` in `let back = try wire.unpacked()`.
-    var boundCall: FunctionCallExprSyntax? {
+    /// The call that `let back = try wire.unpacked()` binds, and any that it is chained on.
+    var boundCalls: Set<SyntaxIdentifier> {
         guard let binding = item.as(VariableDeclSyntax.self)?.bindings.first,
-              var value = binding.initializer?.value else { return nil }
+              var value = binding.initializer?.value else { return [] }
         while let tried = value.as(TryExprSyntax.self) { value = tried.expression }
-        return value.as(FunctionCallExprSyntax.self)
+        var calls: Set<SyntaxIdentifier> = []
+        while let call = value.as(FunctionCallExprSyntax.self) {
+            calls.insert(call.id)
+            guard let base = call.calledExpression.as(MemberAccessExprSyntax.self)?.base else { break }
+            value = base
+        }
+        return calls
+    }
+}
+
+private extension ClosureExprSyntax {
+    /// The closure's parameters, and the names its own statements bind.
+    var ownNames: Set<String> {
+        var names = Set(statements.compactMap { Slicer.boundName(of: $0)?.name })
+        switch signature?.parameterClause {
+        case .simpleInput(let parameters):
+            names.formUnion(parameters.map(\.name.text))
+
+        case .parameterClause(let clause):
+            names.formUnion(clause.parameters.map { ($0.secondName ?? $0.firstName).text })
+
+        case nil:
+            break
+        }
+        return names
     }
 }
 
@@ -85,14 +128,18 @@ private extension ExprSyntax {
     var assigns: Bool {
         if self.is(AssignmentExprSyntax.self) { return true }
         guard let text = self.as(BinaryOperatorExprSyntax.self)?.operator.text else { return false }
-        return text.hasSuffix("=") && !["==", "!=", "<=", ">=", "===", "!==", "~="].contains(text)
+        let comparisons = ["==", "!=", "<=", ">=", "===", "!==", "~=", ".==", ".!=", ".<=", ".>="]
+        return text.hasSuffix("=") && !comparisons.contains(text)
     }
 
     /// The names a place starts from: `back` in `back.items[0]`, `back?.stamp` and `back!.stamp`, both
-    /// names in `(back, rest)`.
+    /// names in `(back, rest)`. In `self.size` it is `size`, which the test may also call just that.
     var rootNames: Set<String> {
         if let name = self.as(DeclReferenceExprSyntax.self) { return [name.baseName.text] }
-        if let member = self.as(MemberAccessExprSyntax.self) { return member.base?.rootNames ?? [] }
+        if let member = self.as(MemberAccessExprSyntax.self) {
+            guard let base = member.base else { return [] }
+            return base.trimmedDescription == "self" ? [member.declName.baseName.text] : base.rootNames
+        }
         if let element = self.as(SubscriptCallExprSyntax.self) { return element.calledExpression.rootNames }
         if let optional = self.as(OptionalChainingExprSyntax.self) { return optional.expression.rootNames }
         if let forced = self.as(ForceUnwrapExprSyntax.self) { return forced.expression.rootNames }

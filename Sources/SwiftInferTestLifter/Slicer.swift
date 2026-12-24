@@ -269,11 +269,14 @@ public enum Slicer {
             parameterizedValues: parameterized,
             assertion: anchored.assertion
         )
-        slice.outdatedNames = outdatedNames(
+        let outdated = outdated(
             before: anchored.index,
             in: items,
+            variables: declaredVariables(in: body),
             steps: Set(backslice.propertyRegion.compactMap { boundName(of: $0)?.name })
         )
+        slice.outdatedNames = outdated.names
+        slice.outdatedStatements = outdated.statements
         return slice
     }
 

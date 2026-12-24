@@ -48,6 +48,8 @@ extension SlicedTestBody {
             }
         )
         slice.outdatedNames = outdatedNames
+        // By identity, which a rewritten statement loses. An `a < b` is in `setup`, which isn't.
+        slice.outdatedStatements = outdatedStatements
         return slice
     }
 }
