@@ -95,6 +95,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
                 .attributeName.trimmedDescription == "ObservationIgnored"
         }
         for binding in node.bindings {
+            recordSetter(of: binding, in: typeName)
             guard Self.isStored(binding),
                   let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else {
                 continue
@@ -114,6 +115,20 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             )
         }
         return .skipChildren
+    }
+
+    /// What assigning the property runs besides storing the value: its
+    /// `set` / `_modify`, or its `willSet` / `didSet`.
+    private func recordSetter(of binding: PatternBindingSyntax, in typeName: String) {
+        guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+              case let .accessors(accessors)? = binding.accessorBlock?.accessors else { return }
+        for accessor in accessors
+        where ["set", "_modify", "willSet", "didSet"].contains(accessor.accessorSpecifier.text) {
+            guard let body = accessor.body else { continue }
+            collected[typeName, default: RawTypeInfo()].setters.append(
+                RawSetter(property: name, file: file, signals: ViewModelMethodBodyWalker.signals(for: body))
+            )
+        }
     }
 
     override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {

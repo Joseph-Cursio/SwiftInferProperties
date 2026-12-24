@@ -168,9 +168,19 @@ Two findings the diff surfaced:
 > taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
 > rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
 >
-> **Still not found, so neither driven nor named:** a change made only through a subscript
-> (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a
-> property's setter or observer, or a method inherited from a superclass or a protocol extension.
+> **Writes other than `field = value` are found since 2026-12-24.** Discovery missed a write through a
+> subscript or an optional chain (`items[0] = x`, `groups[key]?.append(x)`, `draft?.title = x`),
+> anything on an optional self (`self?.apply()`), state passed inout (`&items`), and assigning a
+> property whose setter or observer writes state. A method that only returns a closure is not an action
+> on the strength of what the closure would do. Older evidence needs the same re-run.
+>
+> **Still not found, so neither driven nor named,** measured on 23 local repositories (141 view models)
+> and declined on population:
+>
+> - a method passed as a value (`forEach(apply)`) or a tuple assignment (`(a, b) = (b, a)`): 0 new actions;
+> - an inherited method: 6 models, all in one class hierarchy of one repository, and none inheriting
+>   from a protocol extension. A superclass method can't name the subclass's own fields, which are the
+>   only ones an invariant on the subclass is about, so it could break one only by calling an override.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no

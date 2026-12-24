@@ -1,20 +1,21 @@
 import SwiftSyntax
 
-/// PROTOTYPE — the raw mutation signals collected from a single method
-/// body, resolved against the enclosing type's stored fields in a second
+/// PROTOTYPE — the raw mutation signals collected from a single method or
+/// accessor body, resolved against the enclosing type's stored fields in a second
 /// pass (`ViewModelDiscoverer`). Kept signature-light: which identifiers
 /// the body *assigns to*, which identifiers it calls a *mutator* on, and
 /// which *self-methods* it calls (for transitive action detection).
 struct ViewModelMethodSignals: Equatable {
-    /// Root identifiers on the left of an assignment (`x = …`, `x += …`):
-    /// `self.foo = y` and `foo = y` both record `foo`.
+    /// Root identifiers on the left of an assignment (`x = …`, `x += …`) or
+    /// passed inout: `self.foo = y`, `foo[i].bar = y`, `foo?.bar = y` and
+    /// `load(into: &foo)` all record `foo`.
     var assignedRoots: Set<String> = []
     /// Receivers of a mutating member call (`foo.removeAll()`,
     /// `self.foo.append(…)` record `foo`).
     var mutatorCallReceivers: Set<String> = []
-    /// Names of same-object method calls (`bar(…)` / `self.bar(…)` record
-    /// `bar`) — used to mark a method as an action when it drives another
-    /// action.
+    /// Names of same-object method calls (`bar(…)` / `self.bar(…)` /
+    /// `self?.bar(…)` record `bar`) — used to mark a method as an action
+    /// when it drives another action.
     var calledMethodNames: Set<String> = []
 }
 
@@ -34,7 +35,7 @@ enum ViewModelMutatorNames {
     ]
 }
 
-/// PROTOTYPE — walks one method body collecting `ViewModelMethodSignals`.
+/// PROTOTYPE — walks one method or accessor body collecting `ViewModelMethodSignals`.
 /// Single recursive pass; the parser leaves operators unfolded, so
 /// assignments surface as `SequenceExprSyntax` containing an
 /// `AssignmentExprSyntax` (`=`) or a compound-assign `BinaryOperatorExprSyntax`
@@ -67,9 +68,8 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
                let receiver = Self.rootIdentifier(of: base) {
                 // `foo.removeAll()` — foo is mutated.
                 signals.mutatorCallReceivers.insert(receiver)
-            } else if let base = member.base,
-                      base.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" {
-                // `self.bar(…)` — a same-object method call.
+            } else if let base = member.base, Self.isSelf(base) {
+                // `self.bar(…)` / `self?.bar(…)` — a same-object method call.
                 signals.calledMethodNames.insert(methodName)
             }
         } else if let ref = callee.as(DeclReferenceExprSyntax.self) {
@@ -81,7 +81,36 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         return .visitChildren
     }
 
+    override func visit(_ node: InOutExprSyntax) -> SyntaxVisitorContinueKind {
+        if let root = Self.rootIdentifier(of: node.expression) {
+            signals.assignedRoots.insert(root)
+        }
+        return .visitChildren
+    }
+
+    /// A closure the body returns hasn't run when the method ends, so what it
+    /// would change is no change made by the method.
+    override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+        Self.isReturned(node) ? .skipChildren : .visitChildren
+    }
+
     // MARK: - Helpers
+
+    /// `return { … }`, or a closure that is the last line of the method. One
+    /// returned from inside another closure belongs to that closure instead.
+    private static func isReturned(_ closure: ClosureExprSyntax) -> Bool {
+        var statement = closure.parent
+        if statement?.is(ReturnStmtSyntax.self) == true { statement = statement?.parent }
+        guard let item = statement?.as(CodeBlockItemSyntax.self) else { return false }
+        if closure.parent?.is(ReturnStmtSyntax.self) == false,
+           item.parent?.as(CodeBlockItemListSyntax.self)?.last?.id != item.id { return false }
+        var ancestor = item.parent
+        while let node = ancestor {
+            if node.is(ClosureExprSyntax.self) { return false }
+            ancestor = node.parent
+        }
+        return true
+    }
 
     /// `true` for a plain `=` (`AssignmentExprSyntax`) or a compound
     /// assign (`+=`, `-=`, `*=`, …) — but NOT a comparison (`==`, `!=`,
@@ -97,14 +126,20 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
     /// The leftmost stored-field-relevant identifier of an expression.
     /// `foo` → `foo`; `self.foo` → `foo`; `self.foo.bar` → `foo`;
     /// `foo.bar` → `foo`; bare `self` / implicit-member `.x` → `nil`.
+    /// A subscript, `?` or `!` on the way is looked through, since writing
+    /// past one writes the field it is applied to: `foo[i]?.bar` → `foo`.
     static func rootIdentifier(of expr: ExprSyntax) -> String? {
+        if let subscripted = expr.as(SubscriptCallExprSyntax.self) {
+            return rootIdentifier(of: subscripted.calledExpression)
+        }
+        if let wrapped = unwrapped(expr) { return rootIdentifier(of: wrapped) }
         if let ref = expr.as(DeclReferenceExprSyntax.self) {
             let name = ref.baseName.text
             return name == "self" ? nil : name
         }
         if let member = expr.as(MemberAccessExprSyntax.self) {
             guard let base = member.base else { return nil }
-            if base.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" {
+            if isSelf(base) {
                 return member.declName.baseName.text
             }
             return rootIdentifier(of: base)
@@ -112,7 +147,18 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         return nil
     }
 
-    /// Run the walker over a method body and return the collected signals.
+    /// `self`, `self?` or `self!`.
+    private static func isSelf(_ expr: ExprSyntax) -> Bool {
+        if let wrapped = unwrapped(expr) { return isSelf(wrapped) }
+        return expr.as(DeclReferenceExprSyntax.self)?.baseName.text == "self"
+    }
+
+    /// The `foo` of `foo?` or `foo!`.
+    private static func unwrapped(_ expr: ExprSyntax) -> ExprSyntax? {
+        expr.as(OptionalChainingExprSyntax.self)?.expression ?? expr.as(ForceUnwrapExprSyntax.self)?.expression
+    }
+
+    /// Run the walker over a method or accessor body and return the collected signals.
     static func signals(for body: CodeBlockSyntax) -> ViewModelMethodSignals {
         let walker = ViewModelMethodBodyWalker()
         walker.walk(body)

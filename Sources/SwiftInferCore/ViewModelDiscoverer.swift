@@ -12,6 +12,7 @@ struct RawTypeInfo {
     var declLocation: SourceLocation?
     var rawFields: [RawStoredField] = []
     var methods: [RawMethod] = []
+    var setters: [RawSetter] = []
     /// Parameters of each declared initializer — drives the zero-arg
     /// constructibility gate (a parameterized init suppresses the
     /// synthesized `init()`) and dependency-faking construction.
@@ -32,6 +33,7 @@ struct RawTypeInfo {
         classLocation = classLocation ?? other.classLocation
         rawFields.append(contentsOf: other.rawFields)
         methods.append(contentsOf: other.methods)
+        setters.append(contentsOf: other.setters)
         declaredInits.append(contentsOf: other.declaredInits)
         inheritedTypeNames.append(contentsOf: other.inheritedTypeNames)
     }
@@ -76,6 +78,14 @@ struct RawMethod: Equatable {
     let signals: ViewModelMethodSignals
 }
 
+/// The code that assigning `property` runs: a computed property's setter, or
+/// a stored one's observer. A method can change state through it alone.
+struct RawSetter: Equatable {
+    let property: String
+    let file: String
+    let signals: ViewModelMethodSignals
+}
+
 /// PROTOTYPE — SwiftSyntax pass that recognises SwiftUI MVVM view models
 /// (`@Observable` macro or `: ObservableObject`) and emits each as a
 /// `ViewModelCandidate`: its stored properties (State) + its
@@ -94,11 +104,12 @@ struct RawMethod: Equatable {
 /// elsewhere.
 ///
 /// **Action heuristic (two-pass).** A method is an action if it mutates
-/// state directly (assigns a stored field, or calls a curated mutator on
-/// one) OR transitively (calls another action, or a private helper that
-/// changes state). A private method is never an action itself, since nothing
-/// outside its file can call it. Pure queries (no
-/// mutation, e.g. computed-value helpers) are excluded. This is a
+/// state directly (assigns a stored field, calls a curated mutator on one, or
+/// passes one inout) OR transitively (calls another action or a private helper
+/// that changes state, or assigns a property whose setter or observer does). A
+/// private method is never an action itself, since nothing outside its file can
+/// call it. Pure queries (no mutation, e.g. computed-value helpers) are
+/// excluded. This is a
 /// prototype heuristic — body-level data-flow, not type-checked — and
 /// stays conservative + curated like the algebraic vocabulary lists.
 public enum ViewModelDiscoverer {
@@ -180,7 +191,9 @@ public enum ViewModelDiscoverer {
             // an injected dependency or a transient `@ObservationIgnored`
             // flag is reconfiguration / bookkeeping, not a state transition.
             let storedNames = Set(state.map(\.name))
-            let actions = resolveActions(methods: info.methods, storedNames: storedNames)
+            let actions = resolveActions(
+                methods: info.methods, setters: info.setters, storedNames: storedNames
+            )
             candidates.append(
                 ViewModelCandidate(
                     location: location,
@@ -250,24 +263,29 @@ public enum ViewModelDiscoverer {
     /// action alphabet resolution for VIPER/MVP roles.
     static func resolveActions(
         methods: [RawMethod],
+        setters: [RawSetter],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        func directlyMutates(_ method: RawMethod) -> Bool {
-            !method.signals.assignedRoots.isDisjoint(with: storedNames)
-                || !method.signals.mutatorCallReceivers.isDisjoint(with: storedNames)
+        func writes(_ signals: ViewModelMethodSignals, anyOf properties: Set<String>) -> Bool {
+            !signals.assignedRoots.isDisjoint(with: properties)
+                || !signals.mutatorCallReceivers.isDisjoint(with: properties)
         }
         // Calls are matched by name, so the two kinds stay apart: a query
         // that shares its name with a private mutator is still a query.
         var actionNames: Set<String> = []
         var helperNames: [String: Set<String>] = [:]
-        func changesState(_ method: RawMethod) -> Bool {
-            let reachable = actionNames.union(helperNames[method.file] ?? [])
-            return directlyMutates(method) || !method.signals.calledMethodNames.isDisjoint(with: reachable)
+        var properties = storedNames
+        func changesState(_ signals: ViewModelMethodSignals, in file: String) -> Bool {
+            let reachable = actionNames.union(helperNames[file] ?? [])
+            return writes(signals, anyOf: properties) || !signals.calledMethodNames.isDisjoint(with: reachable)
         }
         var changed = true
         while changed {
             changed = false
-            for method in methods where changesState(method) {
+            for setter in setters where changesState(setter.signals, in: setter.file) {
+                changed = properties.insert(setter.property).inserted || changed
+            }
+            for method in methods where changesState(method.signals, in: method.file) {
                 let isNew = method.isPrivate
                     ? helperNames[method.file, default: []].insert(method.name).inserted
                     : actionNames.insert(method.name).inserted
@@ -282,7 +300,7 @@ public enum ViewModelDiscoverer {
                     parameterTypes: method.parameterTypes,
                     isAsync: method.isAsync,
                     isThrows: method.isThrows,
-                    mutatesStateDirectly: directlyMutates(method),
+                    mutatesStateDirectly: writes(method.signals, anyOf: storedNames),
                     firstParameterLabel: method.firstParameterLabel,
                     parameters: method.parameters,
                     isClockDeterministic: method.isClockDeterministic
