@@ -158,6 +158,11 @@ public struct VerifyEvidence: Sendable, Equatable, Codable {
     /// bump).
     public let excludedActionCount: Int?
 
+    /// Whether the run is known to have tried every action. False when some were left out, and when
+    /// the count was never recorded. An algebraic law has no actions, so it is false there too:
+    /// ask only about interaction evidence.
+    public var triedEveryAction: Bool { excludedActionCount == 0 }
+
     /// Wall-clock time the verify run completed. ISO8601-encoded in
     /// JSON for human readability + cross-platform parsing.
     public let capturedAt: Date

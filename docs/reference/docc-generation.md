@@ -1,12 +1,13 @@
 # Verified-only DocC generation (`swift-infer docc`, V1.142)
 
-> **Status:** `reference` · **As of:** 2026-07-07
+> **Status:** `reference` · **As of:** 2026-12-23
 
 
 Emits DocC documentation for the properties in `.swiftinfer/index.json`, gated
 to the **verified** subset: a row is documented only when it has a
 `measured-bothPass` record in `.swiftinfer/verify-evidence.json` (joined by
-identity hash, `0x`-stripped).
+identity hash, `0x`-stripped) and, for an interaction invariant, the run tried
+every action.
 
 ## Why verified-only
 
@@ -17,7 +18,14 @@ generator documents exactly the subset the measured-verify pipeline confirmed,
 and nothing weaker. (Inferred-but-unverified rows remain visible through
 `swift-infer query` / `discover`, which are understood as candidate surfaces.)
 
-Two consequences of that principle, baked in:
+Three consequences of that principle, baked in:
+- **A partial pass is left out.** An interaction run can pass without trying
+  every action, because the verifier can't build some payloads. It is recorded
+  as `measured-bothPass` with `excludedActionCount` above 0. The generated
+  sentences are unconditional ("at most one is active at a time"), and an action
+  nobody tried may be the one that breaks them. An interaction record with no
+  count at all is left out for the same reason. Algebraic laws have no actions,
+  so a missing count means nothing there.
 - **Jargon → behavior.** `monoid` / `semilattice` labels are translated to the
   consequence a caller cares about ("argument order doesn't change the result"),
   not the algebra term.
@@ -40,6 +48,10 @@ swift-infer docc [--directory <root>] [--index-path <p>] [--evidence-path <p>]
   never the source tree. Point `--output` at a real `<Target>.docc/Extensions/`
   directory to feed the pages straight into a DocC catalog.
 - `--dry-run` lists the pages without writing.
+- Partial passes are listed on stdout with the actions they left out, so the
+  author can see why an invariant is missing from the docs. If a page from an
+  earlier run would no longer be written, a warning names it; `docc` never
+  deletes files.
 - No verified evidence → nothing is written (with a hint to run
   `swift-infer verify --all-from-index` first).
 
@@ -79,6 +91,9 @@ Behavioral properties SwiftInfer verified by executed property tests.
 ## Files / tests
 
 - `DoccPageBuilder.swift` (pure: gate, jargon mapping, grouping, render, write),
-  `SwiftInferCommand.Docc.swift` (the subcommand).
+  `SwiftInferCommand.Docc.swift` (the subcommand),
+  `VerifyEvidenceLog+PartialPasses.swift` (complete or partial, shared with
+  `report`).
 - `DoccPageBuilderTests` (10 — verified gate, both-surface mapping, grouping,
-  render, file write).
+  render, file write), `PartialPassConsumerTests` (partial passes, here and in
+  `report`, `prove-then-show` and `accept-check-interaction`).

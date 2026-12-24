@@ -1,6 +1,6 @@
 # Prove-then-show (`swift-infer prove-then-show`, V1.144)
 
-> **Status:** `reference` · **As of:** 2026-07-08
+> **Status:** `reference` · **As of:** 2026-12-23
 
 
 The one-shot **inversion of the conservative default**. Normally `discover`
@@ -45,6 +45,21 @@ interaction surveys already speak the same 5-outcome vocabulary.
 | **Disproven** | `measured-defaultFails` on a lower-confidence pick | a guess that did not survive |
 | **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
+
+**A partial pass says so.** On the interaction surface a run can pass without trying every
+action, because the verifier can't build some payloads. The row stays in Proven and names what
+was left out, and the tally counts it:
+
+```
+  Proven 2 (1 partial) · Expected-to-hold 0 · Disproven 0 · Unverifiable 0 · Inconclusive 0
+
+PROVEN — surface these (verified by an executed property test)
+  ✓ cardinality  Router.body   (partial exploration: explored 2 of 3 action types (excluded: child))
+  ✓ idempotence  NavFeature.reduce
+```
+
+Read such a row as "no counterexample among the actions it tried". `swift-infer docc` doesn't
+publish it.
 
 **Expected to hold is a VISIBILITY class, not a verdict about your code**, and the
 distinction is measured rather than cautious. `docs/plans/suspected-defect-verdict-scope.md`
@@ -137,5 +152,6 @@ step over a directory permission.
   (`Verify.runAllFromIndex`) gained a `quiet` flag + a `[SurveyRecord]` return
   so the command can render its own summary; `persistSurveyBatch` split to
   `SwiftInferCommand.Verify+AllFromIndex+Persist.swift` for the file-length cap.
-- Tests: `ProveThenShowRendererTests` (5). Verified end-to-end on the `Level`
+- Tests: `ProveThenShowRendererTests` (5), `ProveThenShowInteractionRenderTests`,
+  `PartialPassConsumerTests` (partial rows). Verified end-to-end on the `Level`
   corpus (Proven + Disproven live) and on BigInt (all Unverifiable).

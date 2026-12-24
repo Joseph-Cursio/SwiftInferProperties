@@ -3,8 +3,8 @@ import Foundation
 
 /// V1.142 — `swift-infer docc` subcommand. Emits DocC documentation for the
 /// **verified** properties in `.swiftinfer/index.json` — those with a
-/// `measured-bothPass` record in `.swiftinfer/verify-evidence.json`. See
-/// `DoccPageBuilder` for the gate rationale.
+/// `measured-bothPass` record in `.swiftinfer/verify-evidence.json` that tried
+/// every action. See `DoccPageBuilder` for the gate rationale.
 ///
 /// Non-invasive by default: writes to `.swiftinfer/docc/` (tool-owned), not
 /// the user's source tree. Point `--output` at a real `<Target>.docc/
@@ -17,7 +17,8 @@ public extension SwiftInferCommand {
             commandName: "docc",
             abstract: "Generate DocC docs for VERIFIED properties only "
                 + "(measured `bothPass` in verify-evidence). Inferred-but-unverified "
-                + "properties are never documented."
+                + "properties are never documented, nor are passes that left "
+                + "some actions untried."
         )
 
         @Option(
@@ -76,11 +77,32 @@ public extension SwiftInferCommand {
                 FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
             }
 
-            let verified = DoccPageBuilder.verifiedHashes(in: evidenceLoad.log)
+            let verified = DoccPageBuilder.verifiedHashes(in: evidenceLoad.log, index: indexLoad.index)
             let properties = DoccPageBuilder.verifiedProperties(in: indexLoad.index, verified: verified)
             let pages = DoccPageBuilder.pages(from: properties)
 
+            // Default output is tool-owned (never mutate the source tree).
+            let packageRoot = resolvedIndex.deletingLastPathComponent().deletingLastPathComponent()
+            let outputDir = output.map { URL(fileURLWithPath: $0) }
+                ?? packageRoot.appendingPathComponent(".swiftinfer/docc")
+
+            let withheld = DoccPageBuilder.withheld(in: indexLoad.index, log: evidenceLoad.log)
+            if !withheld.isEmpty {
+                print(Self.withheldNote(withheld.map(\.line)))
+                let stale = Self.stalePages(withheld: withheld.map(\.property), pages: pages, outputDir: outputDir)
+                for page in stale {
+                    FileHandle.standardError.write(Data(
+                        ("warning: \(page.path) is from an earlier run, and nothing in it would be "
+                            + "published now. Delete it.\n").utf8
+                    ))
+                }
+            }
+
             guard !pages.isEmpty else {
+                guard withheld.isEmpty else {
+                    print("Nothing else is verified, so no pages were written.")
+                    return
+                }
                 print(
                     "No verified properties to document. "
                         + "Run `swift-infer verify --all-from-index` to produce measured evidence, then re-run."
@@ -88,17 +110,33 @@ public extension SwiftInferCommand {
                 return
             }
 
-            // Default output is tool-owned (never mutate the source tree).
-            let packageRoot = resolvedIndex.deletingLastPathComponent().deletingLastPathComponent()
-            let outputDir = output.map { URL(fileURLWithPath: $0) }
-                ?? packageRoot.appendingPathComponent(".swiftinfer/docc")
-
             if dryRun {
                 print(Self.summary(properties: properties, pages: pages, outputDir: outputDir, dryRun: true))
                 return
             }
             try DoccPageBuilder.write(pages, to: outputDir)
             print(Self.summary(properties: properties, pages: pages, outputDir: outputDir, dryRun: false))
+        }
+
+        static func withheldNote(_ lines: [String]) -> String {
+            let noun = lines.count == 1 ? "invariant" : "invariants"
+            return (["Left out \(lines.count) \(noun) that passed without trying every action:"]
+                + lines.map { "  \($0)" })
+                .joined(separator: "\n")
+        }
+
+        /// Pages `docc` wrote before, about nothing it would document now. A page this run
+        /// rewrites isn't stale, and one it didn't write isn't its business.
+        static func stalePages(withheld: [DoccProperty], pages: [DoccPage], outputDir: URL) -> [URL] {
+            let current = Set(pages.map(\.fileName))
+            return DoccPageBuilder.pages(from: withheld)
+                .map(\.fileName)
+                .filter { !current.contains($0) }
+                .map { outputDir.appendingPathComponent($0) }
+                .filter {
+                    let text = try? String(contentsOf: $0, encoding: .utf8)
+                    return text?.contains(DoccPageBuilder.provenanceMarker) == true
+                }
         }
 
         static func summary(

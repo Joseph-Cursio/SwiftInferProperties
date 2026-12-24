@@ -17,7 +17,7 @@ enum ReportRenderer {
         var lines = ["SwiftInfer report  (index updated \(index.updatedAt))", ""]
         lines += algebraicSection(index.entries)
         lines += interactionSection(index.interactionEntries)
-        lines += verifySection(evidence)
+        lines += verifySection(evidence, index: index)
         lines += insightsSection(insights)
         lines.append("Detail: `swift-infer query` · `insights` · `prove-then-show`")
         return lines.joined(separator: "\n") + "\n"
@@ -45,7 +45,7 @@ enum ReportRenderer {
         ]
     }
 
-    private static func verifySection(_ evidence: VerifyEvidenceLog) -> [String] {
+    private static func verifySection(_ evidence: VerifyEvidenceLog, index: IndexStore.Index) -> [String] {
         guard !evidence.records.isEmpty else {
             return ["Measured verify — no evidence yet (run `swift-infer verify --all-from-index`)", ""]
         }
@@ -53,11 +53,19 @@ enum ReportRenderer {
             evidence.records.filter { $0.outcome == outcome }.count
         }
         let inconclusive = count(.measuredEdgeCaseAdvisory) + count(.measuredError)
+        let partial = evidence.passes(in: index).partial
+        let partialTally = partial.isEmpty ? "" : " (\(partial.count) partial)"
         var lines = [
             "Measured verify — \(evidence.records.count) record(s)",
-            "  Proven \(count(.measuredBothPass)) · Disproven \(count(.measuredDefaultFails)) "
+            "  Proven \(count(.measuredBothPass))\(partialTally) · Disproven \(count(.measuredDefaultFails)) "
                 + "· Unverifiable \(count(.architecturalCoveragePending)) · Inconclusive \(inconclusive)",
         ]
+        if !partial.isEmpty {
+            lines.append("  Partial — passed, but some actions were never tried:")
+            lines += partial
+                .sorted { $0.template < $1.template }
+                .map { "    ~ \($0.template)  \($0.identityHash)  — \($0.partialPassNote)" }
+        }
         // **Named, not counted.** `Disproven 1` was the only trace a measured refutation left
         // anywhere on a default surface, and one digit is not a finding: learning WHICH law
         // failed meant reading `.swiftinfer/verify-evidence.json` by hand. A refutation is the

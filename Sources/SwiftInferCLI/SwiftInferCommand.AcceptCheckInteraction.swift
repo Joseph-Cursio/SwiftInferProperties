@@ -278,7 +278,7 @@ public extension SwiftInferCommand {
         ) -> InteractionAcceptCheckOutcome {
             switch verifyOutcome.outcome {
             case .measuredBothPass:
-                return InteractionAcceptCheckOutcome(kind: .stillPasses, detail: "bothPass")
+                return InteractionAcceptCheckOutcome(kind: .stillPasses, detail: passDetail("bothPass", verifyOutcome))
 
             case .measuredDefaultFails:
                 return InteractionAcceptCheckOutcome(
@@ -289,7 +289,7 @@ public extension SwiftInferCommand {
             case .measuredEdgeCaseAdvisory:
                 return InteractionAcceptCheckOutcome(
                     kind: .stillPasses,
-                    detail: "edgeCaseAdvisory"
+                    detail: passDetail("edgeCaseAdvisory", verifyOutcome)
                 )
 
             case .measuredError:
@@ -304,6 +304,15 @@ public extension SwiftInferCommand {
                     detail: verifyOutcome.detail ?? "architectural-coverage-pending"
                 )
             }
+        }
+
+        /// A pass that left actions out names them here: this detail is what the row prints and
+        /// what the outcomes log keeps.
+        private static func passDetail(
+            _ outcome: String,
+            _ result: InteractionVerifyOutcomeParser.Result
+        ) -> String {
+            [outcome, result.coverage?.disclosure].compactMap(\.self).joined(separator: " — ")
         }
 
         // MARK: - Family-filter parsing

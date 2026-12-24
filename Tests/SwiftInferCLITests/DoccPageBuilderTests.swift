@@ -75,8 +75,8 @@ struct DoccPageBuilderTests {
             Self.evidence("CCCC000000000003", .measuredError),
             Self.evidence("DDDD000000000004", .measuredEdgeCaseAdvisory),
         ])
-        let verified = DoccPageBuilder.verifiedHashes(in: log)
-        #expect(verified == ["AAAA000000000001"])
+        let index = IndexStore.Index(updatedAt: "2026-07-01T00:00:00Z", entries: [])
+        #expect(DoccPageBuilder.verifiedHashes(in: log, index: index) == ["AAAA000000000001"])
     }
 
     @Test("V1.142 — only verified rows become properties; unverified are excluded")
