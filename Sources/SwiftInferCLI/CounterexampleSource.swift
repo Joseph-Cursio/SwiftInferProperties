@@ -94,7 +94,8 @@ struct CounterexampleSource {
 
     private func writeOptional(_ value: ExprSyntax, wrapped: TypeSyntax) -> String? {
         if value.is(NilLiteralExprSyntax.self) { return "nil" }
-        return onlyArgument(of: "Optional", in: value).flatMap { write($0, as: wrapped) }.map { "Optional(\($0))" }
+        // `.some`, because `Optional(nil)` as a `T??` is the outer `nil`.
+        return onlyArgument(of: "Optional", in: value).flatMap { write($0, as: wrapped) }.map { ".some(\($0))" }
     }
 
     private func writeSet(_ value: ExprSyntax, element: TypeSyntax) -> String? {
@@ -170,15 +171,13 @@ struct CounterexampleSource {
             let hidden = members.contains { ["private", "fileprivate"].contains($0.accessLevel) }
             return hidden ? nil : members.map(\.name)
         }
-        let initializer = shape.initializers.first { initializer in
-            !initializer.isFailable && !initializer.isThrowing
-                && initializer.parameters.map(\.typeName) == members.map(\.typeName)
-                // With one member an unlabelled parameter can only be that member.
-                && zip(initializer.parameters, members).allSatisfy {
-                    $0.label == $1.name || ($0.label == nil && members.count == 1)
-                }
-        }
-        return initializer?.parameters.map(\.label)
+        let candidates = shape.initializers
+            .filter { !$0.isFailable && !$0.isThrowing && $0.parameters.map(\.typeName) == members.map(\.typeName) }
+            .map { $0.parameters.map(\.label) }
+        // By name first. `init(_ minutes: Int)` beside `init(seconds: Int)` is a conversion, and
+        // only where it is the one choice does an unlabelled parameter stand for the single member.
+        let names: [String?] = members.map(\.name)
+        return candidates.first { $0 == names } ?? candidates.first { $0 == [nil] }
     }
 
     private func writeCase(_ name: String, arguments: [LabeledExprSyntax]?, shape: IndexedTypeShape) -> String? {

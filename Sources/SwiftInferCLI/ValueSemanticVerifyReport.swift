@@ -60,7 +60,7 @@ public enum ValueSemanticVerifyReport {
         for result in leaks {
             lines.append("  \(origin(result))  \(result.typeName)")
             if case .confirmedLeak(let repro) = result.status {
-                lines.append("      \(repro)")
+                lines.append("      \(VerifyResultRenderer.displayValue(repro))")
             }
         }
         lines.append("")

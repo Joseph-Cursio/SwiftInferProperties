@@ -21,6 +21,11 @@ struct OperandRegressionTests {
     struct Renamed { let count: Int; init(total: Int) { count = total } }
     struct Failable { let count: Int; init?(count: Int) { self.count = count } }
     struct Wrapper { let raw: UInt8; init(_ raw: UInt8) { self.raw = raw } }
+    struct Span {
+        let seconds: Int
+        init(_ minutes: Int) { seconds = minutes * 60 }
+        init(seconds: Int) { self.seconds = seconds }
+    }
     struct Stamped { let at: Date }
     enum Namespace { final class Box {} }
     """
@@ -38,15 +43,17 @@ struct OperandRegressionTests {
         ("\"a \\\"b\\\"\\n\"", "String", "\"a \\\"b\\\"\\n\""),
         ("1e-05", "Double", "1e-05"),
         ("nil", "Int?", "nil"),
-        ("Optional([1, 2])", "[Int]?", "Optional([1, 2])"),
+        ("Optional([1, 2])", "[Int]?", ".some([1, 2])"),
+        ("Optional(nil)", "Int??", ".some(nil)"),
         ("M.Bag(items: [1], mark: nil)", "Bag", "Bag(items: [1], mark: nil)"),
         ("M.Bag(items: [], mark: Optional(M.Bag.Mark.plain))", "Bag",
-         "Bag(items: [], mark: Optional(Bag.Mark.plain))"),
+         "Bag(items: [], mark: .some(Bag.Mark.plain))"),
         ("M.Bag.Mark.named(label: \"x\")", "Bag.Mark", "Bag.Mark.named(label: \"x\")"),
         ("M.Bag.Mark.pair(1, -2.5)", "Bag.Mark", "Bag.Mark.pair(1, -2.5)"),
         ("M.Synthesized(count: 1, names: Set([\"a\"]), table: [:])", "Synthesized",
          "Synthesized(count: 1, names: Set([\"a\"]), table: [:])"),
         ("M.Wrapper(raw: 7)", "Wrapper", "Wrapper(7)"),
+        ("M.Span(seconds: 1)", "Span", "Span(seconds: 1)"),
     ])
     func writes(printed: String, type: String, expected: String) {
         #expect(CounterexampleSource(shapes: Self.shapes).expression(for: printed, ofType: type) == expected)
