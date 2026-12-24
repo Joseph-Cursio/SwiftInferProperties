@@ -14,12 +14,32 @@ extension FunctionCallExprSyntax {
     /// `step(_, .noop)` and `step(_, .load)` are two functions of the state, so neither line says that
     /// one of them is idempotent. The labels, the other arguments, the trailing closures and the
     /// receiver all have to match. `self.f` and `Self.f` are `f`.
+    ///
+    /// With no arguments the receiver is the value (`consumedValueExpression`), as in
+    /// `x.reversed().reversed() == x`, so there the receivers are left out.
     func appliesSameFunction(as other: Self) -> Bool {
-        guard let name = calledExpression.trailingIdentifierName,
-              name == other.calledExpression.trailingIdentifierName else {
-            return false
-        }
-        return receiverTokens == other.receiverTokens && fixedPartTokens == other.fixedPartTokens
+        let receiverIsValue = arguments.isEmpty && other.arguments.isEmpty
+        return matches(other, exceptFirst: 1)
+            && (receiverIsValue || receiverTokens == other.receiverTokens)
+    }
+
+    /// Whether this call and `other` apply the same function of two operands, `f(a, b)` or `a.f(b)`,
+    /// whatever the operands are.
+    ///
+    /// `sub(a, from: b) == sub(b, minus: a)` and `left.merge(a, b) == right.merge(b, a)` swap the
+    /// operands of two functions, so neither says that one of them is commutative.
+    func appliesSameOperation(as other: Self) -> Bool {
+        let receiverIsOperand = arguments.count == 1 && other.arguments.count == 1
+        return matches(other, exceptFirst: 2)
+            && (receiverIsOperand || receiverTokens == other.receiverTokens)
+    }
+
+    /// Whether the names, the labels, the trailing closures, and the arguments after the first
+    /// `count` are the same.
+    private func matches(_ other: Self, exceptFirst count: Int) -> Bool {
+        guard let name = calledExpression.trailingIdentifierName else { return false }
+        return name == other.calledExpression.trailingIdentifierName
+            && fixedPartTokens(exceptFirst: count) == other.fixedPartTokens(exceptFirst: count)
     }
 
     /// Whether the first argument is all this call is given. A `nil` adds nothing.
@@ -38,11 +58,10 @@ extension FunctionCallExprSyntax {
         return tokens == ["self"] || tokens == ["Self"] ? [] : tokens
     }
 
-    /// Everything the call is given except its first argument's value.
-    private var fixedPartTokens: [[String]] {
-        var parts = [arguments.first?.label.map { [$0.text] } ?? []]
-        parts += arguments.dropFirst().map { argument in
-            [argument.label?.text ?? ""] + argument.expression.tokenTexts
+    /// Everything the call is given except the values of its first `count` arguments.
+    private func fixedPartTokens(exceptFirst count: Int) -> [[String]] {
+        var parts = arguments.enumerated().map { index, argument in
+            [argument.label?.text ?? ""] + (index < count ? [] : argument.expression.tokenTexts)
         }
         parts.append(trailingClosure?.tokenTexts ?? [])
         parts += additionalTrailingClosures.map(\.tokenTexts)

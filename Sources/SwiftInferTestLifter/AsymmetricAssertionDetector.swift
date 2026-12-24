@@ -54,7 +54,7 @@ public enum AsymmetricAssertionDetector {
         // Substituting once here rather than teaching six matchers about variables keeps the
         // widening in one place and reaches detectors added later.
         let bindings = LocalBindingResolver.bindings(in: slice.currentBindings)
-        let preconditions = slice.setup + slice.propertyRegion
+        let preconditions = slice.currentPreconditions
         var detections: [DetectedAsymmetricAssertion] = []
         for substitutions in LocalBindingResolver.leavingInputsNamed(bindings) {
             let resolved = AssertionInvocation(
@@ -184,8 +184,7 @@ public enum AsymmetricAssertionDetector {
         guard let leftCall = pair.lhs.as(FunctionCallExprSyntax.self),
               let rightCall = pair.rhs.as(FunctionCallExprSyntax.self),
               let leftName = leftCall.calledExpression.trailingIdentifierName,
-              let rightName = rightCall.calledExpression.trailingIdentifierName,
-              leftName == rightName,
+              leftCall.appliesSameOperation(as: rightCall),
               leftCall.arguments.count == 2,
               rightCall.arguments.count == 2,
               let leftA = leftCall.arguments.first?.expression.as(DeclReferenceExprSyntax.self),

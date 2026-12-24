@@ -154,6 +154,14 @@ public struct SlicedTestBody {
     /// initializers say: the name was changed since, or something the initializer read was.
     var outdatedNames: Set<String> = []
 
+    /// Statements before the assertion that read a name which may have changed since.
+    var outdatedStatements: Set<SyntaxIdentifier> = []
+
+    /// Where to look for the `a < b` of a monotonicity law: every statement that still holds.
+    var currentPreconditions: [CodeBlockItemSyntax] {
+        (setup + propertyRegion).filter { !outdatedStatements.contains($0.id) }
+    }
+
     /// The property region without the bindings of `outdatedNames`, for a detector that reads a name
     /// as its initializer.
     var currentBindings: [CodeBlockItemSyntax] {
