@@ -55,7 +55,8 @@ struct CarrierNotEquatableCauseTests {
             storedMembers: [],
             hasUserInit: false,
             initializers: [],
-            enumCases: []
+            enumCases: [],
+            constantDefaults: [:]
         )
     }
 

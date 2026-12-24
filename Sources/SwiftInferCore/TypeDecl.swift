@@ -81,6 +81,9 @@ public struct TypeDecl: Sendable, Equatable {
     /// init candidates. Defaults to `[]`.
     public let storedMembers: [StoredMember]
 
+    /// Those of `storedMembers` that are a `let` with a default value, which no initializer takes.
+    public let constantDefaults: [String: ConstantDefault]
+
     /// `true` when this decl's body declares any `init(...)`. Swift
     /// suppresses the synthesised memberwise initializer in that case,
     /// so memberwise-Arbitrary derivation must fall through to `.todo`.
@@ -229,6 +232,7 @@ public struct TypeDecl: Sendable, Equatable {
         location: SourceLocation,
         hasUserGen: Bool = false,
         storedMembers: [StoredMember] = [],
+        constantDefaults: [String: ConstantDefault] = [:],
         hasUserInit: Bool = false,
         enumCaseNames: [String] = [],
         initializers: [InitializerSignature] = [],
@@ -256,6 +260,7 @@ public struct TypeDecl: Sendable, Equatable {
         self.location = location
         self.hasUserGen = hasUserGen
         self.storedMembers = storedMembers
+        self.constantDefaults = constantDefaults
         self.hasUserInit = hasUserInit
         self.enumCaseNames = enumCaseNames
         self.initializers = initializers
@@ -274,6 +279,7 @@ public struct TypeDecl: Sendable, Equatable {
             location: location,
             hasUserGen: hasUserGen,
             storedMembers: storedMembers,
+            constantDefaults: constantDefaults,
             hasUserInit: hasUserInit,
             enumCaseNames: enumCaseNames,
             initializers: initializers,
