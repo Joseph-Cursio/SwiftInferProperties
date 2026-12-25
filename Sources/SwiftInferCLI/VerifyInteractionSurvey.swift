@@ -149,25 +149,34 @@ enum VerifyInteractionSurvey {
             entries.map { (invariant: $0.suggestion, result: $0.result) },
             workingDirectory: workingDirectory
         )
-        let others = notRun(inFamily(found.viewModels), because: viewModelReason)
-            + notRun(inFamily(found.conventionRoles), because: conventionRoleReason)
+        let others = notRun(inFamily(found.viewModels)) { viewModelReason($0.family) }
+            + notRun(inFamily(found.conventionRoles)) { _ in conventionRoleReason }
         return (entries + others).sorted {
             InteractionSuggestionOrdering.byScoreDescendingThenIdentity($0.suggestion, $1.suggestion)
         }
     }
 
-    static let viewModelReason = "a view model, not a reducer: the view-model results are listed separately"
+    static func viewModelReason(_ family: InteractionInvariantFamily) -> String {
+        family == .idempotence
+            ? noViewModelCheck(for: family)
+            : "a view model, not a reducer: the view-model results are listed separately"
+    }
+
+    static func noViewModelCheck(for family: InteractionInvariantFamily) -> String {
+        "unsupported-template: no view-model check for \(family.rawValue) yet"
+    }
+
     /// The prefix is `UnverifiableCause.unsupportedTemplate`'s: a gap here, not in the user's code.
     static let conventionRoleReason = "unsupported-template: no command verifies a VIPER / MVP role's output calls yet"
 
     private static func notRun(
         _ suggestions: [InteractionInvariantSuggestion],
-        because reason: String
+        because reason: (InteractionInvariantSuggestion) -> String
     ) -> [Entry] {
         suggestions.map {
             Entry(
                 suggestion: $0,
-                result: .init(outcome: .architecturalCoveragePending, detail: reason),
+                result: .init(outcome: .architecturalCoveragePending, detail: reason($0)),
                 isReducer: false
             )
         }

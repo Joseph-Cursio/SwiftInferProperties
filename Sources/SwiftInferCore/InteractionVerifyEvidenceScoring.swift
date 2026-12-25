@@ -54,16 +54,16 @@ public enum InteractionVerifyEvidenceScoring {
             guard let evidence = evidenceByIdentity[suggestion.identity.normalized] else {
                 return suggestion
             }
-            // The staleness gate, sharing `VerifyEvidenceScoring.stalenessCaveat`
-            // verbatim with the algebraic path rather than restating it — two
-            // copies of a rule only ever check that the copies agree.
+            // The staleness gate, sharing the algebraic path's rule rather than
+            // restating it — two copies of a rule only ever check that the
+            // copies agree. Only the words differ.
             //
             // Withheld in BOTH directions, at weight 0: a stale `defaultFails`
             // is as likely to be about deleted code as a stale `bothPass`, and a
             // stale pass is not counter-evidence, so demoting on it would assert
             // more than is known. The caveat keeps the warning; only the score
             // and tier effects go.
-            if let staleness = VerifyEvidenceScoring.stalenessCaveat(
+            if let staleness = VerifyEvidenceScoring.interactionStalenessCaveat(
                 evidence: evidence,
                 current: currentFingerprintByIdentity[suggestion.identity.normalized]
             ) {

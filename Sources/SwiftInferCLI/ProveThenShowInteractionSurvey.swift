@@ -64,7 +64,7 @@ enum ProveThenShowInteractionSurvey {
             for suggestion in ViewModelInteractionAnalyzer.suggestions(for: candidate, firstSeenAt: Date()) {
                 results[suggestion.identity] = .init(
                     outcome: .architecturalCoveragePending,
-                    detail: "unsupported-template: no view-model check for \(suggestion.family.rawValue) yet"
+                    detail: VerifyInteractionSurvey.noViewModelCheck(for: suggestion.family)
                 )
             }
         }
@@ -73,9 +73,14 @@ enum ProveThenShowInteractionSurvey {
             let subjects = ViewModelVerifyInteractionSurvey.suggestions(
                 checkedBy: entry, of: candidate, firstSeenAt: Date()
             )
+            var outcome = VerifyEvidenceOutcome.architecturalCoveragePending
             let reason: String
             switch entry.result {
             case let .skipped(why):
+                reason = why
+
+            case let .failed(why):
+                outcome = .measuredError
                 reason = why
 
             case .ran:
@@ -83,7 +88,7 @@ enum ProveThenShowInteractionSurvey {
                     + "and the run doesn't say which"
             }
             for subject in subjects {
-                results[subject.identity] = .init(outcome: .architecturalCoveragePending, detail: reason)
+                results[subject.identity] = .init(outcome: outcome, detail: reason)
             }
         }
         for verdict in survey.folded.paired {

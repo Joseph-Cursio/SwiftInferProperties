@@ -148,17 +148,55 @@ struct DoccStaleEvidenceTests {
         }
     }
 
-    @Test("a target that a manifest keeps outside Sources is scanned where it is")
+    @Test("a file no known target builds is looked for in Sources, or its folder, or the whole package")
     func scanRoots() throws {
         try Self.withVerifiedFunction { root, _ in
-            let elsewhere = root.appendingPathComponent("GRDB/Core")
-            try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-            var entry = try #require(IndexStore.load(
-                from: IndexStore.defaultPath(for: root), nowTimestamp: ""
-            ).index.entries.first)
-            entry.location = elsewhere.appendingPathComponent("Row.swift").path + ":3"
-            let roots = CurrentFingerprints.scanRoots(for: [entry], packageRoot: root)
-            #expect(roots.map(\.lastPathComponent) == ["GRDB", "Sources"])
+            func roots(for directory: String) -> [String] {
+                let file = root.appendingPathComponent(directory + "/Row.swift").resolvingSymlinksInPath().path
+                return CurrentFingerprints.SourceLayout(for: [file], packageRoot: root).roots
+                    .map { $0.resolvingSymlinksInPath().path }
+            }
+            func paths(_ names: String...) -> [String] {
+                names.map { root.appendingPathComponent($0).resolvingSymlinksInPath().path }
+            }
+            for directory in ["Sources/Tools", "GRDB/Core"] {
+                let url = root.appendingPathComponent(directory)
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                try "".write(to: url.appendingPathComponent("Row.swift"), atomically: true, encoding: .utf8)
+            }
+            #expect(roots(for: "Sources/Tools") == paths("Sources"))
+            #expect(roots(for: "GRDB/Core") == paths(""), "a manifest that names no target")
+            try FileManager.default.removeItem(at: root.appendingPathComponent("Package.swift"))
+            #expect(roots(for: "GRDB/Core") == paths("GRDB", "Sources"), "no manifest")
+        }
+    }
+
+    @Test("a withheld invariant names the file and the command that would measure it again", arguments: [
+        (true, "a DIFFERENT version of the file the subject is declared in"),
+        (false, "there is no file where the index recorded it"),
+    ])
+    func interactionNote(edited: Bool, reason: String) throws {
+        try PartialPassConsumerTests.withVerifiedPackage(
+            actions: PartialPassConsumerTests.everyActionDriven
+        ) { root in
+            let file = root.appendingPathComponent("Sources/App/PlayerModel.swift")
+            if edited {
+                try Self.replace("import Observation", with: "import Observation\n// edited", in: file)
+            } else {
+                try FileManager.default.removeItem(at: file)
+            }
+            let index = IndexStore.load(from: IndexStore.defaultPath(for: root), nowTimestamp: "").index
+            let log = VerifyEvidenceStore.load(startingFrom: root).log
+            let current = try CurrentFingerprints.of(
+                index, checking: Set(log.records.map(\.identityHash)), packageRoot: root,
+                diagnostics: SilentDiagnostics()
+            )
+            let note = try #require(
+                DoccPageBuilder.gate(log, index: index, currentFingerprints: current).stale.values.first
+            )
+            #expect(note.contains(reason), "\(note)")
+            #expect(!edited || note.contains("re-run `swift-infer verify-interaction`"), "\(note)")
+            #expect(!note.contains("function"), "\(note)")
         }
     }
 }

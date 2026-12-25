@@ -165,7 +165,7 @@ enum ProveThenShowRenderer {
         )
         lines += expectedToHoldSection(expectedToHold)
         lines += section(
-            "DISPROVEN — a low-confidence guess that execution refuted",
+            "DISPROVEN — a low-confidence guess that execution refuted, or a stronger one for the reason on its row",
             disproven, marker: "✗", showCounterexample: true
         )
         lines += section(
@@ -216,6 +216,26 @@ enum ProveThenShowRenderer {
         return lines
     }
 
+    /// Why a pick strong enough for EXPECTED TO HOLD is in DISPROVEN instead, or `nil` for a
+    /// low-confidence one.
+    private static func whyNotExpectedToHold(_ row: Row) -> String? {
+        guard let tier = row.tier, Tier.atLeastAsProminentAs(.likely).contains(tier) else { return nil }
+        let pick = "a \(tier.label) pick, but"
+        switch row.attribution {
+        case .subjectTrap:
+            return "\(pick) the run stopped in the subject's own code, not in the check"
+
+        case .unknown:
+            return "\(pick) nothing says whether it was the check that stopped the run"
+
+        case .propertyViolation, .notApplicable:
+            break
+        }
+        guard row.counterexample != nil else { return "\(pick) the run named no failing input" }
+        guard row.coverage == .partial else { return nil }
+        return "\(pick) from a \(row.partialNote ?? "run that didn't record which actions it left out")"
+    }
+
     private static func section(
         _ header: String,
         _ rows: [Row],
@@ -228,8 +248,9 @@ enum ProveThenShowRenderer {
         var lines = [header]
         for row in rows.sorted(by: { $0.sortKey < $1.sortKey }) {
             var line = "  \(marker) \(row.label)"
-            if showCounterexample, let example = row.counterexample {
-                line += "   [counterexample: \(VerifyResultRenderer.displayValue(example))]"
+            if showCounterexample {
+                let example = row.counterexample.map { "counterexample: \(VerifyResultRenderer.displayValue($0))" }
+                line += [example, whyNotExpectedToHold(row)].compactMap(\.self).map { "   [\($0)]" }.joined()
             } else if showDetail, let detail = row.detail {
                 line += "   (\(detail))"
             } else if showPartialNote, let note = row.partialNote {

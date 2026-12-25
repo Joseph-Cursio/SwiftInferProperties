@@ -2,6 +2,16 @@ import ArgumentParser
 import Foundation
 import SwiftInferCore
 
+/// What a `docc` run would write and say.
+struct DoccPlan {
+    let properties: [DoccProperty]
+    let pages: [DoccPage]
+    let outputDir: URL
+    /// The passes left out, for the author. `nil` when there are none.
+    let withheld: String?
+    let warnings: [String]
+}
+
 /// V1.142 — `swift-infer docc` subcommand. Emits DocC documentation for the
 /// **verified** properties in `.swiftinfer/index.json` — those with a
 /// `measured-bothPass` record in `.swiftinfer/verify-evidence.json` that tried
@@ -24,7 +34,10 @@ public extension SwiftInferCommand {
 
         @Option(
             name: .long,
-            help: "Override the package root for the index / evidence walk-up."
+            help: """
+            Override the package root for the index / evidence walk-up, and for the \
+            source each pass is checked against.
+            """
         )
         public var directory: String?
 
@@ -62,40 +75,17 @@ public extension SwiftInferCommand {
         public init() { /* no-op */ }
 
         public func run() throws {
-            let directoryURL = URL(fileURLWithPath: directory ?? ".")
-            let explicitIndex = indexPath.map { URL(fileURLWithPath: $0) }
-            guard let resolvedIndex = explicitIndex ?? Self.resolveIndexPath(startingFrom: directoryURL) else {
+            guard let plan = try prepare() else {
                 print("No .swiftinfer/index.json found. Run `swift-infer index --target <X>` first.")
                 return
             }
-            let now = SwiftInferCommand.Index.isoTimestamp(from: Date())
-            let indexLoad = IndexStore.load(from: resolvedIndex, nowTimestamp: now)
-            let evidenceLoad = VerifyEvidenceStore.load(
-                startingFrom: directoryURL,
-                explicitPath: evidencePath.map { URL(fileURLWithPath: $0) }
-            )
-            for warning in indexLoad.warnings + evidenceLoad.warnings {
+            for warning in plan.warnings {
                 FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
             }
+            if let withheld = plan.withheld { print(withheld) }
 
-            // Default output is tool-owned (never mutate the source tree).
-            let packageRoot = resolvedIndex.deletingLastPathComponent().deletingLastPathComponent()
-            let gate = try Self.gate(
-                evidenceLoad.log,
-                index: indexLoad.index,
-                // An `--index-path` elsewhere says nothing about where the source is.
-                packageRoot: SwiftInferCommand.Verify.findPackageRoot(startingFrom: directoryURL) ?? packageRoot
-            )
-            let properties = DoccPageBuilder.verifiedProperties(in: indexLoad.index, verified: gate.verified)
-            let pages = DoccPageBuilder.pages(from: properties)
-
-            let outputDir = output.map { URL(fileURLWithPath: $0) }
-                ?? packageRoot.appendingPathComponent(".swiftinfer/docc")
-
-            let withheldAny = Self.reportWithheld(gate, index: indexLoad.index, pages: pages, outputDir: outputDir)
-
-            guard !pages.isEmpty else {
-                guard !withheldAny else {
+            guard !plan.pages.isEmpty else {
+                guard plan.withheld == nil else {
                     print("Nothing else is verified, so no pages were written.")
                     return
                 }
@@ -105,13 +95,59 @@ public extension SwiftInferCommand {
                 )
                 return
             }
+            if !dryRun { try DoccPageBuilder.write(plan.pages, to: plan.outputDir) }
+            print(Self.summary(
+                properties: plan.properties, pages: plan.pages, outputDir: plan.outputDir, dryRun: dryRun
+            ))
+        }
 
-            if dryRun {
-                print(Self.summary(properties: properties, pages: pages, outputDir: outputDir, dryRun: true))
-                return
+        /// `nil` when there is no index.
+        func prepare() throws -> DoccPlan? {
+            let directoryURL = URL(fileURLWithPath: directory ?? ".")
+            let explicitIndex = indexPath.map { URL(fileURLWithPath: $0) }
+            guard let resolvedIndex = explicitIndex ?? Self.resolveIndexPath(startingFrom: directoryURL) else {
+                return nil
             }
-            try DoccPageBuilder.write(pages, to: outputDir)
-            print(Self.summary(properties: properties, pages: pages, outputDir: outputDir, dryRun: false))
+            let now = SwiftInferCommand.Index.isoTimestamp(from: Date())
+            let indexLoad = IndexStore.load(from: resolvedIndex, nowTimestamp: now)
+            let sourceRoot = Self.sourceRoot(index: resolvedIndex, directory: directory)
+            let evidenceLoad = VerifyEvidenceStore.load(
+                startingFrom: sourceRoot,
+                explicitPath: evidencePath.map { URL(fileURLWithPath: $0) }
+            )
+            let gate = try Self.gate(evidenceLoad.log, index: indexLoad.index, packageRoot: sourceRoot)
+            let properties = DoccPageBuilder.verifiedProperties(in: indexLoad.index, verified: gate.verified)
+            let pages = DoccPageBuilder.pages(from: properties)
+
+            // Default output is tool-owned (never mutate the source tree).
+            let outputDir = output.map { URL(fileURLWithPath: $0) }
+                ?? resolvedIndex
+                    .deletingLastPathComponent()
+                    .deletingLastPathComponent()
+                    .appendingPathComponent(".swiftinfer/docc")
+            let stale = DoccPageBuilder.stalePages(
+                index: indexLoad.index, log: evidenceLoad.log, pages: pages, outputDir: outputDir
+            )
+            return DoccPlan(
+                properties: properties,
+                pages: pages,
+                outputDir: outputDir,
+                withheld: Self.withheldNote(gate, index: indexLoad.index),
+                warnings: indexLoad.warnings + evidenceLoad.warnings + stale.map {
+                    "\($0.path) is from an earlier run, and docc doesn't write it now: each law on it is "
+                        + "no longer verified, or is on another page. Delete it, unless another package wrote it."
+                }
+            )
+        }
+
+        /// The package whose evidence is read, and whose source it is checked against. Without a
+        /// `--directory`, that is the one the index sits in; an index kept outside any package
+        /// leaves only the current directory to go by.
+        private static func sourceRoot(index: URL, directory: String?) -> URL {
+            let folder = index.deletingLastPathComponent()
+            let findRoot = SwiftInferCommand.Verify.findPackageRoot
+            if directory == nil, let root = findRoot(folder) { return root }
+            return findRoot(URL(fileURLWithPath: directory ?? ".")) ?? folder.deletingLastPathComponent()
         }
 
         /// Check every pass against the source as it is now.
@@ -133,26 +169,12 @@ public extension SwiftInferCommand {
             )
         }
 
-        /// Tell the author what was left out, and which old pages still say it. `false` when
-        /// nothing was.
-        private static func reportWithheld(
-            _ gate: DoccPageBuilder.Gate,
-            index: IndexStore.Index,
-            pages: [DoccPage],
-            outputDir: URL
-        ) -> Bool {
+        /// `nil` when nothing was left out.
+        private static func withheldNote(_ gate: DoccPageBuilder.Gate, index: IndexStore.Index) -> String? {
             let partial = DoccPageBuilder.withheld(in: index, notes: gate.partial)
             let stale = DoccPageBuilder.withheld(in: index, notes: gate.stale)
-            let withheld = partial + stale
-            guard !withheld.isEmpty else { return false }
-            print(withheldNote(partial: partial.map(\.line), stale: stale.map(\.line)))
-            for page in stalePages(withheld: withheld.map(\.property), pages: pages, outputDir: outputDir) {
-                FileHandle.standardError.write(Data(
-                    ("warning: \(page.path) is from an earlier run, and nothing in it would be "
-                        + "published now. Delete it.\n").utf8
-                ))
-            }
-            return true
+            guard !partial.isEmpty || !stale.isEmpty else { return nil }
+            return withheldNote(partial: partial.map(\.line), stale: stale.map(\.line))
         }
 
         static func withheldNote(partial: [String], stale: [String]) -> String {
@@ -164,20 +186,6 @@ public extension SwiftInferCommand {
             return (section(partial, "invariant", "invariants", "that passed without fully trying every action")
                 + section(stale, "property", "properties", "whose pass can't be matched to the current code"))
                 .joined(separator: "\n")
-        }
-
-        /// Pages `docc` wrote before, about nothing it would document now. A page this run
-        /// rewrites isn't stale, and one it didn't write isn't its business.
-        static func stalePages(withheld: [DoccProperty], pages: [DoccPage], outputDir: URL) -> [URL] {
-            let current = Set(pages.map(\.fileName))
-            return DoccPageBuilder.pages(from: withheld)
-                .map(\.fileName)
-                .filter { !current.contains($0) }
-                .map { outputDir.appendingPathComponent($0) }
-                .filter {
-                    let text = try? String(contentsOf: $0, encoding: .utf8)
-                    return text?.contains(DoccPageBuilder.provenanceMarker) == true
-                }
         }
 
         static func summary(

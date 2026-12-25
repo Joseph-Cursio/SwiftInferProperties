@@ -250,8 +250,9 @@ here would have been a fifth enumeration of one fact, so the suggestions are ask
 
 **The exactly-one rule is a soundness gate, and it costs recall on purpose.**
 `referentialIntegrity`, `conservation` and `biconditional` may each surface *several*
-suggestions per candidate while the resolvers return at most one predicate per family — so
-`(type, family)` does not identify an invariant. A verdict whose key is ambiguous is withheld
+suggestions per candidate — so `(type, family)` does not identify an invariant. (The resolvers
+once returned at most one predicate per family. Each selection, count and flag now gets its own
+check, and `Entry.subject` names the field, so all three pair.) A verdict whose key is ambiguous is withheld
 and **disclosed in the render**, never guessed: recording under a guessed key would promote to
 `.verified` a law that was never run, and of the two failure directions only under-claiming is
 recoverable.
