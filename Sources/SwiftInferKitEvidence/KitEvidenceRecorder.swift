@@ -17,12 +17,12 @@ import SwiftInferCore
 /// results to `.swiftinfer/kit-evidence.json`", an action with no supported path. The
 /// `-45` demotion for a refuted equality oracle had never fired and could not fire.
 ///
-/// This is the missing half. A suite that already calls `checkHashablePropertyLaws` has
-/// `[CheckResult]` in hand; one call persists it.
+/// This is the missing half. Run the kit's check through `recording`:
 ///
 /// ```swift
-/// let results = try await checkHashablePropertyLaws(for: Money.self, using: gen)
-/// try KitEvidenceRecorder.record(results, for: "Money", packageRoot: packageRoot)
+/// try await KitEvidenceRecorder.recording(for: "Money", packageRoot: packageRoot) {
+///     try await checkHashablePropertyLaws(for: Money.self, using: gen)
+/// }
 /// ```
 ///
 /// ## Why a separate target
@@ -49,31 +49,63 @@ public enum KitEvidenceRecorder {
                 law: canonicalLawName(result.protocolLaw),
                 outcome: outcome(from: result.outcome),
                 tier: tier(from: result.tier),
-                counterexample: counterexample(from: result.outcome)
+                counterexample: counterexample(from: result.outcome),
+                codec: codec(from: result.protocolLaw)
             )
+        }
+    }
+
+    /// Runs a kit check and records what it found, whether it returns or throws.
+    ///
+    /// A Strict failure throws, so a `record` call after the check never sees it: the refutation
+    /// would be lost, and the pass from before the bug would stay on record. Every error is
+    /// rethrown, so the test still fails.
+    ///
+    /// The violation names only the laws that failed, not those that ran and passed. So when one
+    /// failure of a check is fixed and another is not, both stay on record until that check
+    /// passes. A law missing from a violation can't be read as fixed: `checkEveryCarrier`, for
+    /// one, stops at the first carrier that fails.
+    @discardableResult
+    public static func recording(
+        for typeName: String,
+        packageRoot: URL,
+        isolation _: isolated (any Actor)? = #isolation,
+        _ check: () async throws -> [CheckResult]
+    ) async throws -> [CheckResult] {
+        do {
+            let results = try await check()
+            try record(results, for: typeName, packageRoot: packageRoot)
+            return results
+        } catch let violation as PropertyLawViolation {
+            // The kit fails a law it refused to run, for a budget of 0 trials. That refutes nothing.
+            let failures = violation.results.filter { $0.trials > 0 }
+            // `try?`: the broken law is what the test must report, not a file that can't be written.
+            try? record(failures, for: typeName, packageRoot: packageRoot)
+            throw violation
         }
     }
 
     /// Persist results for one carrier, merged with whatever is already recorded.
     ///
-    /// Merging rather than replacing, because a project checks several types across several
-    /// suites and each call sees only its own. Replacing would make the last suite to run the
-    /// only one on record — and the failure would be silent, since a *smaller* evidence log
-    /// still reads as valid and simply demotes fewer things.
+    /// Merging rather than replacing, because a project checks several types, and several
+    /// protocols of one type, across several suites and each call sees only its own. Replacing
+    /// would make the last suite to run the only one on record — and the failure would be
+    /// silent, since a *smaller* evidence log still reads as valid and simply demotes fewer
+    /// things.
     ///
-    /// Entries for `typeName` are replaced wholesale: a re-run of the same suite is the
-    /// current truth about that carrier, so stale outcomes from a previous run must not
-    /// survive alongside it.
+    /// Only the laws in `results` replace what `typeName` has on record: a re-run is the
+    /// current truth about those laws, and about no others. Safe to call from tests that run in
+    /// parallel; for several processes, see `KitEvidenceStore.merge`.
+    ///
+    /// A check that throws returns no results, so nothing is recorded and the type's earlier
+    /// rows stay. `recording` records those failures too, so prefer it.
     public static func record(
         _ results: [CheckResult],
         for typeName: String,
         packageRoot: URL
     ) throws {
         let url = packageRoot.appendingPathComponent(KitEvidenceStore.conventionalRelativePath)
-        let existing = KitEvidenceStore.load(startingFrom: packageRoot)
-        let kept = existing.outcomes.filter { $0.typeName != typeName }
-        let merged = KitEvidenceLog(outcomes: kept + outcomes(from: results, for: typeName))
-        try KitEvidenceStore.write(merged, to: url)
+        try KitEvidenceStore.merge(outcomes(from: results, for: typeName), into: url)
     }
 
     // MARK: - Translation
@@ -88,6 +120,12 @@ public enum KitEvidenceRecorder {
     /// simply having passed.
     static func canonicalLawName(_ protocolLaw: String) -> String {
         String(protocolLaw.split(separator: "[", maxSplits: 1).first ?? "")
+    }
+
+    /// The suffix `canonicalLawName` strips, without its brackets: `"JSON"`.
+    static func codec(from protocolLaw: String) -> String? {
+        guard let start = protocolLaw.firstIndex(of: "["), protocolLaw.last == "]" else { return nil }
+        return String(protocolLaw[start...].dropFirst().dropLast())
     }
 
     static func outcome(from checkOutcome: CheckResult.Outcome) -> KitLawOutcome.Outcome {

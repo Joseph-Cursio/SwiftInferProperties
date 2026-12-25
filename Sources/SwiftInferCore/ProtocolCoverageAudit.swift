@@ -207,9 +207,9 @@ public enum ProtocolCoverageAudit {
                     + "the kit and have not recorded results; a real gap if you do not depend "
                     + "on SwiftPropertyLaws at all, because then nothing checks those laws — "
                     + "and every one of them has an explicit suite you could run. Add "
-                    + "`import SwiftInferKitEvidence` to your test target and call "
-                    + "`KitEvidenceRecorder.record(results, for:packageRoot:)` after a "
-                    + "`check<Protocol>PropertyLaws` call to turn this into a check."
+                    + "`import SwiftInferKitEvidence` to your test target and run each "
+                    + "`check<Protocol>PropertyLaws` call inside "
+                    + "`KitEvidenceRecorder.recording(for:packageRoot:)` to turn this into a check."
             )
         }
         return lines
