@@ -26,6 +26,9 @@ struct ScopeNames {
     /// Those declared with `var`.
     private(set) var variables: Set<String> = []
 
+    /// The types that some of them are declared to hold.
+    private(set) var types: [String: Set<String>] = [:]
+
     /// The names declared by `node`, if it is a scope: its own statements', and those its header
     /// gives it (`if var x`, `for x in`, a closure's or a function's parameters).
     init(of node: Syntax) {
@@ -48,6 +51,7 @@ struct ScopeNames {
         while let scope = current {
             let names = Self(of: scope)
             variables.formUnion(names.variables.subtracting(all))
+            types.merge(names.types.filter { !all.contains($0.key) }) { nearest, _ in nearest }
             all.formUnion(names.all)
             if scope.id == outermost.id { break }
             current = scope.parent
@@ -57,7 +61,12 @@ struct ScopeNames {
     private mutating func add(_ statements: CodeBlockItemListSyntax) {
         for statement in statements {
             if let declaration = statement.item.as(VariableDeclSyntax.self) {
-                for binding in declaration.bindings { add(binding.pattern) }
+                for binding in declaration.bindings {
+                    add(binding.pattern)
+                    if let name = binding.pattern.as(IdentifierPatternSyntax.self) {
+                        types[name.identifier.text] = binding.heldTypeNames
+                    }
+                }
             } else if let guarded = statement.item.as(GuardStmtSyntax.self) {
                 add(guarded.conditions)
             }
@@ -74,7 +83,9 @@ struct ScopeNames {
             add(loop.pattern)
         } else if let function = block.parent?.as(FunctionDeclSyntax.self) {
             for parameter in function.signature.parameterClause.parameters {
-                all.insert((parameter.secondName ?? parameter.firstName).text)
+                let name = (parameter.secondName ?? parameter.firstName).text
+                all.insert(name)
+                types[name] = Set([parameter.type.nominalName].compactMap(\.self))
             }
         }
     }

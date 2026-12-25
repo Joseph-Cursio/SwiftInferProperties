@@ -184,14 +184,19 @@ public extension TestLifter {
     /// that no test target reaches lifts nothing. That is the case the scoping fix
     /// exists to produce — before it, such a target inherited every lifted law in
     /// the package (measured at 4 of 4 rows on two targets of this repo).
+    ///
+    /// - Parameter sourceDirectories: Where the code under test is. Only the names of its classes are
+    ///   read, to tell whether a method can change what a test holds in a `let` (`ReferenceTypes`).
     static func discover(
         in directories: [URL],
+        sourceDirectories: [URL] = [],
         markerTable: MarkerTable = MarkerTable(
             pairs: MarkerTable.curatedPairs,
             sets: MarkerTable.curatedSets
         )
     ) throws -> Artifacts {
         let summaries = try TestSuiteParser.scanTests(directories: directories)
+        let references = ReferenceTypes(directories: sourceDirectories + directories)
         var lifted: [LiftedSuggestion] = []
         var counterSignals: [LiftedCounterSignal] = []
         var annotationsByOrigin: [LiftedOrigin: [String: String]] = [:]
@@ -206,7 +211,7 @@ public extension TestLifter {
         // effective table by appending vocabulary-supplied entries.
         var equivalenceClassAggregator = PartitionAggregator()
         for summary in summaries {
-            let slice = Slicer.slice(summary.body)
+            let slice = Slicer.slice(summary.body, references: references)
             equivalenceClassAggregator.observe(
                 method: summary, slice: slice, markerTable: markerTable.pairs
             )

@@ -51,6 +51,7 @@ extension SwiftInferCommand.Discover {
         // produces no lifted records (no recognized test methods).
         let liftedArtifacts = try TestLifter.discover(
             in: setup.testDirectories,
+            sourceDirectories: [directory],
             markerTable: effectiveMarkerTable(for: setup.vocabulary)
         )
         let artifacts = try TemplateRegistry.discoverArtifacts(

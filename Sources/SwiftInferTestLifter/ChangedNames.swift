@@ -13,14 +13,14 @@ import SwiftSyntax
 /// the stamp, so reading the law off the bindings would count the test for what it shows to be false.
 ///
 /// **Precision over recall.** A syntactic pass can't tell a mutating method from another, so any method
-/// called on a `var` counts as a change. A method can't change a `let`, unless it holds a reference;
-/// that is left alone, since calls on a coder or a view model are everywhere and seldom change what a
-/// law reads. An assignment to a member counts whichever it is, and so does a standard method that
-/// always changes its value, such as `append`.
+/// called on a `var` counts as a change. A method can't change a `let`, unless it holds a class or an
+/// actor (`ReferenceTypes`). An assignment to a member counts whichever it is, and so does a standard
+/// method that always changes its value, such as `append`.
 ///
 /// A property of the test case is a `var` in most suites, whether or not anything changes it, so a
 /// method called on one counts only if its result is discarded: `codec.reset()`, but not
-/// `let other = codec.encode(second)`.
+/// `let other = codec.encode(second)`. The same goes for a `let` that holds a reference, since most
+/// calls on a coder or a view model change nothing that a law reads.
 final class ChangedNames: SyntaxVisitor {
 
     /// Names that some statement assigns to, writes through or passes `inout`.
@@ -44,10 +44,12 @@ final class ChangedNames: SyntaxVisitor {
     ///
     /// - Parameters:
     ///   - declared: The names that the test declares.
+    ///   - references: The types whose methods can change what a `let` holds.
     ///   - isStep: Whether `item` binds a name that the assertion depends on.
     static func changed(
         by item: CodeBlockItemSyntax,
         declared: ScopeNames,
+        references: ReferenceTypes,
         isStep: Bool
     ) -> Set<String> {
         if item.runsAfterTheTest { return [] }
@@ -55,20 +57,18 @@ final class ChangedNames: SyntaxVisitor {
         visitor.steps = isStep ? item.boundCalls : []
         visitor.walk(item)
         var changed = visitor.assigned.union(visitor.called.intersection(declared.variables))
-        let properties = visitor.calledForEffect.filter { Self.isProperty($0, declared: declared) }
-        if !properties.isEmpty {
-            let fixed = FixedProperties.names(around: item)
-            changed.formUnion(properties.filter { !fixed.contains($0.unqualified) })
+        let candidates = visitor.calledForEffect.subtracting(changed).subtracting(["self", "Self"])
+        if !candidates.isEmpty {
+            let fixed = FixedProperties.types(around: item)
+            changed.formUnion(candidates.filter { name in
+                if declared.all.contains(name) { return references.includesAny(of: declared.types[name] ?? []) }
+                if let types = fixed[name.unqualified] { return references.includesAny(of: types) }
+                // A property that can be set, or a name that may be one. `Codec.register(rule)` is
+                // called on a type.
+                return name.contains(".") || name.first?.isUppercase == false
+            })
         }
         return changed
-    }
-
-    /// Whether `name` can be a property of the test case: `self.codec`, or a `codec` that the test
-    /// doesn't declare. `self` alone is not one: `self.wait(for: [ready])` is a method of the test's.
-    private static func isProperty(_ name: String, declared: ScopeNames) -> Bool {
-        if name.contains(".") { return true }
-        return name != "self" && !declared.all.contains(name)
-            && name.first?.isUppercase == false
     }
 
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {

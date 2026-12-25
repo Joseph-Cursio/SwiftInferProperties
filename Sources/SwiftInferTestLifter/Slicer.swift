@@ -256,6 +256,11 @@ public enum Slicer {
 
     /// Slices `body` around its terminal assertion into setup, property region and parameterized values.
     public static func slice(_ body: CodeBlockSyntax) -> SlicedTestBody {
+        slice(body, references: ReferenceTypes(directories: []))
+    }
+
+    /// The same, knowing which types are references, and so can change while a `let` holds them.
+    static func slice(_ body: CodeBlockSyntax, references: ReferenceTypes) -> SlicedTestBody {
         let items = unwrappingRepetition(Array(body.statements))
         guard let anchored = AssertionAnchor.locate(in: items) else {
             return .emptySlice(setup: items)
@@ -273,6 +278,7 @@ public enum Slicer {
             before: anchored.index,
             in: items,
             declared: ScopeNames(visibleFrom: items[anchored.index], upTo: body),
+            references: references,
             steps: Set(backslice.propertyRegion.compactMap { boundName(of: $0)?.name })
         )
         slice.outdatedNames = outdated.names
