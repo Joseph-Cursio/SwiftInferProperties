@@ -58,6 +58,17 @@ struct ScopeNames {
         }
     }
 
+    /// The names that `node` can use, from its scope out to the method or closure of the test.
+    init(around node: some SyntaxProtocol) {
+        var outermost = Syntax(node)
+        var current = node.parent
+        while let scope = current, !scope.is(MemberBlockItemSyntax.self), !scope.is(SourceFileSyntax.self) {
+            outermost = scope
+            current = scope.parent
+        }
+        self.init(visibleFrom: node, upTo: outermost)
+    }
+
     private mutating func add(_ statements: CodeBlockItemListSyntax) {
         for statement in statements {
             if let declaration = statement.item.as(VariableDeclSyntax.self) {

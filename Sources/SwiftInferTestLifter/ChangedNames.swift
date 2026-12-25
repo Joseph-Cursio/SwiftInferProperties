@@ -21,6 +21,8 @@ import SwiftSyntax
 /// method called on one counts only if its result is discarded: `codec.reset()`, but not
 /// `let other = codec.encode(second)`. The same goes for a `let` that holds a reference, since most
 /// calls on a coder or a view model change nothing that a law reads.
+///
+/// A call to one of the test's own helpers changes what the helper's body does (`CalledHelpers`).
 final class ChangedNames: SyntaxVisitor {
 
     /// Names that some statement assigns to, writes through or passes `inout`.
@@ -31,6 +33,9 @@ final class ChangedNames: SyntaxVisitor {
 
     /// Those where a call's result is discarded.
     private(set) var calledForEffect: Set<String> = []
+
+    /// Calls that may be to a helper of the test's.
+    private var helperCalls: Set<HelperCall> = []
 
     /// The calls that make a step of the law, which are let off: `wire.unpacked()` in
     /// `let back = wire.unpacked()`, and both calls in `let sum = xs.reversed().reduce(0, add)`, when
@@ -44,15 +49,14 @@ final class ChangedNames: SyntaxVisitor {
     ///
     /// - Parameters:
     ///   - declared: The names that the test declares.
-    ///   - references: The types whose methods can change what a `let` holds.
     ///   - isStep: Whether `item` binds a name that the assertion depends on.
     static func changed(
         by item: CodeBlockItemSyntax,
         declared: ScopeNames,
-        references: ReferenceTypes,
-        isStep: Bool
+        in context: TestContext,
+        isStep: Bool = false
     ) -> Set<String> {
-        if item.runsAfterTheTest { return [] }
+        if item.addsTeardown { return [] }
         let visitor = ChangedNames(viewMode: .sourceAccurate)
         visitor.steps = isStep ? item.boundCalls : []
         visitor.walk(item)
@@ -61,12 +65,15 @@ final class ChangedNames: SyntaxVisitor {
         if !candidates.isEmpty {
             let fixed = FixedProperties.types(around: item)
             changed.formUnion(candidates.filter { name in
-                if declared.all.contains(name) { return references.includesAny(of: declared.types[name] ?? []) }
-                if let types = fixed[name.unqualified] { return references.includesAny(of: types) }
+                if declared.all.contains(name) { return context.references.includesAny(of: declared.types[name] ?? []) }
+                if let types = fixed[name.unqualified] { return context.references.includesAny(of: types) }
                 // A property that can be set, or a name that may be one. `Codec.register(rule)` is
                 // called on a type.
                 return name.contains(".") || name.first?.isUppercase == false
             })
+        }
+        for call in visitor.helperCalls {
+            changed.formUnion(context.helpers.changes(by: call, around: item, in: context))
         }
         return changed
     }
@@ -90,6 +97,7 @@ final class ChangedNames: SyntaxVisitor {
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if let call = HelperCall(node) { helperCalls.insert(call) }
         if !steps.contains(node.id), let base = node.calledExpression.as(MemberAccessExprSyntax.self)?.base {
             let names = outside(base.rootNames)
             called.formUnion(names)
@@ -131,9 +139,8 @@ private extension String {
 
 private extension CodeBlockItemSyntax {
 
-    /// Whether this only sets up what happens once the test is done: `defer { store.reset() }`.
-    var runsAfterTheTest: Bool {
-        if item.is(DeferStmtSyntax.self) { return true }
+    /// Whether this only sets up what happens once the test is done.
+    var addsTeardown: Bool {
         let call = item.as(FunctionCallExprSyntax.self)?.calledExpression
         return call?.trailingIdentifierName == "addTeardownBlock"
     }
