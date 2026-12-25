@@ -59,7 +59,7 @@ public enum InteractionSubjectFingerprint {
     /// Only a trailing all-digits component is removed, so a path that itself
     /// contains a colon survives, and a location with no line suffix is taken
     /// as a bare path rather than rejected.
-    static func filePath(fromLocation location: String) -> String? {
+    public static func filePath(fromLocation location: String) -> String? {
         guard !location.isEmpty else { return nil }
         guard let separator = location.lastIndex(of: ":") else { return location }
         let suffix = location[location.index(after: separator)...]

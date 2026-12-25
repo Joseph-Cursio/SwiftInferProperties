@@ -397,7 +397,7 @@ it, and `make test` does not run it.
 - **Generator inference delegates to SwiftPropertyLaws.** Call `DerivationStrategist`; don't reimplement (PRD §11).
 - **A refuter that fires first hides every refuter behind it.** Reading the code cannot tell you how many are queued up — measure after each fix.
 - **State a gain as ROWS MOVED, never LAWS GAINED.** A decline-reason count is an upper bound on what a fix frees; the measured ratio is ~5:1 against.
-- **Relaxed partial-exploration is allowed for `.tca` interaction verify.** **Guardrail:** every partial verdict MUST disclose the excluded set (`verified over M of N action types (excluded: …)`) in `detail` *and* render; the witness itself must be constructible.
+- **Relaxed partial-exploration is allowed for `.tca` interaction verify.** **Guardrail:** every partial verdict MUST disclose the excluded set (`verified over M of N action types (excluded: …)`) in `detail` *and* render, and name each case sent in one fixed form only (`partly tried: …`): that is not full coverage; the witness itself must be constructible.
 - **A measured `bothPass` overrules the Finding-G `.possible` pin (cardinality / biconditional) ONLY at full action-space coverage.** A partial bothPass does not — cardinality's failure mode lives in exactly the action types relaxed exploration excludes. Static score alone never overrules.
 - **Purity gates must not relax to reach a target.** Removing the `throws` gate once re-admitted `Process`/`Pipe`/`FileHandle`/SQLite at once. A propagated `try` into a *dependency* is out of reach by design.
 - **A tool may not grade its own homework.** On a scored road test, anything the tools find that the frozen answer key missed is recorded **unscored** — never folded into the key.

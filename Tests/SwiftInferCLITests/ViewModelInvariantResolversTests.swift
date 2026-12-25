@@ -1,4 +1,4 @@
-import SwiftInferCLI
+@testable import SwiftInferCLI
 import SwiftInferCore
 import Testing
 
@@ -49,5 +49,47 @@ struct ViewModelInvariantResolversTests {
         #expect(ViewModelConservationResolver.resolve(
             candidate([("items", "[Int]"), ("title", "String")])
         ) == nil)
+    }
+
+    @Test("conservation: each count is matched to the list it names, or declined", arguments: [
+        ("itemCount", "probe.itemCount == probe.items.count"),
+        ("countOfItems", "probe.countOfItems == probe.items.count"),
+        ("countItems", "probe.countItems == probe.items.count"),
+        ("countOffers", "probe.countOffers == probe.offers.count"),
+        ("accountCount", "probe.accountCount == probe.accounts.count"),
+        ("categoryCount", "probe.categoryCount == probe.categories.count"),
+        ("selectedItemCount", "probe.selectedItemCount == probe.selectedItems.count"),
+        ("retryCount", nil),
+        ("count", nil),
+    ] as [(String, String?)])
+    func conservationByName(counter: String, predicate: String?) {
+        let checks = ViewModelConservationResolver.checks(candidate([
+            ("items", "[Int]"), ("categories", "[String]"), ("selectedItems", "Set<Int>"),
+            ("accounts", "[Int]"), ("offers", "[Int]"), (counter, "Int"),
+        ]))
+        #expect(checks.map(\.counter) == [counter])
+        #expect(checks.map(\.predicate) == [predicate])
+    }
+
+    @Test("conservation: with one list, any count is checked against it")
+    func conservationSingleList() {
+        let checks = ViewModelConservationResolver.checks(
+            candidate([("messages", "[Int]"), ("unreadCount", "Int"), ("total", "Int")])
+        )
+        #expect(checks.map(\.predicate) == ["probe.unreadCount == probe.messages.count"])
+        let twice = ViewModelConservationResolver.checks(
+            candidate([("tracks", "[Int]"), ("tracks", "Set<Int>"), ("total", "Int"), ("totalCount", "Int")])
+        )
+        #expect(twice.map(\.predicate) == ["probe.totalCount == probe.tracks.count"], "one list, in two `#if` branches")
+    }
+
+    @Test("biconditional: every flag that pairs gets its own check")
+    func everyFlag() {
+        let checks = ViewModelBiconditionalResolver.checks(candidate([
+            ("isLoading", "Bool"), ("loadingTask", "Task?"), ("isReady", "Bool"),
+            ("isSaving", "Bool"), ("savingTask", "Task?"),
+        ]))
+        #expect(checks.map(\.flag) == ["isLoading", "isSaving"])
+        #expect(checks.last?.predicate == "probe.isSaving == (probe.savingTask != nil)")
     }
 }

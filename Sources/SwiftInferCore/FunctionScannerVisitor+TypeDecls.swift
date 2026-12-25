@@ -72,6 +72,7 @@ extension FunctionScannerVisitor {
             location: location,
             hasUserGen: MemberBlockInspector.hasUserGen(in: memberBlock),
             storedMembers: storedMembers,
+            constantDefaults: (kind == .extension) ? [:] : MemberBlockInspector.constantDefaults(in: memberBlock),
             hasUserInit: hasUserInit,
             enumCaseNames: enumCaseNames,
             initializers: records.map(\.signature),

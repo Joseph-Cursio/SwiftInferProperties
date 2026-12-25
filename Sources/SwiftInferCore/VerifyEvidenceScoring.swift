@@ -217,27 +217,58 @@ public enum VerifyEvidenceScoring {
     /// deliberate cost of the fix: every record written before this shipped stops promoting
     /// until re-verified. Trusting them instead would preserve exactly the defect being
     /// closed, on exactly the records known to be stale.
-    static func stalenessCaveat(
+    public static func stalenessCaveat(
         evidence: VerifyEvidence, current: String?, readsDedupeRoute: Bool = false
+    ) -> String? {
+        let subject = fingerprintedSubject(template: evidence.template, readsDedupeRoute: readsDedupeRoute)
+        return stalenessCaveat(evidence: evidence, current: current, wording: StalenessWording(
+            stamp: "the subject's body",
+            code: "the code above",
+            unread: "the subject's body (a declaration with no body, or a subject the scan did not reach)",
+            subject: subject,
+            command: "swift-infer verify"
+        ))
+    }
+
+    /// `stalenessCaveat` for an interaction invariant, whose fingerprint covers the whole file its
+    /// carrier is declared in (`InteractionSubjectFingerprint`) and which `verify` doesn't run.
+    public static func interactionStalenessCaveat(evidence: VerifyEvidence, current: String?) -> String? {
+        stalenessCaveat(evidence: evidence, current: current, wording: StalenessWording(
+            stamp: "the subject's file",
+            code: "the current code",
+            unread: "the file the subject is declared in",
+            subject: "the file the subject is declared in",
+            command: "swift-infer verify-interaction"
+        ))
+    }
+
+    /// How a caveat names what was compared, and the command that measures it again.
+    private struct StalenessWording {
+        let stamp: String
+        let code: String
+        let unread: String
+        let subject: String
+        let command: String
+    }
+
+    private static func stalenessCaveat(
+        evidence: VerifyEvidence, current: String?, wording: StalenessWording
     ) -> String? {
         let captured = ISO8601DateFormatter().string(from: evidence.capturedAt)
         guard let recorded = evidence.subjectFingerprint else {
             return "Verify evidence from \(captured) is NOT being applied: it was recorded "
-                + "before swift-infer stamped runs with the subject's body, so there is no way "
-                + "to tell whether it was measured on the code above. Re-run `swift-infer "
-                + "verify` for this pick to restore it."
+                + "before swift-infer stamped runs with \(wording.stamp), so there is no way "
+                + "to tell whether it was measured on \(wording.code). Re-run "
+                + "`\(wording.command)` for this pick to restore it."
         }
         guard let current else {
             return "Verify evidence from \(captured) is NOT being applied: this run could not "
-                + "fingerprint the subject's body (a declaration with no body, or a subject "
-                + "the scan did not reach), so the evidence cannot be matched to it."
+                + "fingerprint \(wording.unread), so the evidence cannot be matched to it."
         }
         guard recorded != current else { return nil }
         return "Verify evidence from \(captured) is NOT being applied: it was measured against "
-            + "a DIFFERENT version of "
-            + "\(fingerprintedSubject(template: evidence.template, readsDedupeRoute: readsDedupeRoute)) "
-            + "(recorded \(recorded), now \(current)). The law may no longer hold — re-run "
-            + "`swift-infer verify`."
+            + "a DIFFERENT version of \(wording.subject) (recorded \(recorded), now \(current)). "
+            + "The law may no longer hold — re-run `\(wording.command)`."
     }
 
     /// What a mismatched fingerprint can mean for `template`, named in the staleness caveat.

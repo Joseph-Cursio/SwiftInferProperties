@@ -73,14 +73,16 @@ public enum TestTargetScope {
 
     // MARK: - Manifest shape
 
-    private struct DumpedPackage: Decodable {
+    struct DumpedPackage: Decodable {
         let targets: [DumpedTarget]
     }
 
-    private struct DumpedTarget: Decodable {
+    struct DumpedTarget: Decodable {
         let name: String
         let type: String
         let path: String?
+        let sources: [String]?
+        let exclude: [String]?
         let dependencies: [DumpedDependency]?
 
         var isTest: Bool { type == "test" }
@@ -91,17 +93,24 @@ public enum TestTargetScope {
     /// this manifest, and a `product` entry is ignored rather than treated as a
     /// miss — `PropertyLawKit` is not a target here and never resolves to a path.
     ///
-    /// Each value is an array whose first element is the name (`byName` pads the
-    /// rest with nulls), so the decoder takes `[String?]` and reads element 0.
-    private struct DumpedDependency: Decodable {
-        let byName: [String?]?
-        let target: [String?]?
-        let product: [String?]?
+    /// Each value is an array whose first element is the name. The rest are nulls, or an
+    /// object where the edge has a `condition:`, so only element 0 is read. Reading them
+    /// all as strings made one conditional edge fail the whole manifest.
+    struct DumpedDependency: Decodable {
+        let byName: DumpedName?
+        let target: DumpedName?
+        let product: DumpedName?
 
-        var targetName: String? {
-            if let name = byName?.first, let name { return name }
-            if let name = target?.first, let name { return name }
-            return nil
+        var targetName: String? { byName?.name ?? target?.name }
+    }
+
+    /// The first element of a dependency edge's array.
+    struct DumpedName: Decodable {
+        let name: String?
+
+        init(from decoder: any Decoder) throws {
+            var values = try decoder.unkeyedContainer()
+            name = try values.decodeIfPresent(String.self)
         }
     }
 
@@ -212,7 +221,7 @@ public enum TestTargetScope {
             modules.insert(target.name)
             for dependency in target.dependencies ?? [] {
                 if let name = dependency.targetName { modules.insert(name) }
-                if let name = dependency.product?.first, let name { modules.insert(name) }
+                if let name = dependency.product?.name { modules.insert(name) }
             }
         }
         return modules
@@ -222,7 +231,7 @@ public enum TestTargetScope {
     /// dependency edges. Iterative with an explicit visited set: a manifest is
     /// user-authored input, and a dependency cycle must not become a stack
     /// overflow in a tool whose whole posture is "never crash on the user's code".
-    private static func reaches(
+    static func reaches(
         _ module: String,
         from origin: String,
         in targetsByName: [String: DumpedTarget]
@@ -262,7 +271,7 @@ public enum TestTargetScope {
         return packageRoot.appendingPathComponent(path)
     }
 
-    private static func dump(packageRoot: URL) -> DumpedPackage? {
+    static func dump(packageRoot: URL) -> DumpedPackage? {
         // Via `DrainedProcess`, matching `PackageProductResolver`: the wait-then-read
         // shape deadlocks on a large manifest dump (see #170).
         guard let data = DrainedProcess.standardOutputViaEnv(

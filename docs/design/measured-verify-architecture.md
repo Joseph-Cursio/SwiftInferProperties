@@ -106,7 +106,24 @@ action-space coverage** (`VerifyEvidence.excludedActionCount == 0`):
 - `excludedActionCount` (cycle 136) rides on `VerifyEvidence` (optional,
   backward-compatible Codable) and `InteractionVerifyOutcomeParser.Result`,
   stamped for every carrier in `foldPartialExplorationDisclosure`
-  (`= ActionSequenceStubEmitter.excludedCaseNames(candidate).count`).
+  (`= ActionCoverage.notFullyTried`: the excluded cases plus the partly tried
+  ones).
+- **Corrected 2026-12-24: a case sent in one form only is not covered.** The
+  count used to be `excludedCaseNames(candidate).count` alone, so a
+  `PresentationAction` only ever sent as `.dismiss`, or a `Result` only ever
+  sent as `.failure`, counted as explored. A reducer whose untried `.success`
+  breaks the mutex passed with a count of 0 and was lifted to Verified
+  (`InboxFeature` in the cardinality corpus). Evidence recorded before this
+  still says 0: re-run `verify-interaction --all`.
+- **Two more gaps closed the same day.** Outside TCA the run draws from
+  `allCases`. An `Action` with a payload has to write that list by hand, and
+  nothing says it holds every form, so each payload case counts as partly tried
+  (`OrderReducer` in the conservation corpus). And an idempotence check on a TCA
+  action with one raw payload used to apply a single canned value twice:
+  `.setOffset(0)` passes although the reducer adds its payload. It now applies
+  32 sampled payloads as well (`TagFeature` in the TCA corpus). A `String`
+  payload never got that far: the canned `""` broke the stub's message string,
+  so the row stayed coverage-pending. It builds now.
 
 ## 5. Phase A/B exploration and the `.tca` carrier (cycles 122–127)
 
@@ -115,7 +132,7 @@ action-space coverage** (`VerifyEvidence.excludedActionCount == 0`):
   *constructible* action subset (payload-free + single recognized-raw
   payload via `RawType`), skip non-derivable composition cases, and
   **disclose the excluded set** in the verdict (`explored M of N action
-  types (excluded: …)`). A partial bothPass promotes idempotence
+  types (excluded: …; partly tried: …)`). A partial bothPass promotes idempotence
   `.likely → .verified` with the annotation; it does **not** overrule a
   gated family's pin (§4).
 - **`.tca` carrier**: real `@Reducer` + `@ObservableState` reducers build via
@@ -147,9 +164,9 @@ positive** that only execution disproves.
 | Corpus | Family | Carrier | Reducers | Notes |
 |---|---|---|---|---|
 | `idempotence-survey-corpus/` | idempotence | plain / Elm / TCA-convention | 5 | exact + prefix witnesses; `setBadge` FP |
-| `tca-verify-corpus/` | idempotence | real `.tca` | 13 | all composition operators; Int/String/Double/Bool raws; setBadge + hide FPs |
-| `conservation-survey-corpus/` | conservation | plain | 4 | lockstep + recompute; increment-/clear-without-reset FPs |
-| `cardinality-verify-corpus/` | cardinality | real `.tca` | 5 | Bool + Optional indicators; ≥3-field witness; full/partial/FP split |
+| `tca-verify-corpus/` | idempotence | real `.tca` | 14 | all composition operators; Int/String/Double/Bool raws; setBadge + hide + selectTag + setOffset FPs |
+| `conservation-survey-corpus/` | conservation | plain | 5 | lockstep + recompute; increment-/clear-without-reset FPs; a hand-written `allCases` that hides a drift |
+| `cardinality-verify-corpus/` | cardinality | real `.tca` | 6 | Bool + Optional indicators; ≥3-field witness; full/partial/partly tried/FP split |
 | `biconditional-verify-corpus/` | biconditional | real `.tca` | 5 | annotated + literal-inferred Bool; both drift directions |
 | `refint-verify-corpus/` | refint | real `.tca` | 5 | `[T]` + `IdentifiedArrayOf`; non-Identifiable gate case |
 

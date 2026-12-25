@@ -21,7 +21,7 @@ import Testing
 @Suite("Conservation survey corpus — discovery coverage (cycle 134)")
 struct ConservationSurveyCorpusTests {
 
-    @Test("packaging + discovery surfaces exactly the four curated conservation identities at .possible")
+    @Test("packaging + discovery surfaces exactly the five curated conservation identities at .possible")
     func discoversTheCuratedIdentities() throws {
         let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("conservation-survey-corpus-discovery")
@@ -49,6 +49,8 @@ struct ConservationSurveyCorpusTests {
             // clear-without-reset false positive.
             "CartReducer.reduce state.itemCount == state.lineItems.count",
             "RosterReducer.reduce state.memberCount == state.members.count",
+            // passes, but on a hand-written `allCases` that hides the drift
+            "OrderReducer.reduce state.orderCount == state.orders.count",
         ]
         #expect(found == expected)
 

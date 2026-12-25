@@ -238,4 +238,36 @@ struct ActionSequenceCompositionPayloadTests {
         #expect(excluded.contains("alert") == false)
         #expect(excluded.contains("updated"))
     }
+
+    @Test("a wrapper case is constructible but only partly tried, and says what was sent")
+    func wrapperCasesArePartlyTried() {
+        let reducer = candidate([
+            ActionCaseInfo(name: "tapped"),
+            ActionCaseInfo(name: "typed", payloadTypes: ["String"]),
+            ActionCaseInfo(name: "updated", payloadTypes: ["User"]),
+            ActionCaseInfo(name: "alert", payloadTypes: ["PresentationAction<Alert>"]),
+            ActionCaseInfo(name: "loaded", payloadTypes: ["Result<String, any Error>"]),
+            ActionCaseInfo(
+                name: "rows",
+                payloadTypes: ["IdentifiedActionOf<Row>"],
+                resolvedElement: ResolvedIdentifiedElement(idType: "Int", childActionValue: "Row.Action.tap")
+            ),
+            ActionCaseInfo(
+                name: "binding",
+                payloadTypes: ["BindingAction<State>"],
+                resolvedBinding: [
+                    ResolvedBindingField(fieldName: "flag", valueType: "Bool"),
+                    ResolvedBindingField(fieldName: "custom", valueType: "MyStruct"),
+                    ResolvedBindingField(fieldName: "text", valueType: "String"),
+                ]
+            ),
+        ])
+        #expect(ActionSequenceStubEmitter.partlyTriedCases(reducer) == [
+            "alert (only .dismiss)",
+            "loaded (only .failure)",
+            "rows (only one .element)",
+            "binding (only one value each for flag, text)",
+        ])
+        #expect(ActionSequenceStubEmitter.excludedCaseNames(reducer) == ["updated"])
+    }
 }

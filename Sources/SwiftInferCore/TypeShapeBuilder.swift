@@ -201,7 +201,10 @@ public enum TypeShapeBuilder {
             kind: kind,
             inheritedTypes: mergedInherited,
             hasUserGen: hasUserGen,
-            storedMembers: primary.storedMembers.map {
+            // The kit derives a memberwise call from this list, and Swift's has no parameter for a
+            // `let` that already has a value: `Plain(version:count:)` is not an initializer, and a
+            // stub that called it did not build. `ConstantDefault.byType` keeps their names.
+            storedMembers: primary.storedMembers.filter { primary.constantDefaults[$0.name] == nil }.map {
                 // `accessLevel` carried, not rebuilt away: the kit's memberwise gate reads it.
                 StoredMember(name: $0.name, typeName: resolve($0.typeName), accessLevel: $0.accessLevel)
             },

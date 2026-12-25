@@ -62,6 +62,8 @@ public struct RoleAction: Sendable, Equatable, Codable {
     /// `true` when the entry point directly mutates state (a leaf mutator or a
     /// reducer case); `false` when it qualifies only transitively.
     public let mutatesStateDirectly: Bool
+    /// What stops a verifier from driving it, beyond its signature.
+    public let obstacles: Set<ViewModelActionObstacle>
 
     public init(
         name: String,
@@ -69,7 +71,8 @@ public struct RoleAction: Sendable, Equatable, Codable {
         firstParameterLabel: String? = nil,
         isAsync: Bool = false,
         isThrows: Bool = false,
-        mutatesStateDirectly: Bool = true
+        mutatesStateDirectly: Bool = true,
+        obstacles: Set<ViewModelActionObstacle> = []
     ) {
         self.name = name
         self.parameterTypes = parameterTypes
@@ -77,6 +80,7 @@ public struct RoleAction: Sendable, Equatable, Codable {
         self.isAsync = isAsync
         self.isThrows = isThrows
         self.mutatesStateDirectly = mutatesStateDirectly
+        self.obstacles = obstacles
     }
 
     /// Rendered `name(Type, Type)` / `name()` signature for output.

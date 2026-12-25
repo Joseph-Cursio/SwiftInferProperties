@@ -20,7 +20,7 @@ swift-infer report [--directory <root>] [--index-path <p>]
   count (idempotence / referential-integrity / cardinality / …).
 - **Measured verify** — from `verify-evidence.json`, the four-bucket tally
   (Proven / Disproven / Unverifiable / Inconclusive). Interaction passes that
-  didn't try every action are counted apart, as `Proven 4 (2 partial)`, and
+  didn't fully try every action are counted apart, as `Proven 4 (2 partial)`, and
   listed with what they left out; prompts to run
   `verify --all-from-index` when there's no evidence yet.
 - **Cross-type structure** — the `insights` groups (types sharing an algebraic

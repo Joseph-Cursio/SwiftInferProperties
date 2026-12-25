@@ -32,6 +32,10 @@ public enum ViewModelVerifyInteractionPipeline {
         /// The candidate was not verifiable; `reason` is human-facing
         /// (disclosed, never a silent drop).
         case skipped(reason: String)
+        /// The run was attempted and came to nothing: a timeout, say, or a workdir that can't be
+        /// written. That says nothing about the model, so it is shown and never recorded: an
+        /// earlier verdict on the same code stands.
+        case failed(reason: String)
     }
 
     /// Resolve → gate → emit → run one candidate against one predicate.
@@ -83,7 +87,7 @@ public enum ViewModelVerifyInteractionPipeline {
         do {
             return .ran(try runner(verifier.source, sourceFiles, workdir), coverage: verifier.coverage)
         } catch {
-            return .skipped(reason: "\(candidate.typeName): verifier run failed — \(error)")
+            return .failed(reason: "verifier run failed — \(error)")
         }
     }
 

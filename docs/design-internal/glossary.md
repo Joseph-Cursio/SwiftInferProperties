@@ -135,7 +135,7 @@ separately because it runs on a different carrier population.
 |---|---|
 | `report` | One-glance overview of what the tool knows about a project — index + verify evidence + insights. Read-only. |
 | `insights` | Cross-type design suggestions from the index (types sharing a monoid/semigroup shape). Read-only, author-facing. |
-| `docc` | Generate DocC docs for **verified** properties only. Inferred-but-unverified properties are never documented, nor are passes that left some actions untried. |
+| `docc` | Generate DocC docs for **verified** properties only. Inferred-but-unverified properties are never documented, nor are passes that left some actions untried or whose code has changed since. |
 | `suggest-refactors` | Carrier-aware refactor suggestions from the index. Read-only; never modifies source. |
 | `scaffold` | Emit best-effort `gen()` stubs with `<#...#>` placeholders for types that cannot be fully auto-derived. |
 | `scaffold-kit-suites` | Emit the PropertyLawKit conformance-law tests your types already owe. Half the carriers emit **commented out** — `DerivationStrategist` reaches 180 of 351 — because a live emission that cannot compile is worse than a disclosed gap. |

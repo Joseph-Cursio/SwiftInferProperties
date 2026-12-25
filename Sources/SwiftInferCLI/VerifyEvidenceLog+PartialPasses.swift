@@ -34,6 +34,6 @@ extension VerifyEvidence {
         guard excludedActionCount != nil else {
             return "the run didn't record which actions it left out; re-run `swift-infer verify-interaction`"
         }
-        return detail ?? "\(excludedActionCount ?? 0) action type(s) never tried"
+        return detail ?? "\(excludedActionCount ?? 0) action type(s) not fully tried"
     }
 }

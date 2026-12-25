@@ -27,7 +27,8 @@ extension ActionSequenceStubEmitter {
     /// value for **without deriving the wrapped type** — or nil when the case
     /// isn't a recognized wrapper. This widens Phase B's constructible subset
     /// beyond payload-free + raw-scalar cases, under the same relaxed
-    /// partial-exploration posture (the excluded set is still disclosed).
+    /// partial-exploration posture: each is one fixed value, so the case is
+    /// disclosed as partly tried (`partlyTriedCases`).
     ///
     /// Slice 1 — `PresentationAction<T>`: emit the payload-free `.dismiss` case,
     /// so `case alert(PresentationAction<Alert>)` explores `Action.alert(.dismiss)`
@@ -46,9 +47,9 @@ extension ActionSequenceStubEmitter {
         // here we only format the canned id literal + the `.element(id:action:)`
         // expression. The constructed element **no-ops against the empty
         // initial-State `IdentifiedArray`** (`.forEach` finds no element with
-        // the canned id) — so this widens the explored action space (fewer
-        // disclosed `excluded:` cases) without new counterexample signal, per
-        // the slice-3 design's ROI reframe.
+        // the canned id) — so this moves the case from `excluded:` to `partly
+        // tried:` without new counterexample signal, per the slice-3 design's
+        // ROI reframe.
         if let element = caseInfo.resolvedElement {
             guard let idLiteral = defaultValueLiteral(for: element.idType) else { return nil }
             return "Gen.always(\(action).\(caseInfo.name)(.element(id: \(idLiteral)"
@@ -106,10 +107,34 @@ extension ActionSequenceStubEmitter {
         return candidate.actionCases.map(\.name).filter { !constructible.contains($0) }
     }
 
+    /// The cases sent only in the fixed form `compositionGenerator` builds, each with that form:
+    /// `loaded (only .failure)`. A run says nothing about their other forms, so it is partial.
+    ///
+    /// Asks which generator the case gets, not which wrapper it is, so a new wrapper counts as
+    /// partly tried until someone shows it isn't. A raw payload is sampled, and isn't listed.
+    static func partlyTriedCases(_ candidate: ReducerCandidate) -> [String] {
+        candidate.actionCases
+            .filter {
+                rawGenerator(for: $0) == nil
+                    && compositionGenerator(for: $0, action: candidate.actionTypeName) != nil
+            }
+            .map { "\($0.name) (only \(sentForm(of: $0)))" }
+    }
+
+    /// What `compositionGenerator` sends for `caseInfo`, in a few words.
+    private static func sentForm(of caseInfo: ActionCaseInfo) -> String {
+        if caseInfo.resolvedElement != nil { return "one .element" }
+        if let fields = caseInfo.resolvedBinding {
+            let set = fields.filter { defaultValueLiteral(for: $0.valueType) != nil }.map(\.fieldName)
+            return "one value each for \(set.joined(separator: ", "))"
+        }
+        return caseInfo.payloadTypes.first?.hasPrefix("Result<") == true ? ".failure" : ".dismiss"
+    }
+
     /// The raw scalar generator expression for a single-raw-payload case
     /// (delegated to `DerivationStrategist`'s `RawType`, PRD §11), or nil
     /// when the case isn't a single recognized-raw-payload case.
-    private static func rawGenerator(for caseInfo: ActionCaseInfo) -> String? {
+    static func rawGenerator(for caseInfo: ActionCaseInfo) -> String? {
         guard caseInfo.payloadTypes.count == 1,
               let raw = RawType(typeName: caseInfo.payloadTypes[0]) else { return nil }
         return raw.generatorExpression

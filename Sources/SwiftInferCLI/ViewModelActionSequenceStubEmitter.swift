@@ -93,7 +93,7 @@ public enum ViewModelActionSequenceStubEmitter {
     }
 
     public enum EmitError: Error, CustomStringConvertible, Equatable {
-        /// No liftable (sync, non-throwing) actions — nothing to drive.
+        /// No liftable action: each is `async`, `throws`, or has an obstacle. Nothing to drive.
         case emptyActionSurface(typeName: String)
         /// Every lifted case has a non-constructible payload (multi-arg, or a
         /// non-raw single payload), so no `Gen<Action>` can be composed.
@@ -103,7 +103,7 @@ public enum ViewModelActionSequenceStubEmitter {
             switch self {
             case let .emptyActionSurface(typeName):
                 return "ViewModelActionSequenceStubEmitter: '\(typeName)' has no liftable "
-                    + "(synchronous, non-throwing) actions to drive."
+                    + "(public, synchronous, non-throwing, task-free) actions to drive."
 
             case let .noConstructibleActions(typeName):
                 return "ViewModelActionSequenceStubEmitter: '\(typeName)' has no constructible "
@@ -126,66 +126,56 @@ public enum ViewModelActionSequenceStubEmitter {
 
     /// The materialized-enum action-sequence verifier for `inputs`; throws when it cannot be generated.
     public static func verifier(for inputs: Inputs) throws -> Verifier {
-        let lifted = ViewModelActionEnumEmitter.emit(
-            typeName: inputs.typeName,
-            actions: inputs.actions
-        )
-        guard !lifted.lifted.isEmpty else {
+        let surface = ActionSurface(inputs)
+        guard surface.uncallable.count < inputs.actions.count else {
             throw EmitError.emptyActionSurface(typeName: inputs.typeName)
         }
-        let plan = try generatorPlan(inputs: inputs, lifted: lifted)
-        let excluded = excludedActions(lifted: lifted, plan: plan)
+        guard !surface.driven.isEmpty else {
+            throw EmitError.noConstructibleActions(typeName: inputs.typeName)
+        }
+        // Only the driven actions are written into the stub. One the compiler rejects there, such as
+        // an `@escaping` payload, would take every other action's verdict down with it.
+        let lifted = ViewModelActionEnumEmitter.emit(typeName: inputs.typeName, actions: surface.driven)
+        let excluded = surface.uncallable + surface.nonGeneratable
         return Verifier(
-            source: renderVerifier(inputs: inputs, lifted: lifted, plan: plan, excluded: excluded),
+            source: renderVerifier(
+                inputs: inputs,
+                lifted: lifted,
+                generatorSetup: generatorSetup(
+                    inputs: inputs, lifted: lifted, isWholeEnum: surface.nonGeneratable.isEmpty
+                ),
+                excluded: excluded
+            ),
             coverage: ActionCoverage(total: inputs.actions.count, excluded: excluded)
         )
     }
 
-    // MARK: - Generator plan
+    // MARK: - Generator
 
-    /// The `let generator = …` setup lines (8-space indented) plus the cases
-    /// left out of exploration because their payload isn't generatable.
-    private struct GeneratorPlan {
-        let setup: [String]
-        let excludedNonConstructible: [String]
-    }
-
-    private static func generatorPlan(
+    /// The `let generator = …` setup lines (8-space indented).
+    private static func generatorSetup(
         inputs: Inputs,
-        lifted: ViewModelActionEnumEmitter.Result
-    ) throws -> GeneratorPlan {
+        lifted: ViewModelActionEnumEmitter.Result,
+        isWholeEnum: Bool
+    ) -> [String] {
         let length = "\(inputs.lengthLowerBound)...\(inputs.lengthUpperBound)"
         // All-nullary → the enum is CaseIterable; enumerate it directly.
-        if lifted.isCaseIterable {
-            return GeneratorPlan(
-                setup: [
-                    "        let generator = ActionSequenceFactory.actionSequence(",
-                    "            forCaseIterable: \(lifted.enumName).self,",
-                    "            length: \(length)",
-                    "        )",
-                ],
-                excludedNonConstructible: []
-            )
+        if lifted.isCaseIterable, isWholeEnum {
+            return [
+                "        let generator = ActionSequenceFactory.actionSequence(",
+                "            forCaseIterable: \(lifted.enumName).self,",
+                "            length: \(length)",
+                "        )",
+            ]
         }
-        // Payloaded → compose a Gen<Action> over the constructible subset.
-        var gens: [String] = []
-        var excluded: [String] = []
-        for liftedCase in lifted.lifted {
-            if let gen = caseGenerator(enumName: lifted.enumName, liftedCase: liftedCase) {
-                gens.append(gen)
-            } else {
-                excluded.append(ActionCoverage.displayName(of: liftedCase.action, among: inputs.actions))
-            }
-        }
-        guard !gens.isEmpty else {
-            throw EmitError.noConstructibleActions(typeName: inputs.typeName)
-        }
-        var setup = actionGenLines(gens)
-        setup.append("        let generator = ActionSequenceFactory.actionSequence(")
-        setup.append("            from: actionGen,")
-        setup.append("            length: \(length)")
-        setup.append("        )")
-        return GeneratorPlan(setup: setup, excludedNonConstructible: excluded)
+        // Otherwise compose a Gen<Action> over the driven cases.
+        let gens = lifted.lifted.compactMap { caseGenerator(enumName: lifted.enumName, liftedCase: $0) }
+        return actionGenLines(gens) + [
+            "        let generator = ActionSequenceFactory.actionSequence(",
+            "            from: actionGen,",
+            "            length: \(length)",
+            "        )",
+        ]
     }
 
     /// `Gen.always(.case)` for a payload-free case; `<rawGen>.map(Enum.case)`
@@ -248,7 +238,7 @@ public enum ViewModelActionSequenceStubEmitter {
     private static func renderVerifier(
         inputs: Inputs,
         lifted: ViewModelActionEnumEmitter.Result,
-        plan: GeneratorPlan,
+        generatorSetup: [String],
         excluded: [String]
     ) -> String {
         [
@@ -256,21 +246,12 @@ public enum ViewModelActionSequenceStubEmitter {
             lifted.source,
             verifierStruct(
                 inputs: inputs,
-                generatorSetup: plan.setup,
+                generatorSetup: generatorSetup,
                 isAsyncDispatcher: lifted.isAsyncDispatcher,
                 excluded: excluded
             ),
         ]
         .joined(separator: "\n\n")
-    }
-
-    /// The actions no trial can call, each with its reason.
-    private static func excludedActions(
-        lifted: ViewModelActionEnumEmitter.Result,
-        plan: GeneratorPlan
-    ) -> [String] {
-        lifted.skipped.map { "\($0.action) (\($0.reason.rawValue))" }
-            + plan.excludedNonConstructible.map { "\($0) (non-generatable payload)" }
     }
 
     private static func headerBlock(inputs: Inputs, excluded: [String]) -> String {

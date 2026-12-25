@@ -15,6 +15,8 @@ struct VerifyPipelineLawCallRegressionTests {
 
     private static let source = """
     public struct Bag: Equatable, Sendable {
+        // Printed with every value, and no initializer takes it.
+        public let version: Int = 1
         public var items: [Int]
         public init(items: [Int]) { self.items = items }
         public func normalized() -> Bag { Bag(items: items + [1]) }
@@ -28,8 +30,9 @@ struct VerifyPipelineLawCallRegressionTests {
 
     private static let shapes: [String: IndexedTypeShape] = {
         let decls = FunctionScanner.scanCorpus(source: source, file: "Bag.swift").typeDecls
+        let defaults = ConstantDefault.byType(decls)
         return Dictionary(uniqueKeysWithValues: TypeShapeBuilder.shapes(from: decls).map {
-            ($0.name, IndexedTypeShape(from: $0))
+            ($0.name, IndexedTypeShape(from: $0, constantDefaults: defaults[$0.name] ?? [:]))
         })
     }()
 
@@ -63,10 +66,11 @@ struct VerifyPipelineLawCallRegressionTests {
             #expect(record.outcome == .measuredDefaultFails, "\(record.outcomeDetail ?? "")")
         }
         for (entry, printed) in [
-            (Self.entry("associativity", "combine(with:)"), "(M.Bag(items: [1]), M.Bag(items: []), M.Bag(items: []))"),
-            (Self.entry("idempotence", "canonical()", isComputedProperty: true), "M.Bag(items: [])"),
-            (Self.entry("idempotence", "normalize()", isMutatingMethod: true), "M.Bag(items: [])"),
-            (Self.entry("idempotence", "normalizing(bag:)", isInstanceMethod: false), "M.Bag(items: [])"),
+            (Self.entry("associativity", "combine(with:)"),
+             "(M.Bag(version: 1, items: [1]), M.Bag(version: 1, items: []), M.Bag(version: 1, items: []))"),
+            (Self.entry("idempotence", "canonical()", isComputedProperty: true), "M.Bag(version: 1, items: [])"),
+            (Self.entry("idempotence", "normalize()", isMutatingMethod: true), "M.Bag(version: 1, items: [])"),
+            (Self.entry("idempotence", "normalizing(bag:)", isInstanceMethod: false), "M.Bag(version: 1, items: [])"),
         ] {
             let detail = DefaultFailDetail(
                 trial: 0, input: "shown", forwardResult: "", inverseResult: "", inputSource: printed

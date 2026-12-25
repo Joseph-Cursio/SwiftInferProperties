@@ -176,10 +176,15 @@ struct CounterexampleSource {
     }
 
     private func writeStruct(_ arguments: [LabeledExprSyntax], shape: IndexedTypeShape) -> String? {
-        let members = shape.storedMembers
-        guard shape.kind == .struct, arguments.map(\.label?.text) == members.map(\.name),
+        // A constant is printed like any other member, and no initializer takes it. A computed one
+        // is not known to come out the same again.
+        let constants = shape.constantDefaults
+        let passed = arguments.filter { constants[$0.label?.text ?? ""] == nil }
+        guard shape.kind == .struct, !constants.values.contains(.computed),
+              arguments.count == passed.count + constants.count,
+              passed.map(\.label?.text) == shape.storedMembers.map(\.name),
               let labels = Self.constructionLabels(shape) else { return nil }
-        return write(arguments, labels: labels, typeNames: members.map(\.typeName))
+        return write(passed, labels: labels, typeNames: shape.storedMembers.map(\.typeName))
     }
 
     /// The labels of an initializer that takes exactly the stored members, else `nil`.

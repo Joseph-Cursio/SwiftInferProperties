@@ -7,6 +7,11 @@ public extension IndexedTypeShape {
     /// Build a mirror from the kit's `TypeShape`. Element-wise map of
     /// kind + stored-member structs.
     init(from kitShape: TypeShape) {
+        self.init(from: kitShape, constantDefaults: [:])
+    }
+
+    /// The same, with what the kit's shape cannot say about the type's stored `let`s.
+    init(from kitShape: TypeShape, constantDefaults: [String: ConstantDefault]) {
         self.init(
             everyColumn: .required,
             name: kitShape.name,
@@ -35,7 +40,8 @@ public extension IndexedTypeShape {
                         InitializerParameter(label: $0.label, typeName: $0.typeName)
                     }
                 )
-            }
+            },
+            constantDefaults: constantDefaults
         )
     }
 

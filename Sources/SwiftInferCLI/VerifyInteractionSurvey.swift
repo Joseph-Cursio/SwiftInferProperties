@@ -25,6 +25,9 @@ enum VerifyInteractionSurvey {
     struct Entry: Equatable, Sendable {
         let suggestion: InteractionInvariantSuggestion
         let result: InteractionVerifyOutcomeParser.Result
+        /// `false` for a carrier this survey can't run. The row says why, and nothing is recorded:
+        /// its own verifier may have measured it already.
+        var isReducer = true
     }
 
     /// Per-run verify config shared by every identity's worker. Bundled
@@ -119,14 +122,16 @@ enum VerifyInteractionSurvey {
         userModuleName: String? = nil,
         maxParallel: Int = 4
     ) async throws -> [Entry] {
-        let all = try SwiftInferCommand.DiscoverInteraction.collectSuggestions(
-            targets: targets,
-            workingDirectory: workingDirectory
-        )
         let family = try parseFamily(familyFilter)
-        let selected = family.map { chosen in all.filter { $0.family == chosen } } ?? all
-        guard !selected.isEmpty else { return [] }
-
+        let found = try SwiftInferCommand.DiscoverInteraction.collectByCarrier(
+            roots: SwiftInferCommand.DiscoverInteraction.scanRoots(
+                targets: targets, workingDirectory: workingDirectory
+            )
+        )
+        func inFamily(_ suggestions: [InteractionInvariantSuggestion]) -> [InteractionInvariantSuggestion] {
+            family.map { chosen in suggestions.filter { $0.family == chosen } } ?? suggestions
+        }
+        let selected = inFamily(found.reducers)
         let context = RunContext(
             targets: targets,
             sequenceCount: sequenceCount,
@@ -144,7 +149,37 @@ enum VerifyInteractionSurvey {
             entries.map { (invariant: $0.suggestion, result: $0.result) },
             workingDirectory: workingDirectory
         )
-        return entries
+        let others = notRun(inFamily(found.viewModels)) { viewModelReason($0.family) }
+            + notRun(inFamily(found.conventionRoles)) { _ in conventionRoleReason }
+        return (entries + others).sorted {
+            InteractionSuggestionOrdering.byScoreDescendingThenIdentity($0.suggestion, $1.suggestion)
+        }
+    }
+
+    static func viewModelReason(_ family: InteractionInvariantFamily) -> String {
+        family == .idempotence
+            ? noViewModelCheck(for: family)
+            : "a view model, not a reducer: the view-model results are listed separately"
+    }
+
+    static func noViewModelCheck(for family: InteractionInvariantFamily) -> String {
+        "unsupported-template: no view-model check for \(family.rawValue) yet"
+    }
+
+    /// The prefix is `UnverifiableCause.unsupportedTemplate`'s: a gap here, not in the user's code.
+    static let conventionRoleReason = "unsupported-template: no command verifies a VIPER / MVP role's output calls yet"
+
+    private static func notRun(
+        _ suggestions: [InteractionInvariantSuggestion],
+        because reason: (InteractionInvariantSuggestion) -> String
+    ) -> [Entry] {
+        suggestions.map {
+            Entry(
+                suggestion: $0,
+                result: .init(outcome: .architecturalCoveragePending, detail: reason($0)),
+                isReducer: false
+            )
+        }
     }
 
     /// One identity tagged with its discovery position, so completion in
@@ -273,7 +308,8 @@ enum VerifyInteractionSurvey {
         lines.append("")
         lines.append("  Summary: \(tally(entries))")
         lines.append(
-            "  Evidence recorded to .swiftinfer/verify-evidence.json (\(entries.count) identities)."
+            "  Evidence recorded to .swiftinfer/verify-evidence.json "
+                + "(\(entries.filter(\.isReducer).count) identities)."
         )
         return lines.joined(separator: "\n") + "\n"
     }

@@ -34,7 +34,7 @@ public enum ViewModelVerifyEvidence {
         /// the rule `InteractionVerifyEvidenceScoring` applies.
         var leavesPinInPlace: Bool {
             guard case .bothPass = outcome else { return false }
-            return suggestion.family.swiftProjectLintDeferral != nil && !coverage.excluded.isEmpty
+            return suggestion.family.swiftProjectLintDeferral != nil && coverage.notFullyTried > 0
         }
     }
 
@@ -77,7 +77,7 @@ public enum ViewModelVerifyEvidence {
             capturedAt: now,
             swiftInferVersion: VerifyEvidenceRecorder.swiftInferVersion,
             // The gate for the cycle-135 overrule (cardinality / biconditional).
-            excludedActionCount: coverage.excluded.count,
+            excludedActionCount: coverage.notFullyTried,
             // The view model this verdict was measured against — see
             // `InteractionSubjectFingerprint` for why the subject is the file.
             subjectFingerprint: InteractionSubjectFingerprint.of(location: suggestion.reducerLocation)
@@ -97,6 +97,42 @@ public enum ViewModelVerifyEvidence {
             evidence(for: suggestion, outcome: outcome, coverage: coverage),
             packageRoot: packageRoot
         )
+    }
+
+    /// Replace any verdict recorded for `suggestions`, whose check has since been judged unsound.
+    /// Left in place it would keep promoting, or suppressing, an invariant nothing measured.
+    ///
+    /// Only a verdict on the code as it is now. One on other code is stale, or about a view model
+    /// of the same name in another target, which shares its identity.
+    static func withdraw(
+        _ suggestions: [InteractionInvariantSuggestion],
+        packageRoot: URL,
+        now: Date = Date()
+    ) -> (withdrawn: [InteractionInvariantSuggestion], warnings: [String]) {
+        let measured = VerifyEvidenceStore.load(startingFrom: packageRoot).log.records
+            .filter { $0.outcome != .architecturalCoveragePending }
+        let withdrawn = suggestions.filter { suggestion in
+            guard let record = measured.first(where: { $0.identityHash == suggestion.identity.normalized }),
+                  let current = InteractionSubjectFingerprint.of(location: suggestion.reducerLocation) else {
+                return false
+            }
+            return record.subjectFingerprint == current
+        }
+        let warnings = VerifyEvidenceRecorder.recordBatch(
+            withdrawn.map {
+                VerifyEvidence(
+                    identityHash: $0.identity.normalized,
+                    template: $0.family.rawValue,
+                    outcome: .architecturalCoveragePending,
+                    detail: "MVVM view-model verify | an earlier verdict was withdrawn: its check isn't made any more",
+                    capturedAt: now,
+                    swiftInferVersion: VerifyEvidenceRecorder.swiftInferVersion,
+                    subjectFingerprint: InteractionSubjectFingerprint.of(location: $0.reducerLocation)
+                )
+            },
+            packageRoot: packageRoot
+        )
+        return (withdrawn, warnings)
     }
 
     /// Batch upsert — one read-modify-write for a whole survey, mirroring

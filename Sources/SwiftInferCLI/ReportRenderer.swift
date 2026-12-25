@@ -61,7 +61,7 @@ enum ReportRenderer {
                 + "· Unverifiable \(count(.architecturalCoveragePending)) · Inconclusive \(inconclusive)",
         ]
         if !partial.isEmpty {
-            lines.append("  Partial — passed, but some actions were never tried:")
+            lines.append("  Partial — passed, but some actions were not fully tried:")
             lines += partial
                 .sorted { $0.template < $1.template }
                 .map { "    ~ \($0.template)  \($0.identityHash)  — \($0.partialPassNote)" }

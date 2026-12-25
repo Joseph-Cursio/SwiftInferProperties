@@ -42,6 +42,8 @@ struct CompositionPayloadCorpusMeasuredTests {
         let evidence = VerifyEvidenceStore.load(startingFrom: root).log.records
         #expect(evidence.count == 1)
         #expect(evidence.allSatisfy { $0.outcome == .measuredBothPass })
+        // Only the failure branch ran, so the pass is partial.
+        #expect(evidence.allSatisfy { $0.excludedActionCount == 1 })
 
         let discovered = try SwiftInferCommand.DiscoverInteraction.runPipeline(
             target: "TCACompositionCorpus",

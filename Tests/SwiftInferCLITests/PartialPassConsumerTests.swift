@@ -11,12 +11,12 @@ struct PartialPassConsumerTests {
 
     // MARK: - docc, end to end from a view model with an action no trial can call
 
-    private static let everyActionDriven = "func rename(_ name: String) { presentedAlert = name }"
-    private static let oneActionLeftOut = "func present(_ url: URL) { presentedSheet = url.path }"
+    static let everyActionDriven = "public func rename(_ name: String) { presentedAlert = name }"
+    private static let oneActionLeftOut = "public func present(_ url: URL) { presentedSheet = url.path }"
 
     /// Runs the view-model survey with a canned pass, indexes the target, and hands the package
     /// root to `body`.
-    private static func withVerifiedPackage<T>(actions: String, _ body: (URL) throws -> T) throws -> T {
+    static func withVerifiedPackage<T>(actions: String, _ body: (URL) throws -> T) throws -> T {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("docc-partial-\(UUID().uuidString)")
         let sources = root.appendingPathComponent("Sources/App")
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
@@ -26,10 +26,11 @@ struct PartialPassConsumerTests {
         try """
         import Observation
         @Observable
-        final class PlayerModel {
+        public final class PlayerModel {
             var presentedSheet: String?
             var presentedAlert: String?
-            func reset() { presentedSheet = nil; presentedAlert = nil }
+            public init() {}
+            public func reset() { presentedSheet = nil; presentedAlert = nil }
             \(actions)
         }
         """.write(to: sources.appendingPathComponent("PlayerModel.swift"), atomically: true, encoding: .utf8)
@@ -74,32 +75,18 @@ struct PartialPassConsumerTests {
             let path = IndexStore.defaultPath(for: root)
             let loaded = IndexStore.load(from: path, nowTimestamp: "2026-12-23T00:00:00Z")
             let evidence = VerifyEvidenceStore.load(startingFrom: root).log
-            let withheld = DoccPageBuilder.withheld(in: loaded.index, log: evidence)
+            let current = Dictionary(uniqueKeysWithValues: evidence.records.map {
+                ($0.identityHash, $0.subjectFingerprint ?? "")
+            })
+            let gate = DoccPageBuilder.gate(evidence, index: loaded.index, currentFingerprints: current)
+            let withheld = DoccPageBuilder.withheld(in: loaded.index, notes: gate.partial)
             #expect(withheld.count == 1)
-            let note = SwiftInferCommand.Docc.withheldNote(withheld.map(\.line))
-            #expect(note.contains("Left out 1 invariant that passed without trying every action:"))
+            let note = SwiftInferCommand.Docc.withheldNote(partial: withheld.map(\.line), stale: [])
+            #expect(note.contains("Left out 1 invariant that passed without fully trying every action:"))
             #expect(note.contains("cardinality  PlayerModel"))
             let leftOut = "explored 1 of 2 action types (excluded: present (non-generatable payload))"
             #expect(note.contains(leftOut), "\(note)")
         }
-    }
-
-    @Test("docc reports a page of its own that it would no longer write, and no one else's")
-    func doccReportsStalePages() throws {
-        let output = FileManager.default.temporaryDirectory.appendingPathComponent("docc-stale-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: output) }
-        func property(_ container: String) -> DoccProperty {
-            DoccProperty(container: container, headline: "Mutual exclusion", consequence: "c")
-        }
-        let withheld = ["Router", "Written", "Rewritten", "Absent"].map(property)
-        try DoccPageBuilder.write(DoccPageBuilder.pages(from: [property("Router"), property("Rewritten")]), to: output)
-        try "# ``Written`` by hand".write(
-            to: output.appendingPathComponent("Written.md"), atomically: true, encoding: .utf8
-        )
-        let stale = SwiftInferCommand.Docc.stalePages(
-            withheld: withheld, pages: DoccPageBuilder.pages(from: [property("Rewritten")]), outputDir: output
-        )
-        #expect(stale.map(\.lastPathComponent) == ["Router.md"])
     }
 
     // MARK: - The split every reader of the log shares
@@ -108,9 +95,11 @@ struct PartialPassConsumerTests {
         VerifyEvidence(
             identityHash: hash, template: "idempotence", outcome: .measuredBothPass, detail: detail,
             capturedAt: Date(timeIntervalSince1970: 1_780_000_000), swiftInferVersion: "1.160.0",
-            excludedActionCount: excluded
+            excludedActionCount: excluded, subjectFingerprint: unchanged
         )
     }
+
+    private static let unchanged = "F0"
 
     /// `A` is algebraic; `B` to `D` are interaction rows. All four records say `idempotence`,
     /// which is a template on both surfaces, so the record alone can't tell them apart.
@@ -144,7 +133,10 @@ struct PartialPassConsumerTests {
         let passes = Self.log.passes(in: Self.index)
         #expect(passes.complete.map(\.identityHash) == ["A", "B"])
         #expect(passes.partial.map(\.identityHash) == ["C", "D"])
-        #expect(DoccPageBuilder.verifiedHashes(in: Self.log, index: Self.index) == ["A", "B"])
+        let current = ["A", "B", "C", "D"].reduce(into: [:]) { $0[$1] = Self.unchanged }
+        let gate = DoccPageBuilder.gate(Self.log, index: Self.index, currentFingerprints: current)
+        #expect(gate.verified == ["A", "B"])
+        #expect(gate.partial.keys.sorted() == ["C", "D"])
     }
 
     @Test("report counts partial passes apart and names what each left out")
@@ -181,16 +173,20 @@ struct PartialPassConsumerTests {
                 binaryExitCode: 0,
                 stdout: "\(ActionSequenceStubEmitter.cleanOutcomeMarker) totalRuns=1024 clean=1024\n"
             ),
-            candidate: ReducerCandidate(
-                location: "Sources/App/Router.swift:1",
-                enclosingTypeName: "Router",
-                functionName: "body",
-                signatureShape: .inoutStateActionReturnsEffect,
-                stateTypeName: "Router.State",
-                actionTypeName: "Router.Action",
-                carrierKind: .tca,
-                actionCases: cases
-            )
+            coverage: ActionCoverage(of: router(.tca, cases: cases), family: .cardinality, alphabet: [])
+        )
+    }
+
+    private static func router(_ carrier: ReducerCarrierKind, cases: [ActionCaseInfo] = []) -> ReducerCandidate {
+        ReducerCandidate(
+            location: "Sources/App/Router.swift:1",
+            enclosingTypeName: "Router",
+            functionName: "body",
+            signatureShape: .inoutStateActionReturnsEffect,
+            stateTypeName: "Router.State",
+            actionTypeName: "Router.Action",
+            carrierKind: carrier,
+            actionCases: cases
         )
     }
 
@@ -214,6 +210,51 @@ struct PartialPassConsumerTests {
             firstSeenAt: Date(timeIntervalSince1970: 1_770_000_000)
         )
         return ProveThenShowRenderer.render(interactionEntries: [.init(suggestion: suggestion, result: result)])
+    }
+
+    /// Nothing is excluded: `loaded` is sent, but only ever as `.failure`.
+    private static let partlyTriedCases = fullCases
+        + [ActionCaseInfo(name: "loaded", payloadTypes: ["Result<String, any Error>"])]
+
+    @Test("an action sent in one form only makes the pass partial, for the count and for the reader")
+    func partlyTriedActionIsPartial() {
+        let result = Self.cleanRun(cases: Self.partlyTriedCases)
+        #expect(result.excludedActionCount == 1)
+        #expect(result.coverage?.disclosure
+            == "partial exploration: explored 3 of 3 action types (partly tried: loaded (only .failure))")
+        #expect(Self.proveThenShow(result).contains("Proven 1 (1 partial) ·"))
+
+        let both = Self.cleanRun(cases: Self.partlyTriedCases + Self.partialCases.suffix(1))
+        #expect(both.excludedActionCount == 2)
+        #expect(both.coverage?.disclosure == "partial exploration: explored 3 of 4 action types "
+            + "(excluded: child; partly tried: loaded (only .failure))")
+    }
+
+    @Test("outside TCA a payload means a hand-written allCases, so the pass is partial")
+    func handWrittenAllCasesIsPartial() {
+        let close = ActionCaseSpec(name: "close", parameters: [])
+        let loaded = ActionCaseSpec(name: "loaded", parameters: [ActionParam(label: nil, type: "Bool")])
+        let router = Self.router(.elmStyle)
+
+        let partial = ActionCoverage(of: router, family: .cardinality, alphabet: [close, loaded])
+        #expect(partial.notFullyTried == 1)
+        #expect(partial.disclosure == "partial exploration: explored 2 of 2 action types "
+            + "(partly tried: loaded (only the forms in allCases))")
+
+        #expect(ActionCoverage(of: router, family: .cardinality, alphabet: [close]).disclosure == nil)
+    }
+
+    @Test("an Action whose cases weren't found is not full coverage, except for a law about none of them")
+    func unfoundCasesArePartial() {
+        let router = Self.router(.elmStyle)
+        let unfound = ActionCoverage(of: router, family: .cardinality, alphabet: [])
+        #expect(unfound.notFullyTried == 1)
+        #expect(unfound.disclosure == "partial exploration: explored 1 of 1 action types "
+            + "(partly tried: Router.Action (its cases weren't found))")
+
+        let tap = ActionCaseSpec(name: "tap", parameters: [ActionParam(label: nil, type: "Int")])
+        #expect(ActionCoverage(of: router, family: .unknownActionIsNoOp, alphabet: []).disclosure == nil)
+        #expect(ActionCoverage(of: router, family: .unknownActionIsNoOp, alphabet: [tap]).disclosure == nil)
     }
 
     @Test("prove-then-show names the actions a proven row left out")

@@ -57,9 +57,11 @@ struct BindingActionCorpusMeasuredTests {
             .components(separatedBy: "[Interaction-Invariant Suggestion]")
             .first { $0.contains("Family:    determinism") && $0.contains("Settings") }
         #expect(block?.contains("(Verified)") == true)
-        // Slice-4 payoff: the binding case is explored (full coverage), so no
-        // partial-exploration `excluded: binding` disclosure.
+        // Slice-4 payoff: the binding case is sent, so it isn't excluded. Each
+        // field gets one value, so it is partly tried, not full coverage.
         #expect(block?.contains("excluded: binding") != true)
+        #expect(block?.contains("partly tried: binding (only one value each for") == true)
+        #expect(evidence.allSatisfy { $0.excludedActionCount == 1 })
     }
 
     static let fixtureDirectory: URL = {

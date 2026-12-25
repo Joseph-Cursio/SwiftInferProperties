@@ -58,6 +58,7 @@ public enum VerifyInteractionPipeline {
         let result = try executeAndParse(
             candidate: candidate,
             stubSource: stubSource,
+            coverage: seeded.coverage,
             userModuleName: resolvedModuleName,
             workingDirectory: workingDirectory,
             corpusSourceDirectory: corpusSourceDirectory(target: target, workingDirectory: workingDirectory),
@@ -150,6 +151,7 @@ public enum VerifyInteractionPipeline {
         let result = try executeAndParse(
             candidate: candidate,
             stubSource: stubSource,
+            coverage: seeded.coverage,
             userModuleName: userModuleName ?? target,
             workingDirectory: workingDirectory,
             corpusSourceDirectory: corpusSourceDirectory(target: target, workingDirectory: workingDirectory),
@@ -243,6 +245,7 @@ public enum VerifyInteractionPipeline {
     static func executeAndParse(
         candidate: ReducerCandidate,
         stubSource: String,
+        coverage: ActionCoverage,
         userModuleName: String,
         workingDirectory: URL,
         identity: String? = nil,
@@ -280,7 +283,7 @@ public enum VerifyInteractionPipeline {
             stdout: runOutput.stdout,
             stderr: runOutput.stderr
         )
-        let folded = foldPartialExplorationDisclosure(parsed, candidate: candidate)
+        let folded = foldPartialExplorationDisclosure(parsed, coverage: coverage)
         return foldSeedTraceDisclosure(folded, seedTraceCount: seedTraceCount)
     }
 

@@ -112,6 +112,10 @@ public extension SwiftInferCommand.Discover {
         /// discover path; empty for every other caller, which disables the gate.
         var isolatedConstructionFacts: [String: IsolatedConstructionGate.Fact] = [:]
 
+        /// Every statement of every law, vetoed ones included: `suggestions` keeps one per identity,
+        /// though two targets can each hold one. Set by the discover path, for `CurrentFingerprints`.
+        var everyCopy: [Suggestion] = []
+
         /// The corpus's type aliases, for the generator resolver. See `ScannedCorpus.typeAliases`.
         public let typeAliases: [String: String]
 
@@ -138,6 +142,9 @@ public extension SwiftInferCommand.Discover {
         /// Populated from **declarations only** — see `sourceFileIndex` for why an extension
         /// must not vote.
         public let sourceFileByTypeName: [String: String]
+
+        /// `ConstantDefault.byType`, beside the shapes for the reason `sourceFileByTypeName` is.
+        public let constantDefaultsByType: [String: [String: ConstantDefault]]
 
         /// Generators synthesized from how the tests construct each type
         /// (mock-synthesis over the full construction record), keyed by type
@@ -190,6 +197,7 @@ public extension SwiftInferCommand.Discover {
             typeAliases: [String: String] = [:],
             protocolNames: Set<String> = [],
             sourceFileByTypeName: [String: String] = [:],
+            constantDefaultsByType: [String: [String: ConstantDefault]] = [:],
             mockGeneratorsByType: [String: MockGenerator] = [:],
             summaries: [FunctionSummary] = [],
             restrictedFunctions: [RestrictedFunction] = [],
@@ -217,6 +225,7 @@ public extension SwiftInferCommand.Discover {
             self.typeAliases = typeAliases
             self.protocolNames = protocolNames
             self.sourceFileByTypeName = sourceFileByTypeName
+            self.constantDefaultsByType = constantDefaultsByType
             self.mockGeneratorsByType = mockGeneratorsByType
             self.summaries = summaries
             self.restrictedFunctions = restrictedFunctions

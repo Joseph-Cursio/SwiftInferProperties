@@ -33,7 +33,13 @@ rides `verify-interaction --all` over the reducer / MVVM invariant families
 (`--family` restricts to one), classifying the same buckets — so a
 `.possible` interaction invariant that *passed* execution surfaces, one that
 *failed* is dropped, and a reducer that couldn't be constructed lands in
-Unverifiable. A shared row-based renderer serves both; the algebraic and
+Unverifiable. A view model is run by its own survey
+(`ViewModelVerifyInteractionSurvey`), and each survey records evidence only for
+the carriers it can run. Each count, flag and selection of a view model gets its own
+check. A count is checked against the list it names (`trackCount` against `tracks`),
+or against the only list there is; otherwise it is Unverifiable. An invariant neither can check (idempotence on a view
+model, output calls of a VIPER / MVP role) is Unverifiable, with the reason on
+its row. A shared row-based renderer serves both; the algebraic and
 interaction surveys already speak the same 5-outcome vocabulary.
 
 ## The five buckets
@@ -41,8 +47,8 @@ interaction surveys already speak the same 5-outcome vocabulary.
 | Bucket | Meaning | Action |
 |---|---|---|
 | **Proven** | `measured-bothPass` — held under an executed property test | **surface these** |
-| **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage | **read these first** — and read both readings |
-| **Disproven** | `measured-defaultFails` on a lower-confidence pick | a guess that did not survive |
+| **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage. On the interaction surface the invariant check itself must have failed: a trap in the subject's own code stays in Disproven | **read these first** — and read both readings |
+| **Disproven** | `measured-defaultFails` on a lower-confidence pick, or on a stronger one that misses a condition above; its row says which | a guess that did not survive |
 | **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
 
@@ -57,6 +63,11 @@ PROVEN — surface these (verified by an executed property test)
   ✓ cardinality  Router.body   (partial exploration: explored 2 of 3 action types (excluded: child))
   ✓ idempotence  NavFeature.reduce
 ```
+
+An action sent in one fixed form only is named too: `partly tried: loaded (only .failure)` means
+the run never sent `.loaded(.success(_))`. Outside TCA the run sends what `allCases` lists, and an
+`Action` with payloads has to write that list by hand, so its payload cases read `(only the forms in
+allCases)`, even when the list happens to be complete.
 
 Read such a row as "no counterexample among the actions it tried". `swift-infer docc` doesn't
 publish it.
@@ -100,7 +111,7 @@ Prove-then-show — 2 pick(s) tested
 PROVEN — surface these (verified by an executed property test)
   ✓ Level  commutativity  join(_:_:)
 
-DISPROVEN — a low-confidence guess that execution refuted
+DISPROVEN — a low-confidence guess that execution refuted, or a stronger one for the reason on its row
   ✗ Level  commutativity  combine(_:_:)   [counterexample: (medium, low)]
 ```
 
@@ -152,6 +163,9 @@ step over a directory permission.
   (`Verify.runAllFromIndex`) gained a `quiet` flag + a `[SurveyRecord]` return
   so the command can render its own summary; `persistSurveyBatch` split to
   `SwiftInferCommand.Verify+AllFromIndex+Persist.swift` for the file-length cap.
+- `ProveThenShowInteractionSurvey.swift` joins the reducer and view-model surveys
+  into rows.
 - Tests: `ProveThenShowRendererTests` (5), `ProveThenShowInteractionRenderTests`,
+  `ProveThenShowInteractionEvidenceTests` (from a run to the rows),
   `PartialPassConsumerTests` (partial rows). Verified end-to-end on the `Level`
   corpus (Proven + Disproven live) and on BigInt (all Unverifiable).

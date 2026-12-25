@@ -144,9 +144,12 @@ public struct VerifyEvidence: Sendable, Equatable, Codable {
     /// `nil` when the outcome carries no extra detail.
     public let detail: String?
 
-    /// Cycle 136 — the number of Action cases the verify run could NOT
-    /// explore (non-constructible composition cases under Phase B's relaxed
-    /// exploration). `0` means **full action-space coverage**; `> 0` means a
+    /// Cycle 136 — the number of Action cases the verify run did NOT fully
+    /// explore under Phase B's relaxed exploration: the non-constructible
+    /// ones, plus those sent in one fixed form only (a `Result` payload is
+    /// only ever `.failure`). Outside TCA it counts the cases with a payload,
+    /// which are sent only as `allCases` lists them. Evidence recorded before the second kind was
+    /// counted can say `0` for such a run. `0` means **full action-space coverage**; `> 0` means a
     /// partial exploration; `nil` means coverage was not recorded (legacy
     /// evidence written before cycle 136 — treated conservatively as *not*
     /// full coverage). This is the gate for the cycle-135 Finding-G
@@ -158,9 +161,9 @@ public struct VerifyEvidence: Sendable, Equatable, Codable {
     /// bump).
     public let excludedActionCount: Int?
 
-    /// Whether the run is known to have tried every action. False when some were left out, and when
-    /// the count was never recorded. An algebraic law has no actions, so it is false there too:
-    /// ask only about interaction evidence.
+    /// Whether the run is known to have tried every action in full. False when some were left out or
+    /// sent in one form only, and when the count was never recorded. An algebraic law has no actions,
+    /// so it is false there too: ask only about interaction evidence.
     public var triedEveryAction: Bool { excludedActionCount == 0 }
 
     /// Wall-clock time the verify run completed. ISO8601-encoded in

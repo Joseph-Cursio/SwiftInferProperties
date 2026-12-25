@@ -217,7 +217,7 @@ extension SwiftInferCommand.Discover {
             : skipFiltered.filter { !counterSignalKeys.contains($0.crossValidationKey) }
         // The impure-subject veto, for the rows that joined after `TemplateRegistry.discover`
         // ran it. By callee name, unanimously: see `applyImpureSubjectVetoByCallee`.
-        let filteredPromotedLifted = TemplateRegistry.applyImpureSubjectVetoByCallee(
+        let everyCopy = artifacts.suggestions + TemplateRegistry.applyImpureSubjectVetoByCallee(
             to: counterFiltered,
             summaries: artifacts.summaries
         )
@@ -226,7 +226,7 @@ extension SwiftInferCommand.Discover {
         // TE-vs-lifted overlap; this catches copies whose identity is equal outright —
         // five golden tests asserting one law rendered as five Strong findings. See
         // `dedupedByIdentity`.
-        let combined = dedupedByIdentity(artifacts.suggestions + filteredPromotedLifted)
+        let combined = dedupedByIdentity(everyCopy)
         // V1.67 — fold verify evidence into the grade *before* the
         // visibility cut, so a `bothPass` outcome can lift a pick past
         // the threshold (and a `defaultFails` veto drops it). V1.66.B
@@ -277,12 +277,12 @@ extension SwiftInferCommand.Discover {
         // single-signal suggestion. The role-entailed escape hatch below is deliberately NOT
         // gated by it: `isWorthSurfacingBelowCut` surfaces a law the code OWES, which is a
         // different justification from "one signal fired" and does not need a second channel.
-        let visible = live.filter { isVisible($0, setup: setup) }
-            .sorted(by: Self.strongestFirst)
+        let visible = live.filter { isVisible($0, setup: setup) }.sorted(by: Self.strongestFirst)
         let visibleIdentities = Set(visible.map(\.identity))
 
         return VisibilityCut(
             visible: visible,
+            everyCopy: everyCopy,
             hiddenRefutable: live.filter { candidate in
                 Refutability.isRefutable(candidate) && !visibleIdentities.contains(candidate.identity)
             },
@@ -316,6 +316,8 @@ extension SwiftInferCommand.Discover {
     /// stage does, so the judgement belongs there, and the evidence has to reach it.
     struct VisibilityCut {
         let visible: [Suggestion]
+        /// Before copies with one identity were collapsed, and with the vetoed ones still in.
+        let everyCopy: [Suggestion]
         let hiddenRefutable: [Suggestion]
         /// Picks a measured counterexample refuted. Carried OUT of the cut rather than
         /// dropped with the rest of `.suppressed`: the veto is right and the silence was

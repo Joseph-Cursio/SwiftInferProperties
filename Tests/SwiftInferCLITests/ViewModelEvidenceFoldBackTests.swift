@@ -27,13 +27,13 @@ struct ViewModelEvidenceFoldBackTests {
     import Observation
 
     @Observable
-    final class RouterModel {
+    public final class RouterModel {
         var presentedSheet: String?
         var presentedAlert: String?
         var items: [String] = []
         var itemCount: Int = 0
 
-        func dismissAll() {
+        public func dismissAll() {
             presentedSheet = nil
             presentedAlert = nil
         }

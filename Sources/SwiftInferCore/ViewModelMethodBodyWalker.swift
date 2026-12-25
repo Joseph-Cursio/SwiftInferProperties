@@ -42,6 +42,9 @@ enum ViewModelMutatorNames {
 final class ViewModelMethodBodyWalker: SyntaxVisitor {
 
     private(set) var signals = ViewModelMethodSignals()
+    /// The part of `signals` found inside a task the method doesn't wait for.
+    private(set) var taskSignals = ViewModelMethodSignals()
+    private var taskDepth = 0
 
     init() {
         super.init(viewMode: .sourceAccurate)
@@ -51,37 +54,92 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         let elements = Array(node.elements)
         for (index, element) in elements.enumerated() where index > 0 {
             if Self.isAssignmentOperator(element),
-               let root = Self.rootIdentifier(of: elements[index - 1]) {
-                signals.assignedRoots.insert(root)
+               let root = root(of: elements[index - 1]) {
+                record(root, in: \.assignedRoots)
             }
         }
         return .visitChildren
     }
 
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if Self.startsTask(node) { taskDepth += 1 }
         let callee = node.calledExpression
         if let member = callee.as(MemberAccessExprSyntax.self) {
             // Backticks stripped, so a call matches the method the visitor names (#693).
             let methodName = member.declName.baseName.identifier?.name ?? member.declName.baseName.text
             if let base = member.base, ViewModelMutatorNames.curated.contains(methodName),
-               let receiver = Self.rootIdentifier(of: base) {
+               let receiver = root(of: base) {
                 // `foo.removeAll()` — foo is mutated.
-                signals.mutatorCallReceivers.insert(receiver)
-            } else if let base = member.base,
-                      base.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" {
+                record(receiver, in: \.mutatorCallReceivers)
+            } else if let base = member.base, isSelf(base) {
                 // `self.bar(…)` — a same-object method call.
-                signals.calledMethodNames.insert(methodName)
+                record(methodName, in: \.calledMethodNames)
             }
         } else if let ref = callee.as(DeclReferenceExprSyntax.self) {
             // Bare `bar(…)` — a same-object method call (or a free
             // function; the second-pass intersection with the type's own
             // method names filters free functions out).
-            signals.calledMethodNames.insert(ref.baseName.identifier?.name ?? ref.baseName.text)
+            record(ref.baseName.identifier?.name ?? ref.baseName.text, in: \.calledMethodNames)
         }
         return .visitChildren
     }
 
+    override func visitPost(_ node: FunctionCallExprSyntax) {
+        if Self.startsTask(node) { taskDepth -= 1 }
+    }
+
+    /// `load(into: &foo)` in a task writes `foo` there.
+    override func visit(_ node: InOutExprSyntax) -> SyntaxVisitorContinueKind {
+        if taskDepth > 0, let root = root(of: node.expression) { record(root, in: \.assignedRoots) }
+        return .visitChildren
+    }
+
     // MARK: - Helpers
+
+    private func root(of expr: ExprSyntax) -> String? {
+        Self.rootIdentifier(of: taskDepth > 0 ? Self.simplified(expr) : expr)
+    }
+
+    private func isSelf(_ expr: ExprSyntax) -> Bool {
+        (taskDepth > 0 ? Self.simplified(expr) : expr).as(DeclReferenceExprSyntax.self)?.baseName.text == "self"
+    }
+
+    /// `expr` without its `?`, `!` and subscripts: `self?.foo[0]?.bar` → `self.foo.bar`.
+    ///
+    /// For task code only, where `[weak self]` makes `self?` the usual spelling. A write missed there
+    /// leaves the method looking safe to drive, and its verdict changes from run to run. A write found
+    /// there only marks the method as one to leave out.
+    private static func simplified(_ expr: ExprSyntax) -> ExprSyntax {
+        if let chain = expr.as(OptionalChainingExprSyntax.self) { return simplified(chain.expression) }
+        if let forced = expr.as(ForceUnwrapExprSyntax.self) { return simplified(forced.expression) }
+        if let subscripted = expr.as(SubscriptCallExprSyntax.self) { return simplified(subscripted.calledExpression) }
+        if let member = expr.as(MemberAccessExprSyntax.self), let base = member.base {
+            return ExprSyntax(member.with(\.base, simplified(base)))
+        }
+        return expr
+    }
+
+    private func record(_ name: String, in kind: WritableKeyPath<ViewModelMethodSignals, Set<String>>) {
+        signals[keyPath: kind].insert(name)
+        if taskDepth > 0 { taskSignals[keyPath: kind].insert(name) }
+    }
+
+    /// `Task { … }`, `Task.detached { … }`, or `queue.async { … }`: calls that
+    /// return before the closure they are given has run.
+    private static func startsTask(_ call: FunctionCallExprSyntax) -> Bool {
+        if isTask(call.calledExpression) { return true }
+        guard let member = call.calledExpression.as(MemberAccessExprSyntax.self), let base = member.base else {
+            return false
+        }
+        let name = member.declName.baseName.text
+        return isTask(base) || ["async", "asyncAfter", "addOperation"].contains(name)
+    }
+
+    /// `Task` or `Task<Void, Never>`.
+    private static func isTask(_ expr: ExprSyntax) -> Bool {
+        let named = expr.as(GenericSpecializationExprSyntax.self)?.expression ?? expr
+        return named.as(DeclReferenceExprSyntax.self)?.baseName.text == "Task"
+    }
 
     /// `true` for a plain `=` (`AssignmentExprSyntax`) or a compound
     /// assign (`+=`, `-=`, `*=`, …) — but NOT a comparison (`==`, `!=`,
@@ -112,10 +170,10 @@ final class ViewModelMethodBodyWalker: SyntaxVisitor {
         return nil
     }
 
-    /// Run the walker over a method body and return the collected signals.
-    static func signals(for body: CodeBlockSyntax) -> ViewModelMethodSignals {
+    /// Run the walker over a method body. Read `signals` and `taskSignals` off the result.
+    static func walking(_ body: CodeBlockSyntax) -> ViewModelMethodBodyWalker {
         let walker = ViewModelMethodBodyWalker()
         walker.walk(body)
-        return walker.signals
+        return walker
     }
 }

@@ -2,9 +2,8 @@ import ArgumentParser
 import Foundation
 import SwiftInferCore
 
-/// Routes indexer diagnostics to stderr so they don't pollute the
-/// prove-then-show report on stdout.
-private struct StderrDiagnosticOutput: DiagnosticOutput {
+/// Routes a scan's diagnostics to stderr so they don't pollute the report on stdout.
+struct StderrDiagnosticOutput: DiagnosticOutput {
     func writeDiagnostic(_ text: String) {
         FileHandle.standardError.write(Data("\(text)\n".utf8))
     }
@@ -183,14 +182,17 @@ public extension SwiftInferCommand {
                             + "(the interaction survey has no per-entry derivation)"
                     )
                 }
-                let entries = try await VerifyInteractionSurvey.collectEntries(
-                    targets: [survey.target],
+                let outcome = try await ProveThenShowInteractionSurvey.collect(
+                    target: survey.target,
                     familyFilter: family,
                     workingDirectory: survey.directory,
                     userModuleName: corpusModule,
                     maxParallel: maxParallel
                 )
-                print(ProveThenShowRenderer.render(interactionEntries: entries), terminator: "")
+                for warning in outcome.warnings {
+                    FileHandle.standardError.write(Data("warning: \(warning)\n".utf8))
+                }
+                print(ProveThenShowRenderer.render(interactionEntries: outcome.entries), terminator: "")
                 return
             }
             if surface != "algebraic" {

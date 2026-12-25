@@ -89,7 +89,9 @@ struct InteractionVerifyEvidenceStalenessTests {
         )
         #expect(graded[0].score == 40, "a withheld outcome must not move the score")
         #expect(graded[0].tier == .likely)
-        #expect(graded[0].whyMightBeWrong.contains { $0.contains("DIFFERENT version") })
+        #expect(graded[0].whyMightBeWrong.contains {
+            $0.contains("DIFFERENT version of the file") && $0.contains("swift-infer verify-interaction")
+        }, "\(graded[0].whyMightBeWrong)")
     }
 
     /// The population this closes over: every interaction record written before

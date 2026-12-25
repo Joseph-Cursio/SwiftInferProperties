@@ -157,8 +157,41 @@ Two findings the diff surfaced:
 > evidence carries the same text and the matching `excludedActionCount`. Until then every record said 0,
 > so a partial pass could lift cardinality and biconditional past the `.possible` pin that is meant
 > to need full coverage. Records written before this still say 0: re-run `verify-interaction --all`
-> to replace them. The count covers the actions discovery *found*: a method that changes state only
-> through a private helper isn't one, so it is still neither driven nor named.
+> to replace them. The count covers the actions discovery *found*. Until the fix below, a method that
+> changes state only through a private helper wasn't one, so it was neither driven nor named.
+>
+> **Private helpers are followed since 2026-12-23.** `ViewModelDiscoveryVisitor` skipped `private` and
+> `fileprivate` methods, so `selectGhost() { choose(999) }` over a private `choose(_:)` was not an
+> action, and a referential-integrity row it breaks read `VERIFIED (100 trials)`. Private methods are
+> now recorded to resolve their callers, through any chain of helpers and only within their own file,
+> and are never actions themselves. A member of a `private extension` counts as private; it used to be
+> taken as an action, and the verifier that called it didn't build. Evidence recorded before this can
+> rest on the shorter action list, and the fingerprint doesn't notice: re-run `verify-interaction --all`.
+>
+> **An action the verifier can't call is named, and never written into the stub.** These reasons join
+> `async`, `throws` and `non-generatable payload`:
+>
+> - `starts a Task`: it changes state in a `Task`, or on a dispatch queue, that it doesn't wait for, so
+>   checking the state on return races that work. Inside a task, `self?`, `self!`, subscripts, optional
+>   chains and `inout` are looked through too, since a write missed there makes the verdict vary.
+> - `not public`: the survey imports the module.
+> - `@MainActor` or `on a global actor`, by the method's own attribute or its extension's: the stub's
+>   dispatcher is nonisolated. The method's own `nonisolated` wins.
+> - `unavailable`, or `not compiled in this build` for a method in an `#if` branch that a macOS build
+>   leaves out.
+>
+> The stub declares a case only for the actions it drives, because one it can't spell, such as an
+> `@escaping` closure or a nested type, stopped the whole model from building.
+>
+> **Not recognised.** Two shapes can still make a verdict vary: a task that changes state only through a
+> property's setter or observer, and work handed to another escaping closure, such as a completion
+> handler. Four can still stop the build: a `@MainActor` class, `@MainActor` inherited from a protocol, an
+> `#if` the scan can't decide (`canImport(UIKit)`), and an async `@MainActor` `@ClockDeterministic` method
+> on a class that isn't `Sendable`.
+>
+> **Still not found, so neither driven nor named:** a change made only through a subscript
+> (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a
+> property's setter or observer, or a method inherited from a superclass or a protocol extension.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no
@@ -217,8 +250,9 @@ here would have been a fifth enumeration of one fact, so the suggestions are ask
 
 **The exactly-one rule is a soundness gate, and it costs recall on purpose.**
 `referentialIntegrity`, `conservation` and `biconditional` may each surface *several*
-suggestions per candidate while the resolvers return at most one predicate per family — so
-`(type, family)` does not identify an invariant. A verdict whose key is ambiguous is withheld
+suggestions per candidate — so `(type, family)` does not identify an invariant. (The resolvers
+once returned at most one predicate per family. Each selection, count and flag now gets its own
+check, and `Entry.subject` names the field, so all three pair.) A verdict whose key is ambiguous is withheld
 and **disclosed in the render**, never guessed: recording under a guessed key would promote to
 `.verified` a law that was never run, and of the two failure directions only under-claiming is
 recoverable.
