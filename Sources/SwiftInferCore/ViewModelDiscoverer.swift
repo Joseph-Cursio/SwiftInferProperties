@@ -12,6 +12,7 @@ struct RawTypeInfo {
     var declLocation: SourceLocation?
     var rawFields: [RawStoredField] = []
     var methods: [RawMethod] = []
+    var setters: [RawSetter] = []
     /// Parameters of each declared initializer — drives the zero-arg
     /// constructibility gate (a parameterized init suppresses the
     /// synthesized `init()`) and dependency-faking construction.
@@ -32,6 +33,7 @@ struct RawTypeInfo {
         classLocation = classLocation ?? other.classLocation
         rawFields.append(contentsOf: other.rawFields)
         methods.append(contentsOf: other.methods)
+        setters.append(contentsOf: other.setters)
         declaredInits.append(contentsOf: other.declaredInits)
         inheritedTypeNames.append(contentsOf: other.inheritedTypeNames)
     }
@@ -70,39 +72,57 @@ struct RawMethod: Equatable {
     /// gate can apply the conjunction. Defaults to `false` so signal-only
     /// fabrication sites stay terse.
     var isClockDeterministic: Bool = false
-    /// `private` or `fileprivate`, so callable only from `file`.
+    /// `private` or `fileprivate`, so callable only from its own file.
     let isPrivate: Bool
     let obstacles: Set<ViewModelActionObstacle>
+    let body: RawBody
+}
+
+/// What a method or accessor body does, and the file whose private helpers it can call.
+struct RawBody: Equatable {
     let file: String
     let signals: ViewModelMethodSignals
-    /// The part of `signals` that comes from a task the method doesn't wait for.
+    /// The part of `signals` that comes from a task the body doesn't wait for.
     let taskSignals: ViewModelMethodSignals
 }
 
-/// The methods found so far to have some property that a caller inherits.
+/// The code that assigning `property` runs: a computed property's setter, or
+/// a stored one's observer. A method can change state through it alone.
+struct RawSetter: Equatable {
+    let property: String
+    let body: RawBody
+}
+
+/// The members found so far to do something that whoever uses them does too.
 /// Calls are matched by name, so actions and private helpers stay apart: a
 /// query that shares its name with a private mutator is still a query. A
 /// helper is reachable only from its own file.
-private struct ReachedMethods {
+private struct ReachedMembers {
     private(set) var actions: Set<String> = []
     private var helpers: [String: Set<String>] = [:]
+    /// Properties whose setter or observer does it.
+    private var properties: Set<String> = []
 
-    /// Every method that `matches`, given the ones already found, until no more do.
-    init(among methods: [RawMethod], where matches: (RawMethod, Self) -> Bool) {
+    /// Every member whose body `matches`, given the ones already found, until no more do.
+    init(among methods: [RawMethod], _ setters: [RawSetter], where matches: (RawBody, Self) -> Bool) {
         var changed = true
         while changed {
             changed = false
-            for method in methods where matches(method, self) {
+            for setter in setters where matches(setter.body, self) {
+                changed = properties.insert(setter.property).inserted || changed
+            }
+            for method in methods where matches(method.body, self) {
                 let isNew = method.isPrivate
-                    ? helpers[method.file, default: []].insert(method.name).inserted
+                    ? helpers[method.body.file, default: []].insert(method.name).inserted
                     : actions.insert(method.name).inserted
                 changed = changed || isNew
             }
         }
     }
 
-    func isCalled(by signals: ViewModelMethodSignals, in file: String) -> Bool {
-        !signals.calledMethodNames.isDisjoint(with: actions.union(helpers[file] ?? []))
+    func isReached(by signals: ViewModelMethodSignals, in file: String) -> Bool {
+        signals.write(anyOf: properties)
+            || !signals.calledMethodNames.isDisjoint(with: actions.union(helpers[file] ?? []))
     }
 }
 
@@ -124,11 +144,12 @@ private struct ReachedMethods {
 /// elsewhere.
 ///
 /// **Action heuristic (two-pass).** A method is an action if it mutates
-/// state directly (assigns a stored field, or calls a curated mutator on
-/// one) OR transitively (calls another action, or a private helper that
-/// changes state). A private method is never an action itself, since nothing
-/// outside its file can call it. Pure queries (no
-/// mutation, e.g. computed-value helpers) are excluded. This is a
+/// state directly (assigns a stored field, calls a curated mutator on one, or
+/// passes one inout) OR transitively (calls another action or a private helper
+/// that changes state, or assigns a property whose setter or observer does). A
+/// private method is never an action itself, since nothing outside its file can
+/// call it. Pure queries (no mutation, e.g. computed-value helpers) are
+/// excluded. This is a
 /// prototype heuristic — body-level data-flow, not type-checked — and
 /// stays conservative + curated like the algebraic vocabulary lists.
 public enum ViewModelDiscoverer {
@@ -209,7 +230,9 @@ public enum ViewModelDiscoverer {
             // an injected dependency or a transient `@ObservationIgnored`
             // flag is reconfiguration / bookkeeping, not a state transition.
             let storedNames = Set(state.map(\.name))
-            let actions = resolveActions(methods: info.methods, storedNames: storedNames)
+            let actions = resolveActions(
+                methods: info.methods, setters: info.setters, storedNames: storedNames
+            )
             candidates.append(
                 ViewModelCandidate(
                     location: location,
@@ -279,20 +302,18 @@ public enum ViewModelDiscoverer {
     /// action alphabet resolution for VIPER/MVP roles.
     static func resolveActions(
         methods: [RawMethod],
+        setters: [RawSetter],
         storedNames: Set<String>
     ) -> [ViewModelAction] {
-        func writesState(_ signals: ViewModelMethodSignals) -> Bool {
-            !signals.assignedRoots.isDisjoint(with: storedNames)
-                || !signals.mutatorCallReceivers.isDisjoint(with: storedNames)
+        func writesState(_ signals: ViewModelMethodSignals) -> Bool { signals.write(anyOf: storedNames) }
+        let mutators = ReachedMembers(among: methods, setters) { body, found in
+            writesState(body.signals) || found.isReached(by: body.signals, in: body.file)
         }
-        let mutators = ReachedMethods(among: methods) { method, found in
-            writesState(method.signals) || found.isCalled(by: method.signals, in: method.file)
+        func startsTask(_ body: RawBody, _ found: ReachedMembers) -> Bool {
+            writesState(body.taskSignals) || mutators.isReached(by: body.taskSignals, in: body.file)
+                || found.isReached(by: body.signals, in: body.file)
         }
-        func startsTask(_ method: RawMethod, _ found: ReachedMethods) -> Bool {
-            writesState(method.taskSignals) || mutators.isCalled(by: method.taskSignals, in: method.file)
-                || found.isCalled(by: method.signals, in: method.file)
-        }
-        let taskStarters = ReachedMethods(among: methods, where: startsTask)
+        let taskStarters = ReachedMembers(among: methods, setters, where: startsTask)
         // `#if os(iOS) … #else …` around two versions of one method is one action, and nothing is left out.
         func hasCompiledTwin(_ method: RawMethod) -> Bool {
             method.obstacles.contains(.notCompiled) && methods.contains {
@@ -303,13 +324,13 @@ public enum ViewModelDiscoverer {
             .filter { !$0.isPrivate && mutators.actions.contains($0.name) && !hasCompiledTwin($0) }
             .map { method in
                 // An `async` action isn't driven without a claim that its timing is settled.
-                let isRacy = !method.isAsync && startsTask(method, taskStarters)
+                let isRacy = !method.isAsync && startsTask(method.body, taskStarters)
                 return ViewModelAction(
                     name: method.name,
                     parameterTypes: method.parameterTypes,
                     isAsync: method.isAsync,
                     isThrows: method.isThrows,
-                    mutatesStateDirectly: writesState(method.signals),
+                    mutatesStateDirectly: writesState(method.body.signals),
                     firstParameterLabel: method.firstParameterLabel,
                     parameters: method.parameters,
                     isClockDeterministic: method.isClockDeterministic,

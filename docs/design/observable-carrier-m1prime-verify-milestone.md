@@ -172,8 +172,7 @@ Two findings the diff surfaced:
 > `async`, `throws` and `non-generatable payload`:
 >
 > - `starts a Task`: it changes state in a `Task`, or on a dispatch queue, that it doesn't wait for, so
->   checking the state on return races that work. Inside a task, `self?`, `self!`, subscripts, optional
->   chains and `inout` are looked through too, since a write missed there makes the verdict vary.
+>   checking the state on return races that work.
 > - `not public`: the survey imports the module.
 > - `@MainActor` or `on a global actor`, by the method's own attribute or its extension's: the stub's
 >   dispatcher is nonisolated. The method's own `nonisolated` wins.
@@ -183,15 +182,24 @@ Two findings the diff surfaced:
 > The stub declares a case only for the actions it drives, because one it can't spell, such as an
 > `@escaping` closure or a nested type, stopped the whole model from building.
 >
-> **Not recognised.** Two shapes can still make a verdict vary: a task that changes state only through a
-> property's setter or observer, and work handed to another escaping closure, such as a completion
-> handler. Four can still stop the build: a `@MainActor` class, `@MainActor` inherited from a protocol, an
-> `#if` the scan can't decide (`canImport(UIKit)`), and an async `@MainActor` `@ClockDeterministic` method
-> on a class that isn't `Sendable`.
+> **Not recognised.** Work handed to another escaping closure, such as a completion handler, can still
+> make a verdict vary. Four shapes can still stop the build: a `@MainActor` class, `@MainActor` inherited
+> from a protocol, an `#if` the scan can't decide (`canImport(UIKit)`), and an async `@MainActor`
+> `@ClockDeterministic` method on a class that isn't `Sendable`.
 >
-> **Still not found, so neither driven nor named:** a change made only through a subscript
-> (`items[0] = x`), a call on an optional `self?`, a method passed as a value (`forEach(apply)`), a
-> property's setter or observer, or a method inherited from a superclass or a protocol extension.
+> **Writes other than `field = value` are found since 2026-12-24.** Discovery missed a write through a
+> subscript or an optional chain (`items[0] = x`, `groups[key]?.append(x)`, `draft?.title = x`),
+> anything on an optional self (`self?.apply()`), state passed inout (`&items`), and assigning a
+> property whose setter or observer writes state. A method that only returns a closure is not an action
+> on the strength of what the closure would do. Older evidence needs the same re-run.
+>
+> **Still not found, so neither driven nor named,** measured on 23 local repositories (141 view models)
+> and declined on population:
+>
+> - a method passed as a value (`forEach(apply)`) or a tuple assignment (`(a, b) = (b, a)`): 0 new actions;
+> - an inherited method: 6 models, all in one class hierarchy of one repository, and none inheriting
+>   from a protocol extension. A superclass method can't name the subclass's own fields, which are the
+>   only ones an invariant on the subclass is about, so it could break one only by calling an override.
 
 > **Item 6's ✅ was WRONG — corrected 2026-08-12 at `a3959f0`, and FIXED the same day (§8.1). See §8.** The commit it
 > cites, `c7b7626`, added `ViewModelVerifyEvidence.swift` and two test files and **no

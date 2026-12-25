@@ -158,6 +158,9 @@ struct ViewModelPrivateHelperTests {
         "func act() { selected = 0; Task { await fill(&self.items) } }",
         // Found through the task alone, so it has to be named.
         "func act() { Task { [weak self] in await self?.load() } }",
+        "func act() { Task { choice = 1 } }\n    var choice: Int { get { 0 } set { selected = newValue } }",
+        "func act() { choice = 1 }\n    var choice: Int { get { 0 } set { Task { selected = newValue } } }",
+        "func act() { picks = [] }\n    var picks: [Int] = [] { didSet { Task { await load() } } }",
     ])
     func startsTask(member: String) throws {
         let actions = try Self.actions("""

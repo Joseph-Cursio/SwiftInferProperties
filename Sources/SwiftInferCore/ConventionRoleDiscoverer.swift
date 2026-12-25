@@ -77,6 +77,7 @@ public enum ConventionRoleDiscoverer {
             let storedNames = Set(state.map(\.name))
             let vmActions = ViewModelDiscoverer.resolveActions(
                 methods: info.methods,
+                setters: info.setters,
                 storedNames: storedNames
             )
             let actions = vmActions.map { action in

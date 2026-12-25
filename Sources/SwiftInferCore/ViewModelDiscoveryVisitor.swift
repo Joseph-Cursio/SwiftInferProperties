@@ -98,6 +98,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
                 .attributeName.trimmedDescription == "ObservationIgnored"
         }
         for binding in node.bindings {
+            recordSetter(of: binding, in: typeName)
             guard Self.isStored(binding),
                   let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else {
                 continue
@@ -117,6 +118,25 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             )
         }
         return .skipChildren
+    }
+
+    /// What assigning the property runs besides storing the value: its
+    /// `set` / `_modify`, or its `willSet` / `didSet`.
+    private func recordSetter(of binding: PatternBindingSyntax, in typeName: String) {
+        guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+              case let .accessors(accessors)? = binding.accessorBlock?.accessors else { return }
+        for accessor in accessors
+        where ["set", "_modify", "willSet", "didSet"].contains(accessor.accessorSpecifier.text) {
+            guard let body = accessor.body else { continue }
+            collected[typeName, default: RawTypeInfo()].setters.append(
+                RawSetter(property: name, body: rawBody(body))
+            )
+        }
+    }
+
+    private func rawBody(_ body: CodeBlockSyntax) -> RawBody {
+        let walker = ViewModelMethodBodyWalker.walking(body)
+        return RawBody(file: file, signals: walker.signals, taskSignals: walker.taskSignals)
     }
 
     override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
@@ -156,7 +176,6 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
                 typeText: param.type.trimmedDescription
             )
         }
-        let walker = ViewModelMethodBodyWalker.walking(body)
         let method = RawMethod(
             // The identifier, not its spelling: ``func `add`()`` and `func add(x:)` are one name
             // (#693). `TokenSyntax.text` keeps the backticks; an operator has no identifier.
@@ -169,9 +188,7 @@ final class ViewModelDiscoveryVisitor: SyntaxVisitor {
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
             isPrivate: Self.isPrivate(node),
             obstacles: declaredObstacles(of: node),
-            file: file,
-            signals: walker.signals,
-            taskSignals: walker.taskSignals
+            body: rawBody(body)
         )
         collected[typeName, default: RawTypeInfo()].methods.append(method)
         return .skipChildren
