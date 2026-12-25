@@ -49,31 +49,33 @@ public enum KitEvidenceRecorder {
                 law: canonicalLawName(result.protocolLaw),
                 outcome: outcome(from: result.outcome),
                 tier: tier(from: result.tier),
-                counterexample: counterexample(from: result.outcome)
+                counterexample: counterexample(from: result.outcome),
+                codec: codec(from: result.protocolLaw)
             )
         }
     }
 
     /// Persist results for one carrier, merged with whatever is already recorded.
     ///
-    /// Merging rather than replacing, because a project checks several types across several
-    /// suites and each call sees only its own. Replacing would make the last suite to run the
-    /// only one on record — and the failure would be silent, since a *smaller* evidence log
-    /// still reads as valid and simply demotes fewer things.
+    /// Merging rather than replacing, because a project checks several types, and several
+    /// protocols of one type, across several suites and each call sees only its own. Replacing
+    /// would make the last suite to run the only one on record — and the failure would be
+    /// silent, since a *smaller* evidence log still reads as valid and simply demotes fewer
+    /// things.
     ///
-    /// Entries for `typeName` are replaced wholesale: a re-run of the same suite is the
-    /// current truth about that carrier, so stale outcomes from a previous run must not
-    /// survive alongside it.
+    /// Only the laws in `results` replace what `typeName` has on record: a re-run is the
+    /// current truth about those laws, and about no others. Safe to call from tests that run in
+    /// parallel; for several processes, see `KitEvidenceStore.merge`.
+    ///
+    /// A check that throws returns no results, so nothing is recorded and the type's earlier
+    /// rows stay. The results a `PropertyLawViolation` carries name only the laws that failed.
     public static func record(
         _ results: [CheckResult],
         for typeName: String,
         packageRoot: URL
     ) throws {
         let url = packageRoot.appendingPathComponent(KitEvidenceStore.conventionalRelativePath)
-        let existing = KitEvidenceStore.load(startingFrom: packageRoot)
-        let kept = existing.outcomes.filter { $0.typeName != typeName }
-        let merged = KitEvidenceLog(outcomes: kept + outcomes(from: results, for: typeName))
-        try KitEvidenceStore.write(merged, to: url)
+        try KitEvidenceStore.merge(outcomes(from: results, for: typeName), into: url)
     }
 
     // MARK: - Translation
@@ -88,6 +90,12 @@ public enum KitEvidenceRecorder {
     /// simply having passed.
     static func canonicalLawName(_ protocolLaw: String) -> String {
         String(protocolLaw.split(separator: "[", maxSplits: 1).first ?? "")
+    }
+
+    /// The suffix `canonicalLawName` strips, without its brackets: `"JSON"`.
+    static func codec(from protocolLaw: String) -> String? {
+        guard let start = protocolLaw.firstIndex(of: "["), protocolLaw.last == "]" else { return nil }
+        return String(protocolLaw[start...].dropFirst().dropLast())
     }
 
     static func outcome(from checkOutcome: CheckResult.Outcome) -> KitLawOutcome.Outcome {
