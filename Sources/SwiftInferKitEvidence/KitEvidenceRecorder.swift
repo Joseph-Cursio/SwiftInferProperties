@@ -17,12 +17,12 @@ import SwiftInferCore
 /// results to `.swiftinfer/kit-evidence.json`", an action with no supported path. The
 /// `-45` demotion for a refuted equality oracle had never fired and could not fire.
 ///
-/// This is the missing half. A suite that already calls `checkHashablePropertyLaws` has
-/// `[CheckResult]` in hand; one call persists it.
+/// This is the missing half. Run the kit's check through `recording`:
 ///
 /// ```swift
-/// let results = try await checkHashablePropertyLaws(for: Money.self, using: gen)
-/// try KitEvidenceRecorder.record(results, for: "Money", packageRoot: packageRoot)
+/// try await KitEvidenceRecorder.recording(for: "Money", packageRoot: packageRoot) {
+///     try await checkHashablePropertyLaws(for: Money.self, using: gen)
+/// }
 /// ```
 ///
 /// ## Why a separate target
@@ -55,6 +55,36 @@ public enum KitEvidenceRecorder {
         }
     }
 
+    /// Runs a kit check and records what it found, whether it returns or throws.
+    ///
+    /// A Strict failure throws, so a `record` call after the check never sees it: the refutation
+    /// would be lost, and the pass from before the bug would stay on record. Every error is
+    /// rethrown, so the test still fails.
+    ///
+    /// The violation names only the laws that failed, not those that ran and passed. So when one
+    /// failure of a check is fixed and another is not, both stay on record until that check
+    /// passes. A law missing from a violation can't be read as fixed: `checkEveryCarrier`, for
+    /// one, stops at the first carrier that fails.
+    @discardableResult
+    public static func recording(
+        for typeName: String,
+        packageRoot: URL,
+        isolation _: isolated (any Actor)? = #isolation,
+        _ check: () async throws -> [CheckResult]
+    ) async throws -> [CheckResult] {
+        do {
+            let results = try await check()
+            try record(results, for: typeName, packageRoot: packageRoot)
+            return results
+        } catch let violation as PropertyLawViolation {
+            // The kit fails a law it refused to run, for a budget of 0 trials. That refutes nothing.
+            let failures = violation.results.filter { $0.trials > 0 }
+            // `try?`: the broken law is what the test must report, not a file that can't be written.
+            try? record(failures, for: typeName, packageRoot: packageRoot)
+            throw violation
+        }
+    }
+
     /// Persist results for one carrier, merged with whatever is already recorded.
     ///
     /// Merging rather than replacing, because a project checks several types, and several
@@ -68,7 +98,7 @@ public enum KitEvidenceRecorder {
     /// parallel; for several processes, see `KitEvidenceStore.merge`.
     ///
     /// A check that throws returns no results, so nothing is recorded and the type's earlier
-    /// rows stay. The results a `PropertyLawViolation` carries name only the laws that failed.
+    /// rows stay. `recording` records those failures too, so prefer it.
     public static func record(
         _ results: [CheckResult],
         for typeName: String,

@@ -74,21 +74,24 @@ struct KitSuiteGeneratorLayoutTests {
         #expect(indent(lines[usingIndex + 1]) == indent(lines[usingIndex]) + 4)
     }
 
-    /// The old kit's text, with its `.map` already at 12, does not move.
-    @Test("a closing line already at column 12 stays put")
-    func bakedTwelveIsUnchanged() {
+    /// The old kit's text, with its `.map` at 12, moves the 4 that are left.
+    @Test("a closing line at column 12 moves only the rest of the way")
+    func bakedTwelveMovesFour() {
         let old = "zip(Gen<Int>.int(), Gen<Int>.int())\n            .map { P(x: $0.0, y: $0.1) }"
-        #expect(KitSuiteEmitter.placedUnderUsing(old) == old)
+        let placed = "zip(Gen<Int>.int(), Gen<Int>.int())\n                .map { P(x: $0.0, y: $0.1) }"
+        #expect(KitSuiteEmitter.placedUnderUsing(old) == placed)
+        #expect(KitSuiteEmitter.placedUnderUsing(placed) == placed)
     }
 
-    /// The new kit's text, relative to its own first line, moves 12 as a whole, so a
+    /// The new kit's text, relative to its own first line, moves as a whole, so a
     /// `Gen.oneOf(` member keeps its cases 4 deeper than its `)`.
-    @Test("an expression closing at column 0 moves 12 as a whole")
-    func relativeExpressionMovesTwelve() {
+    @Test("an expression closing at column 0 moves as a whole")
+    func relativeExpressionMovesAsAWhole() {
         let relative = "zip(Gen<Int>.int(), Gen.oneOf(\n    Gen.always(M.a).eraseToAny()\n))\n"
             + ".map { P(n: $0.0, m: $0.1) }"
-        let placed = "zip(Gen<Int>.int(), Gen.oneOf(\n                Gen.always(M.a).eraseToAny()\n            ))\n"
-            + "            .map { P(n: $0.0, m: $0.1) }"
+        let placed = "zip(Gen<Int>.int(), Gen.oneOf(\n"
+            + "                    Gen.always(M.a).eraseToAny()\n                ))\n"
+            + "                .map { P(n: $0.0, m: $0.1) }"
         #expect(KitSuiteEmitter.placedUnderUsing(relative) == placed)
     }
 

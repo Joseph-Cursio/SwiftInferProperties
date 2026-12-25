@@ -181,15 +181,27 @@ struct KitEvidenceRecorderTests {
     }
 
     static func passing(_ law: String) -> CheckResult {
+        result(law, tier: .strict, outcome: .passed)
+    }
+
+    static func failing(_ law: String, tier: StrictnessTier) -> CheckResult {
+        result(law, tier: tier, outcome: .failed(counterexample: "\(law) broke"))
+    }
+
+    static func failing(_ law: String) -> CheckResult {
+        failing(law, tier: .strict)
+    }
+
+    private static func result(_ law: String, tier: StrictnessTier, outcome: CheckResult.Outcome) -> CheckResult {
         CheckResult(
             protocolLaw: law,
-            tier: .strict,
+            tier: tier,
             trials: 100,
             seed: Seed(stateA: 1, stateB: 2, stateC: 3, stateD: 4),
             environment: Environment(
                 swiftVersion: "6.1", backendIdentity: "test", generatorSchemaHash: "x"
             ),
-            outcome: .passed
+            outcome: outcome
         )
     }
 }
