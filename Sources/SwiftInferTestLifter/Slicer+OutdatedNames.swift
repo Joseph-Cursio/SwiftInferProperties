@@ -27,13 +27,12 @@ extension Slicer {
     ///
     /// - Parameters:
     ///   - declared: The names that the test declares.
-    ///   - references: The types whose methods can change what a `let` holds.
     ///   - steps: Names that the assertion depends on.
     static func outdated(
         before anchorIndex: Int,
         in items: [CodeBlockItemSyntax],
         declared: ScopeNames,
-        references: ReferenceTypes,
+        context: TestContext,
         steps: Set<String>
     ) -> Outdated {
         func places(_ names: Set<String>) -> PlaceNames { PlaceNames(names, locals: declared.all) }
@@ -50,10 +49,12 @@ extension Slicer {
                       places(PlaceNames.read(by: compared)).overlaps(changedSince) {
                 outdated.statements.insert(item.id)
             }
+            // `defer` runs once the assertion has.
+            if item.item.is(DeferStmtSyntax.self) { continue }
             changedSince.formUnion(places(ChangedNames.changed(
                 by: item,
                 declared: declared,
-                references: references,
+                in: context,
                 isStep: binding.map { steps.contains($0.name) } ?? false
             )))
         }

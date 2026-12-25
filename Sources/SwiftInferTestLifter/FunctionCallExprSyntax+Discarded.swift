@@ -5,28 +5,52 @@ extension FunctionCallExprSyntax {
     /// Whether nothing uses what this call returns, so that it is made for its effect:
     /// `codec.reset()`, `_ = codec.advance()`, `rules.forEach { codec.register($0) }`.
     ///
-    /// A closure's only expression is what the closure returns, so it counts only where the call that
-    /// takes the closure is itself discarded: not in `let all = values.map { codec.encode($0) }`.
-    var isDiscarded: Bool {
-        var node = Syntax(self)
+    /// The only expression of a closure, a function or a branch is what that gives back, so it counts
+    /// only where that is discarded too: not in `let all = values.map { codec.encode($0) }`, nor in
+    /// `func pack(_ value: Doc) -> Wire { codec.pack(value) }`.
+    var isDiscarded: Bool { Self.isDiscarded(Syntax(self)) }
+
+    private static func isDiscarded(_ expression: Syntax) -> Bool {
+        var node = expression
         while let parent = node.parent {
-            if let item = parent.as(CodeBlockItemSyntax.self) {
-                guard let list = item.parent?.as(CodeBlockItemListSyntax.self), list.count == 1,
-                      let closure = list.parent?.as(ClosureExprSyntax.self) else { return true }
-                return closure.receivingCall?.isDiscarded ?? false
-            }
+            if let item = parent.as(CodeBlockItemSyntax.self) { return givesNothingBack(item) }
             if let elements = parent.as(ExprListSyntax.self) {
                 // `_ = codec.advance()`
                 guard elements.count == 3, elements.first?.is(DiscardAssignmentExprSyntax.self) == true else {
                     return false
                 }
-            } else if !parent.is(TryExprSyntax.self), !parent.is(AwaitExprSyntax.self),
-                      !parent.is(SequenceExprSyntax.self), !parent.is(OptionalChainingExprSyntax.self) {
+            } else if !passesOn(parent) {
                 return false
             }
             node = parent
         }
         return false
+    }
+
+    /// Whether `node` has the value of the expression in it.
+    private static func passesOn(_ node: Syntax) -> Bool {
+        switch node.kind {
+        // `else if` is an `if` in an `if`.
+        case .tryExpr, .awaitExpr, .sequenceExpr, .optionalChainingExpr, .expressionStmt, .ifExpr:
+            true
+
+        default:
+            false
+        }
+    }
+
+    /// Whether the value of `item`, an expression, is not what the code around it gives back.
+    private static func givesNothingBack(_ item: CodeBlockItemSyntax) -> Bool {
+        guard let list = item.parent?.as(CodeBlockItemListSyntax.self), list.count == 1,
+              let scope = list.parent else { return true }
+        if let closure = scope.as(ClosureExprSyntax.self) { return closure.receivingCall?.isDiscarded ?? false }
+        if let function = scope.parent?.as(FunctionDeclSyntax.self) {
+            let result = function.signature.returnClause?.type.trimmedDescription
+            return [nil, "Void", "()"].contains(result)
+        }
+        if let branch = scope.parent?.as(IfExprSyntax.self) { return isDiscarded(Syntax(branch)) }
+        if scope.is(SwitchCaseSyntax.self), let choice = scope.parent?.parent { return isDiscarded(choice) }
+        return true
     }
 
     /// Whether the method called is a standard one that changes the value it is called on, whatever

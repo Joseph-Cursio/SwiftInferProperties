@@ -196,7 +196,7 @@ public extension TestLifter {
         )
     ) throws -> Artifacts {
         let summaries = try TestSuiteParser.scanTests(directories: directories)
-        let references = ReferenceTypes(directories: sourceDirectories + directories)
+        let context = TestContext(directories: sourceDirectories + directories)
         var lifted: [LiftedSuggestion] = []
         var counterSignals: [LiftedCounterSignal] = []
         var annotationsByOrigin: [LiftedOrigin: [String: String]] = [:]
@@ -211,7 +211,7 @@ public extension TestLifter {
         // effective table by appending vocabulary-supplied entries.
         var equivalenceClassAggregator = PartitionAggregator()
         for summary in summaries {
-            let slice = Slicer.slice(summary.body, references: references)
+            let slice = Slicer.slice(summary.body, in: context)
             equivalenceClassAggregator.observe(
                 method: summary, slice: slice, markerTable: markerTable.pairs
             )
