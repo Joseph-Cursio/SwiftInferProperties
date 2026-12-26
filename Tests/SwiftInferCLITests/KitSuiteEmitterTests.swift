@@ -169,7 +169,8 @@ struct KitSuiteEmitterTests {
         )
         #expect(emission.source.contains("@testable import MyModule"))
         #expect(emission.source.contains("import SwiftInferKitEvidence"), "closes the loop")
-        #expect(emission.source.contains("KitEvidenceRecorder.record"))
+        // `recording`, not `record` after the check: a Strict failure throws past that.
+        #expect(emission.source.contains("KitEvidenceRecorder.recording("))
     }
 
     @Test("no carriers produces a file that still explains itself")

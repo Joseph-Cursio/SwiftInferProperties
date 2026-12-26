@@ -26,7 +26,7 @@ struct KitEvidenceRecorderTests {
         Gen<Int>.int(in: 0...500).map { Money(amount: $0) }
     }
 
-    private static func temporaryRoot() throws -> URL {
+    static func temporaryRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("KitEvidenceRecorder-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -154,10 +154,10 @@ struct KitEvidenceRecorderTests {
         #expect(loaded.wasExercised("Beta"))
     }
 
-    /// …but re-running the same suite replaces that carrier's rows. A stale `failed` from a
+    /// …but re-running a law replaces what was recorded for it. A stale `failed` from a
     /// previous run must not outlive the fix.
-    @Test("re-recording the same carrier replaces its rows")
-    func reRecordingReplacesTheCarrier() throws {
+    @Test("re-recording a law replaces its row")
+    func reRecordingReplacesTheLaw() throws {
         let root = try Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -180,16 +180,28 @@ struct KitEvidenceRecorderTests {
         #expect(loaded.wasExercised("Money"))
     }
 
-    private static func passing(_ law: String) -> CheckResult {
+    static func passing(_ law: String) -> CheckResult {
+        result(law, tier: .strict, outcome: .passed)
+    }
+
+    static func failing(_ law: String, tier: StrictnessTier) -> CheckResult {
+        result(law, tier: tier, outcome: .failed(counterexample: "\(law) broke"))
+    }
+
+    static func failing(_ law: String) -> CheckResult {
+        failing(law, tier: .strict)
+    }
+
+    private static func result(_ law: String, tier: StrictnessTier, outcome: CheckResult.Outcome) -> CheckResult {
         CheckResult(
             protocolLaw: law,
-            tier: .strict,
+            tier: tier,
             trials: 100,
             seed: Seed(stateA: 1, stateB: 2, stateC: 3, stateD: 4),
             environment: Environment(
                 swiftVersion: "6.1", backendIdentity: "test", generatorSchemaHash: "x"
             ),
-            outcome: .passed
+            outcome: outcome
         )
     }
 }

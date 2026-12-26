@@ -109,4 +109,43 @@ public enum KitEvidenceStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(log).write(to: url, options: .atomic)
     }
+
+    /// Merges `outcomes` into the log at `url`, creating it if needed. See `KitEvidenceLog.merging`.
+    ///
+    /// The read and the write happen under a lock, because tests run in parallel. `processLock`
+    /// covers one process, and `flock` the others: in Xcode each test target can run in its own.
+    /// `flock` locks the directory, since each write replaces the file, and so leaves no lock
+    /// file behind. Some network volumes can't lock a directory. There, two processes that
+    /// record at the same moment can still lose rows.
+    public static func merge(_ outcomes: [KitLawOutcome], into url: URL) throws {
+        try processLock.withLock { try mergeAlone(outcomes, into: url) }
+    }
+
+    private static let processLock = NSLock()
+
+    /// What `flock` answers on a volume that can't lock a directory: `EISDIR` is macOS's SMB.
+    private static let lockUnsupported: Set<Int32> = [EISDIR, ENOTSUP, EOPNOTSUPP, ENOLCK]
+
+    private static func mergeAlone(_ outcomes: [KitLawOutcome], into url: URL) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let descriptor = open(directory.path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { throw lockFailure(directory) }
+        // Closing the descriptor releases the lock.
+        defer { close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if lockUnsupported.contains(errno) { break }
+            guard errno == EINTR else { throw lockFailure(directory) }
+        }
+        // `decode`, not `load`, which walks up and can find another package's log.
+        try write(decode(at: url).merging(outcomes), to: url)
+    }
+
+    private static func lockFailure(_ directory: URL) -> any Error {
+        let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+        return POSIXError(code, userInfo: [
+            NSFilePathErrorKey: directory.path,
+            NSLocalizedDescriptionKey: "could not lock \(directory.path) to record kit evidence",
+        ])
+    }
 }

@@ -60,18 +60,24 @@ public struct KitLawOutcome: Sendable, Equatable, Codable {
     /// The kit's counterexample, when it reported one.
     public let counterexample: String?
 
+    /// The codec a `Codable` law ran with — `"JSON"`. The kit names it in the law, and `law`
+    /// leaves it out. `nil` for every other law, and for rows recorded before this was kept.
+    public let codec: String?
+
     public init(
         typeName: String,
         law: String,
         outcome: Outcome,
         tier: Tier,
-        counterexample: String? = nil
+        counterexample: String? = nil,
+        codec: String? = nil
     ) {
         self.typeName = typeName
         self.law = law
         self.outcome = outcome
         self.tier = tier
         self.counterexample = counterexample
+        self.codec = codec
     }
 }
 
@@ -82,6 +88,24 @@ public struct KitEvidenceLog: Sendable, Equatable, Codable {
 
     public init(outcomes: [KitLawOutcome] = []) {
         self.outcomes = outcomes
+    }
+
+    /// This log with `newer` added, and with the rows for the laws that `newer` ran again gone.
+    ///
+    /// **By law, not by type or protocol.** Each kit check returns only its own laws, so another
+    /// check of the same type says nothing about the rest. A protocol is too coarse as well:
+    /// `StrictWeakOrdering.discrimination` and `.congruence` come from two separate checks.
+    ///
+    /// The cost is that a row outlives its law: when a check is deleted, or the kit renames a
+    /// law, the old row stays until the file is deleted.
+    public func merging(_ newer: [KitLawOutcome]) -> Self {
+        let kept = outcomes.filter { old in
+            !newer.contains { new in
+                new.typeName == old.typeName && new.law == old.law
+                    && (old.codec == nil || new.codec == old.codec)
+            }
+        }
+        return Self(outcomes: kept + newer)
     }
 
     /// Laws whose refutation makes the carrier's `==` untrustworthy as an oracle.
