@@ -208,8 +208,8 @@ public enum ValueSemanticVerifier {
             platforms: [.macOS(.v14)],
             dependencies: [
                 .package(path: "\(packagePath)"),
-                .package(url: "https://github.com/x-sheep/swift-property-based.git", from: "1.0.0"),
-                .package(url: "https://github.com/Joseph-Cursio/SwiftPropertyLaws.git", from: "3.5.0")
+                \(VerifierWorkdir.swiftPropertyBasedDependencyLine),
+                \(VerifierWorkdir.swiftPropertyLawsDependencyLine)
             ],
             targets: [
                 .executableTarget(

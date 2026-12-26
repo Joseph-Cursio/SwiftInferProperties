@@ -634,7 +634,7 @@ reach: *"This test cannot see that cross-repo gap; nothing in a single repositor
 is make sure that when this repository's pin moves, it moves in all three places at once."*
 
 So of four manifests across two repos, three are now guarded as a group and **the cross-repo equality
-is still unchecked** — the same failure shape CLAUDE.md has a rule for on the other dependency
+is still unchecked** — the same failure shape CLAUDE.md had a rule for on the other dependency, until 2026-12-26
 (*"The verifier's kit pin must equal this package's own,"* guarded by `VerifierWorkdirKitPinTests`,
 written after that pin drifted a full major version unnoticed).
 

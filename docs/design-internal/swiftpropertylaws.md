@@ -255,13 +255,19 @@ Two emitters generate calls **into** the kit:
 **1. Verify stubs.** `VerifierWorkdir` builds a throwaway SwiftPM package per suggestion, whose
 manifest carries `VerifierWorkdir.swiftPropertyLawsRequirement` — currently `"3.28.0"`
 (⚠ **2026-09-23: `"4.8.0"`, `VerifierWorkdir+KitPin.swift:64`, equal to `Package.swift:112`**;
-✅ **2026-09-29: `"4.9.3"`, same line, still equal**),
+✅ **2026-09-29: `"4.9.3"`, same line, still equal**;
+⚠ **2026-12-26: `"4.10.0"`, and no longer equal**, see below),
 **equal to this package's own pin and guarded by `VerifierWorkdirKitPinTests`.**
 
 > **The verifier's kit pin must equal this package's own.** A `--corpus-module` survey resolves both
 > in one graph; disjoint major ranges make *every* entry report `measured-error: build-failed`, which
 > reads as an architectural limitation rather than a broken manifest. Never write the version as a
 > literal in a mode arm — that is exactly how it drifted a full major version.
+
+> **2026-12-26 — the rule is now *covers*, not *equals*.** This package declares 4.16.0, because
+> `KitEvidenceRecorder` reads `PropertyLawViolation.allResults`, new in 4.15.0; the verifier stays at 4.10.0. A kit
+> from 4.11.0 on needs swift-syntax 603, so a verifier with a higher floor can't resolve beside a
+> corpus on 602. The guard asks for the same major version, never above this package's.
 
 > **2026-09-29 — a budget below one trial is now refused** (v4.9.1, `7ff07de`). `.custom(trials: 0)`
 > used to run nothing and report `.passed`; a negative count trapped the backend's `0..<trials`.
@@ -416,7 +422,7 @@ unseeded finite path and now says so at the call site.
 | what a `.todo` tells the user | `…/PropertyLawCore/DerivationStrategist+TodoReason.swift` |
 | the products and their dependency footprints | `SwiftPropertyLaws/Package.swift` |
 | the kit's own running notes (NaN seeding, codegen fixes) | `SwiftPropertyLaws/CLAUDE.md` |
-| **the pin, and why it must equal the verifier's** | `SwiftInferProperties/Sources/SwiftInferCLI/VerifierWorkdir+KitPin.swift`, `VerifierWorkdirKitPinTests` |
+| **the pin, and how the verifier's must cover it** | `SwiftInferProperties/Sources/SwiftInferCLI/VerifierWorkdir+KitPin.swift`, `VerifierWorkdirKitPinTests` |
 | emitting kit suite calls, and the 51% derivability bound | `SwiftInferProperties/Sources/SwiftInferCLI/KitSuiteEmitter.swift` |
 | the veto, key by key | `SwiftInferProperties/Sources/SwiftInferCore/ProtocolCoverageMap.swift` |
 | whether the veto's premise is true | `SwiftInferProperties/Sources/SwiftInferCore/ProtocolCoverageAudit.swift` |
