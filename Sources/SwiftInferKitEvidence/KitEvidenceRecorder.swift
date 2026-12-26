@@ -61,10 +61,11 @@ public enum KitEvidenceRecorder {
     /// would be lost, and the pass from before the bug would stay on record. Every error is
     /// rethrown, so the test still fails.
     ///
-    /// The violation names only the laws that failed, not those that ran and passed. So when one
-    /// failure of a check is fixed and another is not, both stay on record until that check
-    /// passes. A law missing from a violation can't be read as fixed: `checkEveryCarrier`, for
-    /// one, stops at the first carrier that fails.
+    /// The violation also lists the laws of its check that passed or only warned, and those are
+    /// recorded too. So when one failure of a check is fixed and another is not, only the second
+    /// stays on record. A law missing from the violation has no verdict, and its row stays as it
+    /// was: `checkEveryCarrier`, for one, stops at the first carrier that fails, and leaves out
+    /// the laws that had passed until then.
     @discardableResult
     public static func recording(
         for typeName: String,
@@ -77,10 +78,12 @@ public enum KitEvidenceRecorder {
             try record(results, for: typeName, packageRoot: packageRoot)
             return results
         } catch let violation as PropertyLawViolation {
-            // The kit fails a law it refused to run, for a budget of 0 trials. That refutes nothing.
-            let failures = violation.results.filter { $0.trials > 0 }
+            // A conditional law that never applied passes, and tested nothing. Beside a failure, that
+            // must not clear an earlier one. It still does when the whole check passes: a wide
+            // generator may never apply the law again, and a fixed failure would stay for good.
+            let verdicts = violation.allResults.filter { $0.outcome != .passed || $0.applications != 0 }
             // `try?`: the broken law is what the test must report, not a file that can't be written.
-            try? record(failures, for: typeName, packageRoot: packageRoot)
+            try? record(verdicts, for: typeName, packageRoot: packageRoot)
             throw violation
         }
     }
@@ -97,6 +100,8 @@ public enum KitEvidenceRecorder {
     /// current truth about those laws, and about no others. Safe to call from tests that run in
     /// parallel; for several processes, see `KitEvidenceStore.merge`.
     ///
+    /// A result over no trials is left out, so the law's earlier row stays: see `isVerdict`.
+    ///
     /// A check that throws returns no results, so nothing is recorded and the type's earlier
     /// rows stay. `recording` records those failures too, so prefer it.
     public static func record(
@@ -105,7 +110,26 @@ public enum KitEvidenceRecorder {
         packageRoot: URL
     ) throws {
         let url = packageRoot.appendingPathComponent(KitEvidenceStore.conventionalRelativePath)
-        try KitEvidenceStore.merge(outcomes(from: results, for: typeName), into: url)
+        try KitEvidenceStore.merge(outcomes(from: results.filter(isVerdict), for: typeName), into: url)
+    }
+
+    /// Whether the result says something about the law.
+    ///
+    /// The kit fails a law that it refused to run, for a budget of 0 trials, and passes one over
+    /// an empty space. The first refutes nothing and the second confirms nothing. A refused law
+    /// can have trials: `checkEveryCarrier` adds up those of the other carriers. A skipped law
+    /// didn't run either, but that is the author's decision, and it is recorded as one.
+    static func isVerdict(_ result: CheckResult) -> Bool {
+        switch result.outcome {
+        case .suppressed:
+            return true
+
+        case .passed:
+            return result.trials > 0
+
+        case .failed, .expectedViolation:
+            return result.trials > 0 && !result.neverRan
+        }
     }
 
     // MARK: - Translation

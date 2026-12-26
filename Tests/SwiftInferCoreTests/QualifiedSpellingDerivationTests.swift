@@ -23,8 +23,8 @@ import Testing
 /// See `docs/measurements/module-qualified-leaf-spelling.md`.
 ///
 /// **Guarded by the pin, not by this file.** The floor lives in
-/// `VerifierWorkdir.swiftPropertyLawsRequirement` (4.2.0) and `Package.swift`, which
-/// `VerifierWorkdirKitPinTests` keeps equal. This suite fails if the pin ever resolves to a kit
+/// `VerifierWorkdir.swiftPropertyLawsRequirement` (4.2.0 or later) and `Package.swift`, which
+/// `VerifierWorkdirKitPinTests` keeps compatible. This suite fails if the pin ever resolves to a kit
 /// without the rule — which is the failure a version floor cannot state on its own.
 @Suite("Qualified spellings derive through the kit")
 struct QualifiedSpellingDerivationTests {

@@ -109,12 +109,11 @@ let package = Package(
         // with the discover-side composite fallback so ordinary 11–14-member
         // value types (a `Violation`, and its `[Violation]` carrier) derive
         // instead of reading "not derived" (SwiftLintRuleStudio road-test Fix 2).
-        // The exact swift-syntax 603 pin below resolves a release on 603, since
-        // 4.10.0 and earlier cap swift-syntax below 603. The floor stays at 4.10.0
-        // because it is also every synthesized verifier's floor
-        // (`VerifierWorkdir.swiftPropertyLawsRequirement`): a corpus pinning
-        // swift-syntax 602 still resolves a verifier against 4.10.0.
-        .package(url: "https://github.com/Joseph-Cursio/SwiftPropertyLaws.git", from: "4.10.0"),
+        // **v4.15.0+** — `KitEvidenceRecorder` reads `PropertyLawViolation.allResults`.
+        // `VerifierWorkdir.swiftPropertyLawsRequirement` is lower on purpose: a kit from
+        // 4.11.0 on needs swift-syntax 603, and a verifier must also resolve beside a
+        // package that is still on 602.
+        .package(url: "https://github.com/Joseph-Cursio/SwiftPropertyLaws.git", from: "4.16.0"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", exact: "603.0.2"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // Idea #4 — the shared effect-vocabulary leaf. Owns the `Effect` lattice

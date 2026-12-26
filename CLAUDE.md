@@ -30,10 +30,10 @@ SwiftProjectLint ──▶ SwiftInferProperties ──▶ SwiftPropertyLaws ─�
 Sibling checkouts expected at `../SwiftPropertyLaws` and `../SwiftEffectInference`.
 
 **Read the dependency pins from `Package.swift`, never from prose.** SwiftPropertyLaws is
-a `from:` requirement (`Package.swift:112`); SwiftEffectInference is pinned by revision
-(`Package.swift:122`, SEI carries no version tags). Prose copies of both have gone stale
+a `from:` requirement (`Package.swift:116`); SwiftEffectInference is pinned by revision
+(`Package.swift:126`, SEI carries no version tags). Prose copies of both have gone stale
 by a full major version and by 15 commits. `VerifierWorkdir.swiftPropertyLawsRequirement`
-must equal the package pin and is guarded by `VerifierWorkdirKitPinTests`. Generated
+is lower than the package pin on purpose, and `VerifierWorkdirKitPinTests` guards both. Generated
 stubs import the opt-in `PropertyLawComplex` product; the main `PropertyLawKit` line
 keeps a zero `swift-numerics` footprint.
 
@@ -403,7 +403,7 @@ it, and `make test` does not run it.
 - **A tool may not grade its own homework.** On a scored road test, anything the tools find that the frozen answer key missed is recorded **unscored** — never folded into the key.
 - **Score refutability, not suggestion count.** `f(x) == f(x)` passes "did discovery return > 0" and cannot fail. Count laws some plausible implementation would be *rejected* by.
 - **`measured-bothPass` means "no counterexample in the generated domain," not "the property holds."** Any property whose failure needs two generated values to **collide** — merge tie-breaks, cache-key collisions, dedup, key injectivity — is invisible to a generator drawing from a realistic domain, as is any branch keyed on realistic *content*. When a candidate law is collision-dependent, narrow the generator's alphabet deliberately and say so in a comment.
-- **The verifier's kit pin must equal this package's own** (`VerifierWorkdir.swiftPropertyLawsRequirement`, guarded). Disjoint ranges make *every* entry report `measured-error: build-failed`, which reads as an architectural limitation rather than a broken manifest. Never write the version as a literal in a mode arm.
+- **The verifier's kit floor must cover this package's own** (`VerifierWorkdir.swiftPropertyLawsRequirement`, guarded): same major version, never above it. It stays at 4.10.0 on purpose, because a kit from 4.11.0 on can't resolve beside a corpus on swift-syntax 602. Disjoint ranges make *every* entry report `measured-error: build-failed`, which reads as an architectural limitation rather than a broken manifest. Never write the version as a literal in a mode arm.
 
 ## Build & test
 

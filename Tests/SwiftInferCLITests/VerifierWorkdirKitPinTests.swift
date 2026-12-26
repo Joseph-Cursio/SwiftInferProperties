@@ -50,24 +50,47 @@ struct VerifierWorkdirKitPinTests {
         return nil
     }
 
-    /// **The guard.** The emitter's constant must equal the manifest's
-    /// requirement. Failing here is the cheap, legible version of the failure;
-    /// the expensive version is a whole survey of `measured-error` records
+    /// `"4.16.0"` as `[4, 16, 0]`.
+    private static func components(_ version: String) throws -> [Int] {
+        let parts = version.split(separator: ".").compactMap { Int($0) }
+        try #require(parts.count == 3, "\(version) is not a three-part version")
+        return parts
+    }
+
+    /// **The guard.** The two `from:` ranges must overlap, and each version this package
+    /// accepts must suit the verifier too. Failing here is the cheap, legible version of
+    /// the failure; the expensive version is a whole survey of `measured-error` records
     /// months later.
-    @Test("the emitter's kit requirement matches this package's own")
-    func emitterPinMatchesPackageManifest() throws {
-        let declared = Self.declaredKitRequirement(in: try Self.packageManifest)
-        #expect(declared != nil, "could not find the SwiftPropertyLaws dependency in Package.swift")
+    @Test("the emitter's kit requirement accepts every kit this package accepts")
+    func emitterPinCoversPackageManifest() throws {
+        let declared = try #require(
+            Self.declaredKitRequirement(in: try Self.packageManifest),
+            "could not find the SwiftPropertyLaws dependency in Package.swift"
+        )
+        let emitted = VerifierWorkdir.swiftPropertyLawsRequirement
+        let declaredParts = try Self.components(declared)
+        let emittedParts = try Self.components(emitted)
         #expect(
-            VerifierWorkdir.swiftPropertyLawsRequirement == declared,
+            emittedParts[0] == declaredParts[0] && !declaredParts.lexicographicallyPrecedes(emittedParts),
             """
-            The verifier emits SwiftPropertyLaws \
-            `from: "\(VerifierWorkdir.swiftPropertyLawsRequirement)"` but this package declares \
-            `from: "\(declared ?? "?")"`. A --corpus-module survey resolves both in one graph; \
+            The verifier emits SwiftPropertyLaws `from: "\(emitted)"` but this package declares \
+            `from: "\(declared)"`. A --corpus-module survey resolves both in one graph; \
             if the major ranges are disjoint, every entry records measured-error/build-failed \
             and no property is ever checked. Update \
             VerifierWorkdir.swiftPropertyLawsRequirement.
             """
+        )
+    }
+
+    /// Kit 4.11.0 is the first that needs swift-syntax 603. With a floor there or above, a
+    /// verifier can't resolve beside a package on 602, and every entry for that package
+    /// records `measured-error: build-failed`.
+    @Test("the emitter's kit requirement still suits a package on swift-syntax 602")
+    func emitterPinAdmitsSwiftSyntax602() throws {
+        let emitted = try Self.components(VerifierWorkdir.swiftPropertyLawsRequirement)
+        #expect(
+            emitted.lexicographicallyPrecedes([4, 11, 0]),
+            "Raise it past 4.10.0 only if the generated code needs that. It ends `verify` for such packages."
         )
     }
 
@@ -87,6 +110,17 @@ struct VerifierWorkdirKitPinTests {
             )
             #expect(rendered.contains(expected), "\(mode) renders a stale kit requirement")
         }
+    }
+
+    /// `verify-value-semantics` writes a manifest of its own. It asked for kit 3.5.0 until
+    /// 2026-12-26, which can't resolve beside a package whose library uses kit 4.
+    @Test("the value-semantics manifest renders the same requirements")
+    func valueSemanticsManifestRendersTheSameRequirements() {
+        let rendered = ValueSemanticVerifier.pathDependencyManifest(
+            packagePath: URL(fileURLWithPath: "/tmp/Corpus"), moduleName: "Corpus"
+        )
+        #expect(rendered.contains(VerifierWorkdir.swiftPropertyLawsDependencyLine))
+        #expect(rendered.contains(VerifierWorkdir.swiftPropertyBasedDependencyLine))
     }
 
     /// No workdir mode may render a 2.x requirement again. Named explicitly

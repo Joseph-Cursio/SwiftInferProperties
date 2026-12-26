@@ -716,7 +716,7 @@ evidence type is the commonest way one goes wrong:
 | class | example | settled only by |
 |---|---|---|
 | **existence** — that symbol is over there | `AttributeRecognition.default` claims `@Pure` ships in SwiftIdempotency; `ProtocolCoverageMap` claims a kit law runs | a grep of the other repo |
-| **version** — we and they are at the same point | `VerifierWorkdir.swiftPropertyLawsRequirement`; the SEI revision pin | comparing two strings |
+| **version** — we and they are at the same point | the SEI revision pin (the verifier's kit requirement too, until 2026-12-26; it is now a floor below the package's) | comparing two strings |
 | **capability** — the consumer can act on this | `PBTSeedKind.isAnalysable` | a contract test (`SeedRoleContractTests` is the working example) |
 | **behavioural** — this costs nothing / behaves the same | *"the SEI drift is latent, nothing observable"* | **measurement only** — no static check reaches it |
 
