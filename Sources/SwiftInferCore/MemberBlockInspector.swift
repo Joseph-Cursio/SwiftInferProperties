@@ -12,7 +12,13 @@ enum MemberBlockInspector {
     /// Stored properties declared in `memberBlock`, in source order.
     /// Returns only `let` / `var` declarations with explicit type
     /// annotations that are not computed. `static` / `class` properties are also
-    /// filtered. Multi-binding lines (`let x: Int, y: Int`) produce one entry per binding.
+    /// filtered. Multi-binding lines (`let x: Int, y: Int`) produce one entry per binding, and
+    /// a tuple pattern (`let (x, y): (Int, Int)`) one per name. In `let x, y: Int` the two share
+    /// one written type, and both are recorded with it (`writtenTypes(of:)`).
+    ///
+    /// **Not a call to the kit's reader, which has the same rules.** That one leaves out a `let`
+    /// that already has a value. `IdentifiableResolver` needs `let id: UUID = UUID()` in this
+    /// list, and `TypeShapeBuilder` drops it later, through `constantDefaults`.
     ///
     /// **An accessor block does not make a property computed** — `willSet` / `didSet`
     /// observers leave it stored, and Swift includes it in the synthesized memberwise
@@ -35,38 +41,78 @@ enum MemberBlockInspector {
         for member in memberBlock.members {
             guard let varDecl = member.decl.as(VariableDeclSyntax.self) else { continue }
             guard !isStaticOrClass(varDecl.modifiers) else { continue }
-            for binding in varDecl.bindings {
+            for (binding, type) in zip(varDecl.bindings, writtenTypes(of: varDecl.bindings)) {
                 if let accessorBlock = binding.accessorBlock,
                    !isObserverOnly(accessorBlock) { continue }
-                guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self) else {
-                    continue
+                guard let type else { continue }
+                for (name, typeName) in namedTypes(of: binding.pattern, annotated: type) {
+                    result.append(StoredMember(
+                        name: name,
+                        typeName: typeName,
+                        // The kit refuses memberwise derivation when a member is `private`, because
+                        // the synthesized initializer then is too — but only if it is TOLD. Dropped
+                        // here, `CorrectSession(received: $0)` was emitted for a `private var`, which
+                        // no test file can call (7 set-aside stubs, seventh corpus census). The kit's
+                        // own reader is used so `private(set)` is judged by the same rule.
+                        accessLevel: PropertyLawSyntaxSupport.MemberBlockInspector.accessLevel(of: varDecl.modifiers)
+                    ))
                 }
-                guard let typeAnnotation = binding.typeAnnotation else { continue }
-                result.append(StoredMember(
-                    name: identifier.identifier.text,
-                    typeName: typeAnnotation.type.trimmedDescription,
-                    // The kit refuses memberwise derivation when a member is `private`, because
-                    // the synthesized initializer then is too — but only if it is TOLD. Dropped
-                    // here, `CorrectSession(received: $0)` was emitted for a `private var`, which
-                    // no test file can call (7 set-aside stubs, seventh corpus census). The kit's
-                    // own reader is used so `private(set)` is judged by the same rule.
-                    accessLevel: PropertyLawSyntaxSupport.MemberBlockInspector.accessLevel(of: varDecl.modifiers)
-                ))
             }
         }
         return result
     }
 
+    /// The type written for each binding, or `nil` for one that has none.
+    ///
+    /// The syntax tree puts the annotation of `let x, y: Int` on `y` alone, but Swift gives `x` the
+    /// same type, and the memberwise initializer takes both. A binding with its own value takes its
+    /// type from that value, so in `var title = "", count: Int` only `count` has a written type.
+    private static func writtenTypes(of bindings: PatternBindingListSyntax) -> [TypeSyntax?] {
+        var types: [TypeSyntax?] = []
+        var nextType: TypeSyntax?
+        for binding in bindings.reversed() {
+            if let annotation = binding.typeAnnotation {
+                nextType = annotation.type
+            } else if binding.initializer != nil {
+                nextType = nil
+            }
+            types.append(nextType)
+        }
+        return types.reversed()
+    }
+
+    /// The names a pattern declares, each with its part of the written type. A part that doesn't
+    /// line up (a wildcard, a typealias for a tuple) gives nothing rather than a guessed type.
+    private static func namedTypes(
+        of pattern: PatternSyntax, annotated type: TypeSyntax
+    ) -> [(name: String, typeName: String)] {
+        if let identifier = pattern.as(IdentifierPatternSyntax.self) {
+            return [(identifier.identifier.text, type.trimmedDescription)]
+        }
+        guard let names = pattern.as(TuplePatternSyntax.self)?.elements,
+              let types = type.as(TupleTypeSyntax.self)?.elements,
+              names.count == types.count else { return [] }
+        return zip(names, types).flatMap { namedTypes(of: $0.pattern, annotated: $1.type) }
+    }
+
+    /// The names a pattern declares, at any depth of a tuple.
+    private static func names(in pattern: PatternSyntax) -> [String] {
+        if let identifier = pattern.as(IdentifierPatternSyntax.self) { return [identifier.identifier.text] }
+        return pattern.as(TuplePatternSyntax.self)?.elements.flatMap { names(in: $0.pattern) } ?? []
+    }
+
     /// The stored `let`s that already have a value, by name. See `ConstantDefault`.
+    /// Each name in `let (a, b) = (1, 2)` is `.computed`: the tuple's value is not split up.
     static func constantDefaults(in memberBlock: MemberBlockSyntax) -> [String: ConstantDefault] {
         var result: [String: ConstantDefault] = [:]
         for member in memberBlock.members {
             guard let varDecl = member.decl.as(VariableDeclSyntax.self), varDecl.bindingSpecifier.text == "let",
                   !isStaticOrClass(varDecl.modifiers) else { continue }
             for binding in varDecl.bindings {
-                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
-                      let value = binding.initializer?.value else { continue }
-                result[name] = ConstantDefault(value)
+                guard let value = binding.initializer?.value else { continue }
+                for name in names(in: binding.pattern) {
+                    result[name] = ConstantDefault(value)
+                }
             }
         }
         return result
