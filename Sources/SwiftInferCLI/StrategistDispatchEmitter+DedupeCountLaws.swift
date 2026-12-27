@@ -12,39 +12,40 @@ import SwiftInferCore
 /// The accepted stub writes both (`LiftedTestEmitter.dedupeCountLaws`), so verify checks both and
 /// the two cannot disagree. Four rules keep them companions rather than a second verdict:
 ///
-/// 1. **They run last, after both of idempotence's passes printed their verdicts**, spliced in
-///    before the stub's final `exit(0)` (`withCompanionLaws`). A first version ran them inside the
-///    composer, so the edge pass re-ran them, and a trap there turned idempotence's both-pass
-///    verdict into an error (#734's second review). Where they are now, Pass 1's
-///    `defaultGenerator` and `applyOnce` are back in scope, and they draw from the default
-///    generator, as the accepted stub does.
+/// 1. **They run once, between idempotence's two passes** (`companionLaws(inputs:defaultPass:)`):
+///    after Pass 1 printed its verdict, so they can't replace it, and before the edge pass, so a
+///    boundary value that fails or crashes can't end the run before them (#753). They draw from
+///    Pass 1's `defaultGenerator`, as the accepted stub does, so they need nothing from the edge
+///    pass. A first version ran them inside the composer, so the edge pass ran them again on
+///    boundary values (#734's second review). The cost of this order: when a companion itself
+///    crashes, no edge pass runs, and the outcome says so.
 /// 2. **They never `exit`.** A failure prints `VERIFY_DEFAULT_LAW_<law>_RESULT: FAIL` and the run
 ///    goes on, so the parser's verdict stays idempotence's. `VerifyResultParser.companionLaws`
 ///    reads them separately.
 /// 3. **They draw from their own stream**, `companionRng`, seeded like `collisionBase`, so
 ///    nothing they draw moves the primary law's inputs or its replay.
-/// 4. **Each law prints `_BEGIN` before it runs.** A law that begins and never reports trapped;
-///    the parser names it and keeps idempotence's `.bothPass`
-///    (`VerifyResultParser.verdictSurvivingTrappedCompanion`).
+/// 4. **Each law prints `_BEGIN` before it runs, and the section ends with `companionLawsEnd`.** A
+///    law that begins, never reports and ends in a crash trapped, and the parser names it. A crash
+///    before the end marker is a companion's, not the edge pass's, even when the law had already
+///    failed: printing its values runs the subject's `description`. Either way idempotence's pass
+///    stands (`VerifyResultParser.verdictSurvivingTrappedCompanion`).
 extension StrategistDispatchEmitter {
 
-    /// `finalPass` (the edge pass, or its sentinel) with the companion laws spliced in before its
-    /// final `exit(0)`, or `finalPass` unchanged when the entry has none: only an `idempotence`
-    /// entry with a route, composed in the direct shape that binds `applyOnce` at top level (the
-    /// only shape a `[T] -> [T]` dedupe reaches).
-    static func withCompanionLaws(_ finalPass: String, inputs: Inputs, defaultPass: String) -> String {
+    /// The section to put between `defaultPass` and the edge pass, or `nil` when the entry has no
+    /// companions: only an `idempotence` entry with a route has them, composed in the direct shape
+    /// that binds `applyOnce` at top level (the only shape a `[T] -> [T]` dedupe reaches).
+    static func companionLaws(inputs: Inputs, defaultPass: String) -> String? {
         guard inputs.template == TemplateName.idempotence.rawValue, let body = inputs.dedupeBody,
-              defaultPass.contains("let applyOnce: ("),
-              let exit = finalPass.range(of: "exit(0)", options: .backwards) else {
-            return finalPass
+              defaultPass.contains("let applyOnce: (") else {
+            return nil
         }
-        return finalPass.replacingCharacters(in: exit, with: dedupeCompanionLaws(body) + "\nexit(0)")
+        return dedupeCompanionLaws(body)
     }
 
     static func dedupeCompanionLaws(_ body: DedupeBody) -> String {
         let c2Mismatch = body.keepsFirst ? "doubled != once" : "doubled.count != once.count"
         return """
-        // --- #711: #671's count laws, companions to idempotence: run last, never exit. ---
+        // --- #711: #671's count laws, companions to idempotence: they never exit. ---
         var companionRng = Xoshiro(seed: seedTuple)
         print("VERIFY_DEFAULT_LAW_C1_BEGIN")
         var companionC1Failed = false
@@ -77,6 +78,7 @@ extension StrategistDispatchEmitter {
             }
         }
         if !companionC2Failed { print("VERIFY_DEFAULT_LAW_C2_RESULT: PASS") }
+        print("\(VerifyResultParser.companionLawsEnd)")
         """
     }
 }

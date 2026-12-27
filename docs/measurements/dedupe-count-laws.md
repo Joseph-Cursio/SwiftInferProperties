@@ -17,8 +17,9 @@ unread. On correct code, both made C1 or C2 false. The fixed gate refuses every 
 counterexample, and §3 and §4 are re-taken on it.
 
 **`verify` checks them too, as companion laws (§6).** They run inside the idempotence entry after
-idempotence passes, are reported beside its verdict and never as it, and a failure withholds
-`Verified` without vetoing. On the kill arm, `verify` holds with C1 and C2 held on the original. On
+idempotence passes on ordinary values, are reported beside its verdict and never as it, and a
+failure withholds `Verified` without vetoing. Since #753 (2026-12-27) a boundary value can no longer
+end the run before them (§6.5). On the kill arm, `verify` holds with C1 and C2 held on the original. On
 each mutant, a plain `verify` runs no companions: each mutation also breaks the body shape the gate
 admits. `accept-check`, which re-checks the laws the user accepted, reports all three mutants as
 now-fails.
@@ -158,8 +159,8 @@ idempotence passes.
 | the route in the index, required on the exhaustive init, from the re-scan in `updated(from:)` | `SemanticIndexEntry.dedupeBody` |
 | the route folded into the evidence fingerprint, so a verdict recorded before verify knew it reads as unvalidatable | `SubjectFingerprint.stamped(…, dedupeBody:)` |
 | idempotence order-free on the dictionary route, in the main loop and the collision sweep; every other row's stub byte-identical | `StrategistDispatchEmitter.dedupeMismatch` |
-| C1 and C2 run once, last, after both of idempotence's passes printed their verdicts, on the default generator as the accepted stub draws: their own RNG stream, a `_BEGIN` per law so a trap is named, never an `exit` | `StrategistDispatchEmitter+DedupeCountLaws.swift` |
-| read apart from the exit code; `parse`'s verdict untouched, and a trap inside a companion after both PASS markers keeps `.bothPass` | `VerifyResultParser.companionLaws` |
+| C1 and C2 run once, between idempotence's two passes (after both of them until #753, §6.5), on the default generator as the accepted stub draws: their own RNG stream, a `_BEGIN` per law so a trap is named, never an `exit` | `StrategistDispatchEmitter+DedupeCountLaws.swift` |
+| read apart from the exit code; `parse`'s verdict untouched, and a trap inside a companion keeps idempotence's pass, with no boundary trials claimed | `VerifyResultParser.companionLaws` |
 | carried on the run, the survey record and the evidence, absent from the encoded form when none ran | `CompanionLawOutcome` |
 | a default-pass failure withholds the +50 and `Verified`, adds a weight-0 caveat, and never vetoes | `VerifyEvidenceScoring`, `Signal.Kind.verifyCompanionRefuted` |
 | accept-check reports it as now-fails; the refactor runner stops calling the run "held"; the regression bridge banks no strict idempotence test on the dictionary route | `AcceptCheck.classify(run:)`, `SpeculativeRefactorRunner`, `emitRegressionTest` |
@@ -192,6 +193,8 @@ then `accept-check`.
 | L162 `seen.insert` deleted (identity) | holds | not run: the gate refuses the body | `measured-bothPass` | **now-fails (companion law C2 failed)** |
 | L161 `!seen.contains` negated (`[]`) | holds | not run | `measured-bothPass` | **now-fails (companion law C1 failed)** |
 | L163 `result.append` deleted (`[]`) | holds | not run | `measured-bothPass` | **now-fails (companion law C1 failed)** |
+| `[]`, and a boundary value fails (#753) | holds on ordinary values, edge-case advisory | not run | `measured-edgeCaseAdvisory` | **now-fails (companion law C1 failed)**; was still-passes |
+| `[]`, and a boundary value crashes (#753) | holds on ordinary values, edge pass crashed | not run | `measured-bothPass` | **now-fails (companion law C1 failed)**; was still-passes |
 
 `VerifyPipelineDedupeCountLawsTests` builds and runs the stub with the route given directly, so it
 also covers the case where the gate does admit a buggy body:
@@ -200,7 +203,7 @@ also covers the case where the gate does admit a buggy body:
 - a correct dedupe holds both;
 - a dictionary-route dedupe holds the order-free idempotence.
 
-In every case idempotence's verdict stays `.bothPass`.
+In each of these four, idempotence's verdict stays `.bothPass`. §6.5 has #753's subjects.
 
 ### 6.4 A second adversarial review, and what it changed
 
@@ -209,7 +212,7 @@ were upheld 3 to 0, and 5 were refuted.** The 7 reduce to three defects, all now
 
 | defect | reproduced | fix |
 |---|---|---|
-| The first version ran the companions inside the composer, so the edge pass re-ran them. A trap there, for example an edge-only `Negative count` on the doubled input, turned idempotence's PASS + PASS into `measured-error`. An "advisory" law replaced a verdict the run had produced | `bins/before` held; the change gave `measured-error` | the companions run once, last, after both passes. The parser keeps `.bothPass` when both PASS markers are followed by a trap inside a companion. The accepted stub has no edge pass, so agreement needs none |
+| The first version ran the companions inside the composer, so the edge pass re-ran them. A trap there, for example an edge-only `Negative count` on the doubled input, turned idempotence's PASS + PASS into `measured-error`. An "advisory" law replaced a verdict the run had produced | `bins/before` held; the change gave `measured-error` | the companions run once, last, after both passes. The parser keeps `.bothPass` when both PASS markers are followed by a trap inside a companion. The accepted stub has no edge pass, so agreement needs none. (#753 later moved them between the passes, §6.5) |
 | accept-check stamped its evidence with the accepted route, so discover's fingerprint never matched. Fresh evidence read as stale, with a false *different body* caveat, and the companion refutation never showed | the caveat claimed a body change that never happened | the evidence is stamped with the re-scanned entry's fingerprint; the run uses the accepted route. On the identity mutant, discover now shows *the primary law held, but C2 FAILED*, at score 45 and not `Verified` |
 | A route the re-scan found overrode the accepted one. A keep-first stub states C2 and idempotence with `==`, so a body edited into the dictionary route fails it, while accept-check checked the count form and reported still-passes | still-passes over a failing accepted test | in accept-check the accepted route wins |
 
@@ -220,16 +223,34 @@ moved.
 Refuted:
 - docc, `report` and `metrics` reading the bare outcome. These were judged not misleading at this
   population, and they are not changed.
-- A default-pass companion trap skipping idempotence's edge pass. This is no longer possible: the
-  companions run after it.
-
-**Known limitation.** When idempotence's own edge pass fails, the run exits before the companions.
-That outcome is `.edgeCaseAdvisory`, which promotes nothing, so no row gains `Verified` from it. But
-accept-check then reports still-passes without having checked C1 or C2.
+- A default-pass companion trap skipping idempotence's edge pass. Running the companions after it
+  made this impossible; §6.5 makes it possible again, and says so in the output.
 
 **Population.** One row reaches a verify verdict on the corpus, SwiftUMLBridge's `dedupe`. Quote
 this as one row whose verify run now checks the two laws its accepted stub writes, not as laws
 gained.
+
+### 6.5 A boundary value can no longer hide the count laws (#753, 2026-12-27)
+
+Run last, the companions never ran when idempotence's edge pass failed or crashed, and `accept-check`
+still said still-passes. Two changes:
+- **The companions run between the two passes.** They draw ordinary values only, so they need nothing
+  from the edge pass, and nothing it does can skip them.
+- **`accept-check` names a law it did not check.** If the accepted row owes C1 and C2 and one has no
+  result, the outcome is `error` with *idempotence still holds, but count laws not checked*.
+
+The cost: when a companion itself crashes, no edge pass runs. The outcome is `measured-bothPass` with
+`edgeTrials=0` and the law beside it, which already withholds `Verified`. We expect that to be the
+rarer case, since a companion draws from the generator idempotence has just passed on. It is not
+ruled out: C1 calls the function on single elements, and C2 on doubled input. The section ends with
+its own marker, so a crash inside it is never blamed on a boundary value.
+
+A companion the run was killed in (SIGKILL) now counts as not checked. It was read as trapped, which
+`accept-check` reported as now-fails.
+
+`VerifyPipelineDedupeCountLawsTests` builds both forms: a dedupe that now returns `[]` and that a
+boundary value then breaks, or crashes. Before, neither run checked C1; now both report it failed. A
+third subject crashes on doubled input: C2 is named as trapped, and idempotence's pass stands.
 
 ## 7. Not done, on purpose
 

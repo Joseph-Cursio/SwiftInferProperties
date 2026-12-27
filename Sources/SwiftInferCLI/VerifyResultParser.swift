@@ -170,7 +170,8 @@ public enum VerifyResultParser {
     ///   3. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: PASS`
     ///      + exit 0 → `.bothPass`.
     ///   4. `VERIFY_DEFAULT_RESULT: PASS`, no edge result, and a signal →
-    ///      `.edgePassTrapped`.
+    ///      `.edgePassTrapped`, or `.bothPass` with no edge trials when a
+    ///      companion law is what crashed.
     ///   5. Otherwise → `.error` with a load-bearing reason including
     ///      the exit code and a short stdout snippet.
     public static func parse(_ output: VerifierSubprocess.Output) -> VerifyOutcome {
@@ -219,9 +220,11 @@ public enum VerifyResultParser {
             )
         }
 
-        if let survived = verdictSurvivingTrappedEdgePass(
-            defaultPass: defaultPass, edgePass: edgePass, output: output, lines: lines
-        ) ?? verdictSurvivingTrappedCompanion(output, lines: lines) {
+        // A companion first: it runs before the edge pass, so a crash inside one is not the edge pass's.
+        if let survived = verdictSurvivingTrappedCompanion(output, lines: lines)
+            ?? verdictSurvivingTrappedEdgePass(
+                defaultPass: defaultPass, edgePass: edgePass, output: output, lines: lines
+            ) {
             return survived
         }
 

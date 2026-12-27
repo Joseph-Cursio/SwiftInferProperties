@@ -193,16 +193,34 @@ public enum VerifyEvidenceScoring {
         guard let refutation = (evidence.companionLaws ?? []).refutation,
               evidence.outcome != .measuredDefaultFails else { return nil }
         return suggestion.appendingScoreSignal(
-            Signal(kind: .verifyCompanionRefuted, weight: 0, detail: companionCaveat(refutation)),
+            Signal(kind: .verifyCompanionRefuted, weight: 0, detail: companionCaveat(refutation, evidence)),
             explainabilityArm: .whyMightBeWrong
         )
     }
 
-    static func companionCaveat(_ refutation: CompanionLawOutcome) -> String {
-        "Verify evidence is NOT being applied: the primary law held, but \(refutation.rendered). "
+    /// The record is withheld whole, so this line is also the only place left to say that a boundary
+    /// value broke or crashed the primary law (#753 made that possible beside a companion result).
+    static func companionCaveat(_ refutation: CompanionLawOutcome, _ evidence: VerifyEvidence) -> String {
+        let primary = switch evidence.outcome {
+        case .measuredEdgeCaseAdvisory:
+            "the primary law held on ordinary values and failed on a boundary value, and"
+
+        case .measuredBothPass where evidence.detail?.contains(edgePassTrapped) == true:
+            "the primary law held on ordinary values, its boundary pass crashed, and"
+
+        case .measuredError, .architecturalCoveragePending:
+            "the primary law has no verdict, and"
+
+        case .measuredBothPass, .measuredDefaultFails:
+            "the primary law held, but"
+        }
+        return "Verify evidence is NOT being applied: \(primary) \(refutation.rendered). "
             + "The accepted stub checks that law too, so it would fail; the row is not `Verified`. "
-            + "This is not evidence against the primary law, so nothing is vetoed."
+            + "That failure is not evidence against the primary law, so nothing is vetoed."
     }
+
+    /// In a pass's `detail` when the default pass held and the boundary pass crashed.
+    public static let edgePassTrapped = "edgePass=trapped"
 
     /// Why this evidence may not be used, or `nil` when it is valid for the code in front of
     /// the reader.

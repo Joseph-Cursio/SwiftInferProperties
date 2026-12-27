@@ -68,15 +68,14 @@ public enum StrategistDispatchEmitter: SeededStubEmitter {
         // values cannot simply be mixed into Pass 1's generator. Falls back to
         // the zero-trial sentinel for carriers with no curated boundary set;
         // the renderer then says no edge pass ran rather than claiming one did.
-        let edgeSentinel = withCompanionLaws(
-            try edgePassSection(inputs: inputs, recipe: recipe), inputs: inputs, defaultPass: defaultPass
-        )
+        let edgePass = try edgePassSection(inputs: inputs, recipe: recipe)
+        let companions = companionLaws(inputs: inputs, defaultPass: defaultPass).map { [$0] } ?? []
         // A recursive carrier's helper must sit above the check that calls it.
         // Empty otherwise, so non-recursive output is byte-identical to before.
         let declarations = recipe.declarations.isEmpty
             ? []
             : [recipe.declarations.joined(separator: "\n\n")]
-        return ([header, setup] + declarations + [defaultPass, edgeSentinel])
+        return ([header, setup] + declarations + [defaultPass] + companions + [edgePass])
             .joined(separator: "\n\n")
     }
 
