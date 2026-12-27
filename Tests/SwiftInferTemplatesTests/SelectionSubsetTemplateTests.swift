@@ -21,7 +21,9 @@ struct SelectionSubsetTemplateTests {
         params: [Parameter],
         returns: String?,
         mutating: Bool = false,
-        async: Bool = false
+        async: Bool = false,
+        isStatic: Bool = false,
+        qualifiedOwner: String? = nil
     ) -> FunctionSummary {
         FunctionSummary(
             name: name,
@@ -30,10 +32,11 @@ struct SelectionSubsetTemplateTests {
             isThrows: false,
             isAsync: async,
             isMutating: mutating,
-            isStatic: false,
+            isStatic: isStatic,
             location: Self.loc,
             containingTypeName: "Engine",
-            bodySignals: .empty
+            bodySignals: .empty,
+            qualifiedContainingTypeName: qualifiedOwner
         )
     }
 
@@ -107,5 +110,86 @@ struct SelectionSubsetTemplateTests {
             mutating: true
         )
         #expect(SelectionSubsetTemplate.suggest(for: function, shapesByName: configTreeShapes) == nil)
+    }
+
+    // MARK: - Which collection is meant
+
+    private func shape(_ name: String, _ members: [(String, String)]) -> TypeShape {
+        TypeShape(
+            name: name, kind: .struct, inheritedTypes: [], hasUserGen: false,
+            storedMembers: members.map { StoredMember(name: $0.0, typeName: $0.1) }, hasUserInit: false
+        )
+    }
+
+    /// Any of these collections may hold the result, and nothing in the signature says which.
+    /// Taking the first proposed `result ⊆ Tree.ignored` for a function that filters `Tree.configs`.
+    @Test("more than one collection the result could come from does not fire", arguments: [
+        ["Tree"], ["Solo", "Other"], ["Solo", "Solo"],
+    ])
+    func ambiguousCollectionRejected(containers: [String]) {
+        let shapes = [
+            "Tree": shape("Tree", [("ignored", "[Config]"), ("configs", "[Config]")]),
+            "Solo": shape("Solo", [("configs", "[Config]")]),
+            "Other": shape("Other", [("extras", "[Config]")]),
+        ]
+        let function = summary("selectApplicable", params: containers.map { param(nil, $0) }, returns: "[Config]")
+        #expect(SelectionSubsetTemplate.suggest(for: function, shapesByName: shapes) == nil)
+    }
+
+    /// `rules.filter { … }` on the receiver, with a criteria argument that also holds rules. Shapes
+    /// are keyed by the full name, so a nested type is looked up by that.
+    @Test("a method whose own type holds a matching collection does not fire", arguments: ["Engine", "Lint.Engine"])
+    func receiverCollectionRejected(owner: String) {
+        let shapes = [
+            owner: shape(owner, [("rules", "[Rule]")]),
+            "Criteria": shape("Criteria", [("excluded", "[Rule]")]),
+        ]
+        let method = summary(
+            "selectRules", params: [param(nil, "Criteria")], returns: "[Rule]", qualifiedOwner: owner
+        )
+        #expect(SelectionSubsetTemplate.suggest(for: method, shapesByName: shapes) == nil)
+
+        // A static function has no receiver to select from.
+        let function = summary(
+            "selectRules", params: [param(nil, "Criteria")], returns: "[Rule]",
+            isStatic: true, qualifiedOwner: owner
+        )
+        #expect(SelectionSubsetTemplate.suggest(for: function, shapesByName: shapes) != nil)
+    }
+
+    @Test("another kind of collection of the element makes the match ambiguous", arguments: [
+        "[Config]?", "Set<Config>", "[String: Config]", "Page<Config>",
+    ])
+    func otherCollectionsRejected(type: String) {
+        let member = ["Tree": shape("Tree", [("configs", "[Config]"), ("other", type)])]
+        let one = summary("selectApplicable", params: [param(nil, "Tree")], returns: "[Config]")
+        #expect(SelectionSubsetTemplate.suggest(for: one, shapesByName: member) == nil)
+
+        let argument = ["Tree": shape("Tree", [("configs", "[Config]")])]
+        let two = summary("selectApplicable", params: [param(nil, "Tree"), param(nil, type)], returns: "[Config]")
+        #expect(SelectionSubsetTemplate.suggest(for: two, shapesByName: argument) == nil)
+    }
+
+    @Test("an existential element is recognised in another collection")
+    func existentialElementRejected() {
+        let shapes = ["Rules": shape("Rules", [("disabled", "[any Rule]"), ("all", "[String: any Rule]")])]
+        let function = summary("selectRules", params: [param(nil, "Rules")], returns: "[any Rule]")
+        #expect(SelectionSubsetTemplate.suggest(for: function, shapesByName: shapes) == nil)
+    }
+
+    @Test("a single element, a test on one and collections of other elements still fire", arguments: [
+        "Config", "Config?", "Config!", "(Config) -> Bool", "KeyPath<Config, Bool>", "Predicate<Config>",
+        "[ConfigPath]",
+    ])
+    func unrelatedTypesStillFire(type: String) throws {
+        let shapes = [
+            "Engine": shape("Engine", [("names", "[String]")]),
+            "Tree": shape("Tree", [("other", type), ("configs", "[Config]")]),
+        ]
+        let function = summary(
+            "selectApplicable", params: [param(nil, "Tree"), param(nil, type)], returns: "[Config]"
+        )
+        let match = try #require(SelectionSubsetTemplate.selectionMatch(for: function, shapesByName: shapes))
+        #expect(match.collectionMember == "configs")
     }
 }

@@ -105,4 +105,49 @@ struct DiffDisjointnessTemplateTests {
         )
         #expect(DiffDisjointnessTemplate.suggest(for: function, shapesByName: configDiffShapes) == nil)
     }
+
+    // MARK: - Which lists belong together
+
+    private func pair(_ members: [(String, String)]) -> [String]? {
+        let shape = TypeShape(
+            name: "Diff", kind: .struct, inheritedTypes: [], hasUserGen: false,
+            storedMembers: members.map { StoredMember(name: $0.0, typeName: $0.1) }, hasUserInit: false
+        )
+        return DiffDisjointnessTemplate.disjointPair(in: shape).map { [$0.memberA, $0.memberB] }
+    }
+
+    @Test("the pair is the two lists whose names match apart from the marker", arguments: [
+        (["addedFiles", "addedRules", "removedRules"], ["addedRules", "removedRules"]),
+        (["removedFiles", "removedRules", "addedRules"], ["addedRules", "removedRules"]),
+        (["insertedSections", "insertedRows", "deletedRows"], ["insertedRows", "deletedRows"]),
+        (["insertedRows", "removedRows"], ["insertedRows", "removedRows"]),
+        (["rowsAdded", "rowsRemoved"], ["rowsAdded", "rowsRemoved"]),
+        (["additions", "removals"], ["additions", "removals"]),
+        (["onlyInFirst", "onlyInSecond"], ["onlyInFirst", "onlyInSecond"]),
+    ])
+    func pairsListsOfTheSameThing(names: [String], expected: [String]) {
+        #expect(pair(names.map { ($0, "[String]") }) == expected)
+    }
+
+    /// Each could hold the same value twice in a correct diff. `newFolders` even contains `old`.
+    @Test("lists of different things do not fire", arguments: [
+        ["addedFiles", "removedRules"], ["addedFiles", "addedRules", "removed"],
+        ["newFiles", "newFolders"], ["added", "addedThenRemoved"], ["addedRivers", "removedDrivers"],
+    ])
+    func unmatchedListsRejected(names: [String]) {
+        #expect(pair(names.map { ($0, "[String]") }) == nil)
+    }
+
+    @Test("inserted and deleted index paths do not fire")
+    func indexPathsRejected() {
+        #expect(pair([("insertedRows", "[IndexPath]"), ("deletedRows", "[IndexPath]")]) == nil)
+    }
+
+    @Test("lists of different elements do not pair, and do not hide a pair")
+    func elementsMustAgree() {
+        #expect(pair([("addedRules", "[Rule]"), ("removedRules", "[String]")]) == nil)
+        #expect(pair([("addedUsers", "[User]"), ("addedTags", "[String]"), ("removedUsers", "[String]")]) == nil)
+        #expect(pair([("addedIDs", "[Int]"), ("addedNames", "[String]"), ("removedNames", "[String]")])
+            == ["addedNames", "removedNames"])
+    }
 }

@@ -1,3 +1,4 @@
+import Foundation
 import PropertyLawCore
 import SwiftInferCore
 
@@ -8,6 +9,8 @@ import SwiftInferCore
 /// — a law `filter-subset` cannot see because no argument is a bare
 /// `[DiscoveredConfig]`. (SwiftLintRuleStudio road-test, cause 1: no selection
 /// template named `layerChain`'s shape, so it fell to the `f(x)==f(x)` tautology.)
+/// `ConfigTree` has since gained a second `[DiscoveredConfig]` that `layerChain` also reads. The law
+/// over `configs` alone is false there, and the template declines it.
 ///
 /// Shapes-aware: it consults the corpus `TypeShape` index to find the container's
 /// `[T]`-typed member, so it can't live in the shapes-free single-function
@@ -71,6 +74,13 @@ public enum SelectionSubsetTemplate {
     /// Matches a non-mutating, non-throwing, synchronous function with a selection
     /// name that returns `[T]` and takes a *container* argument (a corpus type with
     /// a `[T]` stored member) — but NO bare `[T]` argument (that is `filter-subset`).
+    ///
+    /// **Exactly one collection in reach may hold the result**, counting the arguments, their
+    /// stored members and those of a method's own type. With two, nothing in the signature says
+    /// which one the function selects from. Taking the first proposed `result ⊆ Tree.ignored` for a
+    /// function that filters `Tree.configs`. Members a shape doesn't list are not counted, such as
+    /// computed or inherited ones and a `let` that already has a value, nor are lists behind a
+    /// typealias. With one of those as the real source, the law can still name the wrong collection.
     static func selectionMatch(
         for summary: FunctionSummary,
         shapesByName: [String: TypeShape]
@@ -89,19 +99,34 @@ public enum SelectionSubsetTemplate {
         }
         guard !hasDirectHaystack else { return nil }
 
-        for parameter in summary.parameters {
-            guard let shape = shapesByName[bareTypeName(parameter.typeText)] else { continue }
-            if let member = shape.storedMembers.first(
-                where: { FilterSubsetTemplate.arrayElement(of: $0.typeName) == element }
-            ) {
+        let containers = summary.parameters.compactMap { shapesByName[bareTypeName($0.typeText)] }
+        let receiver = summary.isStatic ? nil : summary.qualifiedContainingTypeName.flatMap { shapesByName[$0] }
+        let typesInReach = summary.parameters.map(\.typeText)
+            + (containers + [receiver].compactMap(\.self)).flatMap { $0.storedMembers.map(\.typeName) }
+        guard typesInReach.filter({ holdsSeveral(element, $0) }).count == 1 else { return nil }
+
+        for container in containers {
+            for member in container.storedMembers
+            where FilterSubsetTemplate.arrayElement(of: member.typeName) == element {
                 return Match(
-                    containerType: shape.name,
-                    collectionMember: member.name,
-                    elementType: element
+                    containerType: container.name, collectionMember: member.name, elementType: element
                 )
             }
         }
         return nil
+    }
+
+    /// Whether a value of `type` may hold several `element`s: `[T]`, `[T]?`, `Set<T>`, `[K: T]`.
+    /// A single `T` doesn't, and neither does a test on one, such as `(T) -> Bool` or `KeyPath<T, Int>`.
+    private static func holdsSeveral(_ element: String, _ type: String) -> Bool {
+        if FilterSubsetTemplate.arrayElement(of: type) == element { return true }
+        let words = type.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }.map(String.init)
+        let isCriterion = type.contains("->") || words.contains { word in
+            ["KeyPath", "Predicate", "Comparator", "SortDescriptor"].contains { word.hasSuffix($0) }
+        }
+        let name = element.hasPrefix("any ") ? String(element.dropFirst(4)) : element
+        let single = type.trimmingCharacters(in: CharacterSet(charactersIn: "?!()"))
+        return !isCriterion && ![element, name].contains(single) && words.contains(name)
     }
 
     static func makeConstraint(match: Match) -> Constraint<FunctionSummary> {
