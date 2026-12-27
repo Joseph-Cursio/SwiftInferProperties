@@ -1,5 +1,6 @@
 import Foundation
 import PropertyLawCore
+import SwiftInferCore
 
 /// A real Pass 2 for strategist-routed carriers, replacing the zero-trial
 /// sentinel.
@@ -210,7 +211,7 @@ extension StrategistDispatchEmitter {
     ) throws -> String {
         // Checked before the carrier's edge recipe: on the per-parameter path that recipe is
         // never read, so a non-nil one would label ordinary draws a boundary pass.
-        if let section = try documentedRangeEdgePassSection(inputs: inputs, recipe: recipe) {
+        if let section = try perParameterEdgePassSection(inputs: inputs, recipe: recipe) {
             return section
         }
         guard let edge = edgeRecipe(from: recipe) else {
@@ -220,29 +221,58 @@ extension StrategistDispatchEmitter {
         return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
     }
 
+    /// Pass 2 for a law that draws one value per parameter (`usesPerParameterOperands`), or `nil`
+    /// to leave the entry to `edgePassSection`.
+    ///
+    /// Each parameter's recipe is swapped for its own edge recipe where it has one. A parameter
+    /// with none stays ordinary, the mixed-magnitude mitigation `boundarySweep` documents. With no
+    /// parameter swapped at all, the zero-trial sentinel says no boundary pass ran.
+    private static func perParameterEdgePassSection(inputs: Inputs, recipe: GeneratorRecipe) throws -> String? {
+        let totalityLaws = [TemplateName.predicate.rawValue, TemplateName.documentedRange.rawValue]
+        guard totalityLaws.contains(inputs.template), usesPerParameterOperands(inputs) else { return nil }
+        let operands = try totalityOperands(inputs: inputs, recipe: recipe, leafRecipe: edgeRecipe(from:))
+        guard operands.substitutedLeafCount > 0 else { return edgeSentinelSection() }
+        let body = inputs.template == TemplateName.predicate.rawValue
+            ? predicateBody(inputs: inputs, carrierName: recipe.carrierTypeName, operands: operands)
+            : try documentedRangeBody(inputs: inputs, operands: operands)
+        return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
+    }
+
     /// Rewrite a composed default-pass body into the edge pass.
     ///
     /// Returns `nil` when the body carries no `VERIFY_DEFAULT_` marker at all —
     /// a composer shape this rewrite does not understand. Failing closed keeps
     /// a silently-markerless edge pass from being emitted, which would report
     /// PASS while asserting nothing: the exact defect this file exists to fix.
+    ///
+    /// Each boundary generator the body uses is bound once, by name, at the top of the pass.
+    /// Written out at every leaf of a large nested struct, they took the compiler past its
+    /// type-checking limit, and a stub that doesn't build loses Pass 1's verdict too.
     static func edgePassBody(fromDefaultBody body: String) -> String? {
         guard body.contains("VERIFY_DEFAULT_") else { return nil }
         // The composers open with `// --- Pass 1: default … ---`. Reusing the
         // body verbatim carried that header inside Pass 2, so the emitted
         // workdir told a reader the boundary pass was the default one. Only the
         // banner is rewritten; the markers below are the parser's contract.
-        let renamed = body
+        var renamed = body
             .replacingOccurrences(of: "VERIFY_DEFAULT_", with: "VERIFY_EDGE_")
             .replacingOccurrences(of: "// --- Pass 1: default", with: "// --- Pass 2: boundary")
-        let indented = renamed
+        var boundaryGenerators: [String] = []
+        for rawType in RawType.allCases {
+            guard let generator = edgeDomainGenerator(for: rawType.rawValue),
+                  renamed.contains(generator) else { continue }
+            let name = "__boundary\(rawType.rawValue)"
+            renamed = renamed.replacingOccurrences(of: generator, with: name)
+            boundaryGenerators.append("let \(name) = \(generator)")
+        }
+        let indented = (boundaryGenerators + [renamed]).joined(separator: "\n")
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.isEmpty ? "" : "    \($0)" }
             .joined(separator: "\n")
         return """
         // --- Pass 2: curated boundary values (advisory) ---
-        // Same law as Pass 1, drawn only from the carrier's boundary set. A
-        // failure here is an ADVISORY: Pass 1 already returned a verdict over
+        // Same law as Pass 1, drawn from boundary sets where the types have them.
+        // A failure here is an ADVISORY: Pass 1 already returned a verdict over
         // the ordinary domain, and this pass cannot retract it.
         do {
         \(indented)
