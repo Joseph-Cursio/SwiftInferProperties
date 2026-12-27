@@ -190,7 +190,7 @@ public enum VerifierWorkdir {
             mode: inputs.mode
         )
         try writeIfChanged(packageSource, to: packagePath)
-        try writeIfChanged(inputs.stubSource, to: stubPath)
+        try writeIfChanged(StubMarkers.onOwnLines(inputs.stubSource), to: stubPath)
         // Direct source inclusion — write each corpus file into the same
         // target so `internal` reducer/State/Action types are in-module.
         for source in inputs.inlinedSources {

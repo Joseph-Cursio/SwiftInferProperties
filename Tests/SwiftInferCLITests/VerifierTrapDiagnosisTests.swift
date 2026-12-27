@@ -58,10 +58,10 @@ struct VerifierTrapDiagnosisTests {
         #expect(reason.contains("trapped"), "reason should name the trap: \(reason)")
     }
 
-    /// **The load-bearing assertion.** A crash must never be reported as a
-    /// refutation — the law was not evaluated, so calling it false would be a
-    /// fabricated counterexample.
-    @Test("a crash is never reported as a refutation")
+    /// **The load-bearing assertion.** A crash is not a refutation unless the run had printed its
+    /// counterexample. Here it died first, so there is none to report
+    /// (`CrashAfterCounterexampleTests` has the runs that printed one).
+    @Test("a crash with no counterexample printed is not reported as a refutation")
     func crashIsNotARefutation() {
         let outcome = VerifyResultParser.parse(
             Self.output(exitCode: 5, stdout: "VERIFY_DEFAULT_RESULT: FAIL\nVERIFY_DEFAULT_TRIAL: 3")

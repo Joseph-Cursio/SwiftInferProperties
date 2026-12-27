@@ -72,12 +72,12 @@ struct VerifyReportFidelityTests {
         #expect(detail.inverseResult == "c\nd")
     }
 
-    /// Between INVERSE and SHRUNK the shrink phase calls the subject, which may print.
+    /// The shrink phase calls the subject, which may print, and it starts with a marker.
     @Test("what the subject prints while shrinking is not part of a result")
     func shrinkPhaseOutputIsNotAValue() throws {
         let detail = try Self.parse(
             "VERIFY_DEFAULT_RESULT: FAIL\nVERIFY_DEFAULT_TRIAL: 0\nVERIFY_DEFAULT_INPUT: 9\n"
-                + "VERIFY_DEFAULT_FORWARD: 1\nVERIFY_DEFAULT_INVERSE: 2\nlog: trying 4\n"
+                + "VERIFY_DEFAULT_FORWARD: 1\nVERIFY_DEFAULT_INVERSE: 2\nVERIFY_SHRINK_BEGIN\nlog: trying 4\n"
                 + "VERIFY_DEFAULT_SHRUNK: 4\nVERIFY_SHRINK_STEPS: 1\n"
         )
         #expect(detail.inverseResult == "2")

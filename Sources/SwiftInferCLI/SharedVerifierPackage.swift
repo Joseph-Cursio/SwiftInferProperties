@@ -169,7 +169,7 @@ enum SharedVerifierPackage {
         let sources = root.appendingPathComponent("Sources")
             .appendingPathComponent(member.targetName)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-        try member.stubSource.write(
+        try StubMarkers.onOwnLines(member.stubSource).write(
             to: sources.appendingPathComponent("main.swift"), atomically: true, encoding: .utf8
         )
     }

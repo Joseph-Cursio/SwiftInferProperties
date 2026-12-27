@@ -152,7 +152,7 @@ public enum ValueSemanticVerifier {
             return result(job, .notVerifiable(reason: job.notVerifiableReason ?? "not verify-ready"))
         }
         do {
-            try stub.write(to: mainFile, atomically: true, encoding: .utf8)
+            try StubMarkers.onOwnLines(stub).write(to: mainFile, atomically: true, encoding: .utf8)
             let build = try VerifierSubprocess.runSwiftBuild(workdir: workdir)
             guard build.exitCode == 0 else {
                 return result(job, .buildFailed(detail: excerpt(build.stderr)))

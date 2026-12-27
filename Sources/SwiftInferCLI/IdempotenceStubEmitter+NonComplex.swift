@@ -52,6 +52,7 @@ extension IdempotenceStubEmitter {
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceResult)")
 
                 // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func idempotenceFails(_ candidate: Double) -> Bool {
                     let onceCandidate = \(functionCall)(candidate)
                     return !sameResult(\(functionCall)(onceCandidate), onceCandidate)
@@ -66,7 +67,7 @@ extension IdempotenceStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
                 exit(1)
             }
@@ -165,6 +166,7 @@ extension IdempotenceStubEmitter {
                 print("VERIFY_DEFAULT_INVERSE: \\(twiceResult)")
 
                 // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func idempotenceFails(_ candidate: Int) -> Bool {
                     let onceCandidate = \(functionCall)(candidate)
                     return \(functionCall)(onceCandidate) != onceCandidate
@@ -179,7 +181,7 @@ extension IdempotenceStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
                 exit(1)
             }

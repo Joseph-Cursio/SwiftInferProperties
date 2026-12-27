@@ -104,7 +104,7 @@ public struct DefaultFailDetail: Equatable, Sendable {
     public let operandValues: OperandValues?
     /// `input` as `String(reflecting:)` printed it, which can be read back as Swift; a pair or a triple
     /// is a tuple. `nil` for a law with an operand, and from a stub that prints `input` alone.
-    /// Superseded by `shrink`, whose phase may add the subject's own output to it.
+    /// Superseded by `shrink`.
     public let inputSource: String?
 
     public init(
@@ -163,9 +163,10 @@ public enum VerifyResultParser {
     /// Parse a `VerifierSubprocess.Output` into a `VerifyOutcome`.
     ///
     /// Decision order (mutually exclusive by stub-side short-circuit):
-    ///   1. `VERIFY_DEFAULT_RESULT: FAIL` + exit 1 → `.defaultFails`.
+    ///   1. `VERIFY_DEFAULT_RESULT: FAIL` + exit 1 → `.defaultFails`. So is a crash
+    ///      once the input is printed.
     ///   2. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: FAIL`
-    ///      + exit 1 or a signal → `.edgeCaseAdvisory`.
+    ///      → `.edgeCaseAdvisory`, on the same terms.
     ///   3. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: PASS`
     ///      + exit 0 → `.bothPass`.
     ///   4. `VERIFY_DEFAULT_RESULT: PASS`, no edge result, and a signal →
@@ -179,7 +180,7 @@ public enum VerifyResultParser {
         let edgePass = lines.contains { $0.hasPrefix("VERIFY_EDGE_RESULT: PASS") }
         let edgeFail = lines.contains { $0.hasPrefix("VERIFY_EDGE_RESULT: FAIL") }
 
-        if defaultFail, output.exitCode == 1 {
+        if defaultFail, counterexampleStands(output, input: "VERIFY_DEFAULT_INPUT:", in: lines) {
             return defaultFailure(from: lines)
         }
 
@@ -188,8 +189,7 @@ public enum VerifyResultParser {
             return .error(reason: reason)
         }
 
-        // The counterexample is printed before it is shrunk, and shrinking can trap.
-        if defaultPass, edgeFail, output.exitCode == 1 || trapReason(from: output) != nil {
+        if defaultPass, edgeFail, counterexampleStands(output, input: "VERIFY_EDGE_INPUT:", in: lines) {
             let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
             let edgeTrial = Int(value(forMarker: "VERIFY_EDGE_TRIAL:", in: lines) ?? "") ?? -1
             let edgeInput = printedValue(forMarker: "VERIFY_EDGE_INPUT:", in: lines) ?? "(missing)"
@@ -246,18 +246,12 @@ public enum VerifyResultParser {
         // them, leaving `shrunk == nil` / `shrinkSteps == 0`.
         let shrunk = printedValue(forMarker: "VERIFY_DEFAULT_SHRUNK:", in: lines)
         let shrinkSteps = Int(value(forMarker: "VERIFY_SHRINK_STEPS:", in: lines) ?? "") ?? 0
-        // A shrink phase calls the subject between these two markers, and it may print. It runs only
-        // over integers, whose results fit on one line.
-        let inverseMarker = "VERIFY_DEFAULT_INVERSE:"
-        let inverseResult = shrunk == nil
-            ? printedValue(forMarker: inverseMarker, in: lines)
-            : value(forMarker: inverseMarker, in: lines)
         return .defaultFails(
             DefaultFailDetail(
                 trial: trial,
                 input: input,
                 forwardResult: forwardResult,
-                inverseResult: inverseResult ?? "(missing)",
+                inverseResult: printedValue(forMarker: "VERIFY_DEFAULT_INVERSE:", in: lines) ?? "(missing)",
                 shrink: shrunk.map { ShrinkTrace(minimal: $0, steps: shrinkSteps) },
                 operandValues: operandValues(in: lines),
                 inputSource: printedValue(forMarker: "VERIFY_DEFAULT_INPUT_SOURCE:", in: lines)
@@ -268,11 +262,30 @@ public enum VerifyResultParser {
     /// Signal-terminated exit codes. `Process.terminationStatus` reports the
     /// bare signal number for an uncaught signal; a shell reports `128 + n`.
     /// Both spellings reach here depending on how the run was launched.
-    private static let crashSignals: Set<Int32> = [4, 5, 6, 8, 11]
+    ///
+    /// By name, because SIGBUS is 10 on Darwin and 7 on Linux. SIGKILL is left out: code doesn't
+    /// crash with it. It comes from outside, most often when memory runs out, and the run it ends
+    /// says neither which input was being tried nor that running it again would end the same way.
+    private static let crashSignals: Set<Int32> = [SIGILL, SIGTRAP, SIGABRT, SIGFPE, SIGSEGV, SIGBUS]
+
+    /// Whether a counterexample the run printed can be reported, given how the run ended.
+    ///
+    /// It is printed before it is shrunk, and shrinking calls the function on values that can crash
+    /// it or use up memory. By then the law had been compared and had failed, so a crash or a SIGKILL
+    /// takes nothing back. Printing the values runs the subject's `description`, which can crash too:
+    /// with no `input` line there is no counterexample to report. Any other exit code is not trusted.
+    private static func counterexampleStands(
+        _ output: VerifierSubprocess.Output, input: String, in lines: [String]
+    ) -> Bool {
+        if output.exitCode == 1 { return true }
+        let died = [SIGKILL, 128 + SIGKILL].contains(output.exitCode) || trapReason(from: output) != nil
+        return died && value(forMarker: input, in: lines) != nil
+    }
 
     /// A crash diagnosis, or nil if the run did not die on a signal.
     ///
-    /// **A trapped run is not a refutation.** The law was never evaluated: the
+    /// **A trapped run is not a refutation**, unless it had already printed a
+    /// counterexample (`counterexampleStands`). The law was never evaluated: the
     /// generated input drove the code into a trap before any comparison
     /// happened. Reporting it as `.defaultFails` would fabricate a
     /// counterexample, and reporting it as a bare exit code — which is what

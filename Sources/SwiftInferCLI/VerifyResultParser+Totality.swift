@@ -3,8 +3,8 @@ import SwiftInferCore
 /// The trap branch: recovering a **totality** counterexample from a run that died.
 ///
 /// Split out of `VerifyResultParser.swift` when that file crossed SwiftLint's 400-line cap. The seam is
-/// natural — every other rule in `parse` decodes markers from a run that *finished*, and this one
-/// alone reconstructs a verdict from a run that did not.
+/// natural — every other rule in `parse` reads a result the run printed, and this one
+/// alone reconstructs a verdict from a run that died before printing any.
 extension VerifyResultParser {
 
     /// A trap that the **totality** law was hunting — a refutation, not an instrument failure.

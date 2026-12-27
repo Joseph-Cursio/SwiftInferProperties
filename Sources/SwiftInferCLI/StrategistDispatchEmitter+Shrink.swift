@@ -28,6 +28,7 @@ extension StrategistDispatchEmitter {
     static func singleShrinkPhase(carrier: String, oracle: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func stillFails(_ candidate: \(carrier)) -> Bool { \(oracle) }
                 var shrunk = value
                 var shrinkSteps = 0
@@ -37,7 +38,7 @@ extension StrategistDispatchEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }
@@ -46,6 +47,7 @@ extension StrategistDispatchEmitter {
     static func pairShrinkPhase(carrier: String, oracle: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing pair ---
+                print("VERIFY_SHRINK_BEGIN")
                 func stillFails(_ aValue: \(carrier), _ bValue: \(carrier)) -> Bool { \(oracle) }
                 var shrunkLhs = lhs
                 var shrunkRhs = rhs
@@ -59,7 +61,7 @@ extension StrategistDispatchEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(shrunkLhs), \\(shrunkRhs))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(shrunkLhs), \\(shrunkRhs))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }
@@ -68,6 +70,7 @@ extension StrategistDispatchEmitter {
     static func tripleShrinkPhase(carrier: String, oracle: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing triple ---
+                print("VERIFY_SHRINK_BEGIN")
                 func stillFails(_ aValue: \(carrier), _ bValue: \(carrier), _ cValue: \(carrier)) -> Bool {
                     \(oracle)
                 }
@@ -87,7 +90,7 @@ extension StrategistDispatchEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

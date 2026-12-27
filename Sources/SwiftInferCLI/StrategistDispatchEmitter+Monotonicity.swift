@@ -204,6 +204,7 @@ extension StrategistDispatchEmitter {
     private static func monotonicityShrinkPhase(carrier: String, functionCall: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing pair ---
+                print("VERIFY_SHRINK_BEGIN")
                 func monotonicityFails(_ xValue: \(carrier), _ yValue: \(carrier)) -> Bool {
                     \(functionCall)(Swift.min(xValue, yValue)) > \(functionCall)(Swift.max(xValue, yValue))
                 }
@@ -219,7 +220,7 @@ extension StrategistDispatchEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(Swift.min(shrunkA, shrunkB)), \\(Swift.max(shrunkA, shrunkB)))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(Swift.min(shrunkA, shrunkB)), \\(Swift.max(shrunkA, shrunkB)))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

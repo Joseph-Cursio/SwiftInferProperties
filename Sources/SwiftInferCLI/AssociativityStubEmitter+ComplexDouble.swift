@@ -75,6 +75,7 @@ extension AssociativityStubEmitter {
     private static func complexDoubleShrinkPhase(functionCall: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing triple ---
+                print("VERIFY_SHRINK_BEGIN")
                 \(complexAssociativityOracle(functionCall: functionCall))
                 var shrunkA = valueA
                 var shrunkB = valueB
@@ -119,7 +120,7 @@ extension AssociativityStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

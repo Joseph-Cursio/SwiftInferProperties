@@ -170,6 +170,7 @@ extension CommutativityStubEmitter {
     private static func scalarShrinkPhase(carrier: String, oracle: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing pair ---
+                print("VERIFY_SHRINK_BEGIN")
                 func commutativityFails(_ aValue: \(carrier), _ bValue: \(carrier)) -> Bool {
                     \(oracle)
                 }
@@ -185,7 +186,7 @@ extension CommutativityStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(shrunkLhs), \\(shrunkRhs))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(shrunkLhs), \\(shrunkRhs))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

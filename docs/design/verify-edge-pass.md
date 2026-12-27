@@ -90,12 +90,20 @@ Pass 1 prints its verdict before Pass 2 runs, and the stub sets
 `setvbuf(_IONBF)`, so that marker survives a trap. Reporting `.error` would
 throw away a verdict the run actually produced.
 
-So: *default PASS + no edge result + signal* → `edgePassTrapped`. If Pass 2 had already printed a
-counterexample and the crash came while shrinking it, the outcome is `edgeCaseAdvisory`. It is saved as
+So: *default PASS + no edge result + signal* → `edgePassTrapped`. It is saved as
 `measured-bothPass`, so no tier or gate moves, and its detail reads
-`edgePass=trapped` with the input where there is one. A trap with **no** Pass 1
-verdict is still an error — the law was genuinely never evaluated. Both halves are
+`edgePass=trapped` with the input where there is one. A trap with **no** result
+printed is still an error — the law was genuinely never evaluated. Both halves are
 pinned by tests.
+
+**A counterexample stands however the run ended.** Either pass prints it before
+shrinking it, and shrinking calls the function on smaller values, which can crash.
+By then the law had failed, so Pass 1 reports `defaultFails` and Pass 2
+`edgeCaseAdvisory`, without a shrunk value.
+
+**SIGBUS is a crash; SIGKILL is not.** Code doesn't crash with SIGKILL. It comes from
+outside, most often when memory runs out, so a boundary pass it ends is an error to run
+again. A counterexample printed before it still stands.
 
 Until 2026-12-27 this case was `bothPass(edgeTrials: 0)`, which is also the
 zero-trial sentinel's outcome. So a law that crashed at `Int.max` was reported as

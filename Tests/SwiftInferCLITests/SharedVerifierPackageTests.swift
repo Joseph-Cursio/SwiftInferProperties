@@ -43,9 +43,9 @@ struct SharedVerifierPackageTests {
     }
 
     /// The stub is the only thing that differs between two entries, so it must arrive
-    /// unaltered. A synthesizer that reformatted or re-emitted it would make a verdict
-    /// difference unattributable — the failure mode the byte-for-byte harvest in the
-    /// original prototype was built to rule out.
+    /// unaltered, apart from its result markers (`StubMarkers`). A synthesizer that
+    /// reformatted or re-emitted it would make a verdict difference unattributable — the
+    /// failure mode the byte-for-byte harvest in the original prototype was built to rule out.
     @Test("each member's stub lands verbatim in its own target")
     func stubsAreVerbatimAndSeparate() throws {
         let root = makeRoot()
@@ -60,6 +60,16 @@ struct SharedVerifierPackageTests {
                 .appendingPathComponent("main.swift")
             #expect(try String(contentsOf: path, encoding: .utf8) == candidate.stubSource)
         }
+    }
+
+    @Test("a member's result markers start their own line")
+    func resultMarkersStartALine() throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let only = member(hash: "ccc333", stub: #"print("VERIFY_DEFAULT_RESULT: PASS")"#)
+        _ = try SharedVerifierPackage.synthesize(members: [only], at: root)
+        let path = root.appendingPathComponent("Sources/\(only.targetName)/main.swift")
+        #expect(try String(contentsOf: path, encoding: .utf8) == #"print("\nVERIFY_DEFAULT_RESULT: PASS")"#)
     }
 
     /// A SwiftPM target name must be an identifier and an identity hash can start with

@@ -72,6 +72,7 @@ extension AssociativityStubEmitter {
     private static func scalarShrinkPhase(carrier: String, oracle: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing triple ---
+                print("VERIFY_SHRINK_BEGIN")
                 func associativityFails(_ aValue: \(carrier), _ bValue: \(carrier), _ cValue: \(carrier)) -> Bool {
                     \(oracle)
                 }
@@ -91,7 +92,7 @@ extension AssociativityStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
+                print("\\nVERIFY_DEFAULT_SHRUNK: (\\(shrunkA), \\(shrunkB), \\(shrunkC))")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }
