@@ -14,7 +14,8 @@ import Foundation
 /// Four-state classification:
 ///
 ///   - `stillPasses` — re-verify returned `measuredBothPass` or
-///     `measuredEdgeCaseAdvisory`. The accepted property still holds.
+///     `measuredEdgeCaseAdvisory`, and every count law accepted with it was
+///     checked. The accepted property still holds.
 ///   - `nowFails` — re-verify returned `measuredDefaultFails`. The
 ///     property the user accepted is now disproven (regression
 ///     detected — this is the signal PRD §17.2 is really after).
@@ -24,8 +25,9 @@ import Foundation
 ///     informative — and not a denominator entry for the rate.
 ///   - `error` — the re-verify gesture could not produce a verdict
 ///     (build failure, unsupported template/carrier/pair, runtime
-///     error, or `architecturalCoveragePending`). Not measurable on
-///     this run; excluded from the rate denominator.
+///     error, or `architecturalCoveragePending`), or it left an accepted
+///     count law unchecked. Not measurable on this run; excluded from
+///     the rate denominator.
 ///
 /// **Why coarser than the five `VerifyEvidenceOutcome` states.** The
 /// post-acceptance question collapses `bothPass` + `edgeCaseAdvisory`

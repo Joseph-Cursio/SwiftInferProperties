@@ -4,14 +4,14 @@
 The accept-side arm (`dedupe_count_laws_kill_arm.py`) runs the stub `discover --interactive` writes.
 This runs what `verify` builds instead. For the original and each mutant it reports:
 - idempotence's verdict;
-- each companion law's result (C1 and C2, run once after both idempotence passes);
+- each companion law's result (C1 and C2, run once, between idempotence's two passes);
 - what the evidence store recorded;
 - what `accept-check` says about the row accepted on the original. Accepting also records the row's
   route, so `accept-check` re-checks the accepted count laws after an edit the body gate refuses.
   A plain `verify` on that edit runs no companions: the code no longer reads as a dedupe.
 
-C2 should fail the identity mutant and C1 both `[]` mutants, while idempotence's verdict stays a
-pass. A companion failure must never become `measured-defaultFails`.
+C2 should fail the identity mutant and C1 every `[]` mutant. Idempotence's verdict stays a pass,
+except on the two boundary mutants: an edge-case advisory, and a pass whose edge pass crashed. A companion failure must never become `measured-defaultFails`.
 
 It copies `fixtures/dedupe-count-law/kill-arm/` to a scratch directory, adds the library product
 `verify` links against (the fixture declares only a target), and then runs `index` and, per
@@ -29,11 +29,17 @@ import tempfile
 
 ARM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "dedupe-count-law", "kill-arm")
 SUBJECT = "Sources/DedupeSubject/Dedupe.swift"
+BOUNDARY = """        if relationships.contains(where: { $0.from == "a\\n- b" }) { %s }
+        return []
+"""
 VARIANTS = {
     "original": None,
     "L162-delete-insert (identity)": ("                seen.insert(key) // L162", "                // L162 deleted"),
     "L161-negate-check ([])": ("            if !seen.contains(key) { // L161", "            if seen.contains(key) { // L161"),
     "L163-delete-append ([])": ("                result.append(relationship) // L163", "                // L163 deleted"),
+    # #753: `[]` on ordinary values, then a boundary string that breaks idempotence, or crashes.
+    "[], boundary value fails": ("        return result\n", BOUNDARY % "return relationships + relationships"),
+    "[], boundary value crashes": ("        return result\n", BOUNDARY % 'fatalError("boundary value")'),
 }
 COMPANION = re.compile(r"companion law: (C\d) (held|FAILED|TRAPPED)")
 

@@ -92,7 +92,9 @@ throw away a verdict the run actually produced.
 
 So: *default PASS + no edge result + signal* → `edgePassTrapped`. It is saved as
 `measured-bothPass`, so no tier or gate moves, and its detail reads
-`edgePass=trapped` with the input where there is one. A trap with **no** result
+`edgePass=trapped` with the input where there is one. The exception is a dedupe's count
+laws, which run between the passes: when one of them crashes, the boundary pass never
+started, so the outcome is a pass with zero boundary trials (#753). A trap with **no** result
 printed is still an error — the law was genuinely never evaluated. Both halves are
 pinned by tests.
 
