@@ -30,8 +30,8 @@ extension SwiftInferCommand.Verify {
     ///
     /// The survey records every entry, so here the excluded outcomes are visible as records:
     /// `measured-error`, `architectural-coverage-pending` (every decline, `not-a-candidate`
-    /// included) and `measured-edgeCaseAdvisory` never trip it, and an entry the `--template`
-    /// filter skipped has no record at all.
+    /// included) and `measured-edgeCaseAdvisory` never trip it themselves, though a companion law
+    /// refuted beside one does. An entry the `--template` filter skipped has no record at all.
     static func failsRefutationGate(enabled: Bool, records: [SurveyRecord]) -> Bool {
         guard enabled else { return false }
         return records.contains { record in

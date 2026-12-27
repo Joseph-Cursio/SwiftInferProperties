@@ -28,11 +28,11 @@ struct VerifyCompanionScoringTests {
     )
 
     private static func evidence(
-        _ outcome: VerifyEvidenceOutcome, _ companions: [CompanionLawOutcome]?
+        _ outcome: VerifyEvidenceOutcome, _ companions: [CompanionLawOutcome]?, detail: String? = nil
     ) -> [String: VerifyEvidence] {
         let record = VerifyEvidence(
             identityHash: suggestion.identity.normalized, template: "idempotence", outcome: outcome,
-            detail: nil, capturedAt: Date(timeIntervalSince1970: 1_700_000_000), swiftInferVersion: "t",
+            detail: detail, capturedAt: Date(timeIntervalSince1970: 1_700_000_000), swiftInferVersion: "t",
             subjectFingerprint: body, companionLaws: companions
         )
         return [suggestion.identity.normalized: record]
@@ -61,6 +61,20 @@ struct VerifyCompanionScoringTests {
             to: [Self.suggestion], evidenceByIdentity: failing, currentFingerprintByIdentity: Self.current
         )
         #expect(applicable.isEmpty, "dropped, so no renderer derives `Verified` from the outcome")
+    }
+
+    /// The record is dropped whole, so the caveat must not say only that the primary law held.
+    @Test("the caveat keeps what the boundary pass found", arguments: [
+        (VerifyEvidenceOutcome.measuredEdgeCaseAdvisory, nil, "held on ordinary values and failed on a boundary value"),
+        (.measuredBothPass, "defaultTrials=100 edgePass=trapped", "held on ordinary values, its boundary pass crashed"),
+        (.measuredBothPass, "defaultTrials=100 edgeTrials=100 edgeSampled=0", "the primary law held, but C1"),
+        (.measuredError, nil, "the primary law has no verdict"),
+    ])
+    func caveatNamesTheBoundaryResult(outcome: VerifyEvidenceOutcome, detail: String?, expected: String) {
+        let failed = [CompanionLawOutcome(law: "C1", status: .failed)]
+        let result = Self.applied(Self.evidence(outcome, failed, detail: detail))
+        #expect(result.score.signals.last?.kind == .verifyCompanionRefuted)
+        #expect(result.explainability.whyMightBeWrong.contains { $0.contains(expected) })
     }
 
     @Test("held companions, and none at all, leave the measured pass applied")

@@ -34,7 +34,8 @@ public struct AcceptCheckResult: Equatable {
 /// after the function evolved?":
 ///
 ///   - `stillPasses` — re-verify returned `bothPass` or
-///     `edgeCaseAdvisory`. No regression.
+///     `edgeCaseAdvisory`, with every count law accepted beside it
+///     checked. No regression.
 ///   - `nowFails` — re-verify returned `defaultFails`. The accepted
 ///     property is now disproven (the function changed in a
 ///     property-violating way — the signal §17.2 is really after).
@@ -44,7 +45,8 @@ public struct AcceptCheckResult: Equatable {
 ///     not a failure.
 ///   - `error` — re-verify could not produce a verdict (build failure,
 ///     unsupported template/carrier/pair, runtime error, or
-///     architectural-pending). Not measurable on this run.
+///     architectural-pending), or left an accepted count law
+///     unchecked. Not measurable on this run.
 ///
 /// **V1.72.A scope.** Subcommand surface + classification + summary
 /// render only. The post-acceptance-outcomes.json persistence ships in
@@ -280,7 +282,7 @@ public extension SwiftInferCommand {
                     workingDirectory: workingDirectory,
                     acceptedDedupeBody: record.dedupeBody
                 )
-                return classify(run: run)
+                return classify(run: run, owesCountLaws: record.dedupeBody != nil)
             } catch VerifyError.suggestionNotFound {
                 return (.obsolete, "identity hash no longer surfaces in current source")
             } catch let VerifyError.unsupportedTemplate(template, _) {
@@ -305,6 +307,27 @@ public extension SwiftInferCommand {
             }
         }
 
+        /// A verify run's post-acceptance verdict. #711: the accepted stub also checks the
+        /// companion laws, so a binding companion failure is a failing accepted test whatever the
+        /// primary law's verdict, and it reports `.nowFails` with the law named.
+        ///
+        /// #753: for the same reason, a run that never checked a count law the user accepted
+        /// (`owesCountLaws`) can't say the accepted test still passes. That is `.error`.
+        static func classify(
+            run: Verify.VerifyRun, owesCountLaws: Bool
+        ) -> (kind: PostAcceptanceOutcomeKind, detail: String?) {
+            if let refutation = run.companionLaws.refutation, run.evidenceOutcome != .measuredDefaultFails {
+                return (.nowFails, "companion law \(refutation.law) \(refutation.status.rawValue)")
+            }
+            let primary = classify(evidence: run.evidenceOutcome)
+            guard owesCountLaws, primary.kind == .stillPasses else { return primary }
+            let checked = Set(run.companionLaws.map(\.law))
+            let unchecked = VerifyResultParser.companionLawNames.filter { !checked.contains($0) }
+            guard !unchecked.isEmpty else { return primary }
+            let names = unchecked.joined(separator: ", ")
+            return (.error, "idempotence still holds, but count laws not checked: \(names)")
+        }
+
         /// V1.72.A — coarse-grained classification: five
         /// `VerifyEvidenceOutcome` states collapse into the four-state
         /// `PostAcceptanceOutcomeKind` vocabulary. Pure.
@@ -319,16 +342,6 @@ public extension SwiftInferCommand {
         /// - `measuredError` and `architecturalCoveragePending` both
         ///   mean "could not measure" → `.error`. The architectural
         ///   sub-state isn't a verdict either way.
-        /// A verify run's post-acceptance verdict. #711: the accepted stub also checks the
-        /// companion laws, so a binding companion failure is a failing accepted test whatever the
-        /// primary law's verdict, and it reports `.nowFails` with the law named.
-        static func classify(run: Verify.VerifyRun) -> (kind: PostAcceptanceOutcomeKind, detail: String?) {
-            if let refutation = run.companionLaws.refutation, run.evidenceOutcome != .measuredDefaultFails {
-                return (.nowFails, "companion law \(refutation.law) \(refutation.status.rawValue)")
-            }
-            return classify(evidence: run.evidenceOutcome)
-        }
-
         static func classify(
             evidence: VerifyEvidenceOutcome
         ) -> (kind: PostAcceptanceOutcomeKind, detail: String?) {

@@ -5,7 +5,7 @@
 /// duplicate of everything adds nothing), riding on a dedupe's `idempotence` entry. They are
 /// not idempotence. A C2 failure filed as `measured-defaultFails` would read as *idempotence
 /// refuted*, veto the row, bank an idempotence regression test and seed the replay corpus with
-/// a counterexample idempotence passes. So the stub runs them after idempotence holds, prints
+/// a counterexample idempotence passes. So the stub runs them after idempotence's default pass holds, prints
 /// their own markers (`VERIFY_DEFAULT_LAW_<law>_*`) and never exits, and the verdict stays
 /// idempotence's.
 ///
@@ -41,9 +41,8 @@ public struct CompanionLawOutcome: Sendable, Equatable, Codable {
     /// A refutation: the law failed or trapped. It withholds the primary law's promotion.
     ///
     /// **Every companion result binds; there is no advisory one.** The stub runs each law once,
-    /// on the primary law's default generator, after both of the primary law's passes. The
-    /// accepted stub has no edge pass, so agreement needs none, and a companion run inside the edge
-    /// pass could trap there and turn the primary law's verdict into an error (#734's second review).
+    /// on the primary law's default generator, before the edge pass. The accepted stub has no edge
+    /// pass, so agreement needs none.
     public var refutes: Bool { status != .held }
 
     /// What #671 says each law catches, for the rendered line.

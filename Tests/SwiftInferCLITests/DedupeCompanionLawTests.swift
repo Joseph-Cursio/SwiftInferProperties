@@ -25,18 +25,19 @@ struct DedupeCompanionLawTests {
 
     // MARK: - Emission
 
-    @Test("the companions run last, after both of idempotence's passes, on their own stream, never exiting")
-    func emittedLastOnOwnStream() throws {
+    /// #753: after the edge pass, a boundary value that failed or crashed ended the run before them.
+    @Test("the companions run between idempotence's two passes, on their own stream, never exiting")
+    func emittedBetweenThePassesOnOwnStream() throws {
         let text = try Self.stub(DedupeBody(route: .set))
-        let edge = try #require(text.range(of: "print(\"VERIFY_EDGE_RESULT: PASS\")", options: .backwards))
+        let held = try #require(text.range(of: "print(\"VERIFY_DEFAULT_RESULT: PASS\")"))
         let begin = try #require(text.range(of: "print(\"VERIFY_DEFAULT_LAW_C1_BEGIN\")"))
-        let finalExit = try #require(text.range(of: "exit(0)", options: .backwards))
-        #expect(edge.upperBound < begin.lowerBound, "after the edge pass's verdict")
-        #expect(begin.upperBound < finalExit.lowerBound, "before the stub's last exit")
+        let edgePass = try #require(text.range(of: "// --- Pass 2: curated boundary values"))
+        #expect(held.upperBound < begin.lowerBound, "after the default pass's verdict")
+        try #require(begin.upperBound < edgePass.lowerBound, "before anything a boundary value can end")
         #expect(text.components(separatedBy: "VERIFY_DEFAULT_LAW_C1_BEGIN").count == 2, "once, not per pass")
         #expect(!text.contains("VERIFY_EDGE_LAW_"), "never inside the edge pass")
         #expect(text.contains("var companionRng = Xoshiro(seed: seedTuple)"))
-        let companions = String(text[begin.lowerBound ..< finalExit.lowerBound])
+        let companions = String(text[begin.lowerBound ..< edgePass.lowerBound])
         #expect(!companions.contains("exit("), "a companion never decides the exit code")
         #expect(companions.contains("if doubled != once {"), "keep-first: C2 as equality")
     }
@@ -47,6 +48,7 @@ struct DedupeCompanionLawTests {
         let lines = try Self.stub(DedupeBody(route: .set)).components(separatedBy: "\n")
         let printed = lines.filter { $0.contains("print(\"VERIFY_DEFAULT_LAW_") }
         #expect(printed.count == 12)
+        #expect(lines.last { $0.contains("VERIFY_DEFAULT_LAW") }?.contains(VerifyResultParser.companionLawsEnd) == true)
         #expect(!printed.contains { $0.contains("applyOnce") }, "\(printed)")
     }
 
@@ -112,29 +114,72 @@ struct DedupeCompanionLawTests {
         #expect(VerifyResultParser.recordedCompanionLaws(Self.output("VERIFY_DEFAULT_RESULT: PASS")) == nil)
     }
 
-    /// #734's second review: a trap in a companion that ran inside the edge pass turned
-    /// idempotence's PASS + PASS into `.error`. The companions now run after both passes, and a
-    /// trap there keeps the verdict they could not have changed.
-    @Test("a trap inside a companion, after both PASS markers, keeps idempotence's bothPass")
-    func trapAfterBothPassesKeepsVerdict() {
+    /// #734's second review: a trap in a companion must not turn idempotence's verdict into an
+    /// error. It must not read as a crash in the edge pass either, which had not started.
+    @Test("a trap inside a companion keeps idempotence's pass, and claims no boundary trials")
+    func trapInsideACompanionKeepsVerdict() {
         let output = Self.output("""
         VERIFY_DEFAULT_RESULT: PASS
         VERIFY_DEFAULT_TRIALS: 100
-        VERIFY_EDGE_RESULT: PASS
-        VERIFY_EDGE_TRIALS: 40
-        VERIFY_EDGE_SAMPLED: 6
         VERIFY_DEFAULT_LAW_C1_BEGIN
         VERIFY_DEFAULT_LAW_C1_RESULT: PASS
         VERIFY_DEFAULT_LAW_C2_BEGIN
         """, exit: 133)
-        guard case let .bothPass(defaultTrials, edgeTrials, edgeSampled) = VerifyResultParser.parse(output) else {
-            Issue.record("a companion trap moved the verdict: \(VerifyResultParser.parse(output))")
+        #expect(VerifyResultParser.parse(output) == .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0))
+        #expect(VerifyResultParser.companionLaws(output).refutation?.status == .trapped)
+    }
+
+    /// Printing the element that failed C1 runs its own `description`, which can crash.
+    @Test("a crash while printing a companion's failure is not blamed on the edge pass")
+    func crashAfterACompanionFailed() {
+        let output = Self.output("""
+        VERIFY_DEFAULT_RESULT: PASS
+        VERIFY_DEFAULT_TRIALS: 100
+        VERIFY_DEFAULT_LAW_C1_BEGIN
+        VERIFY_DEFAULT_LAW_C1_RESULT: FAIL
+        VERIFY_DEFAULT_LAW_C1_TRIAL: 0
+        """, exit: 133)
+        #expect(VerifyResultParser.parse(output) == .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0))
+        #expect(VerifyResultParser.companionLaws(output) == [CompanionLawOutcome(law: "C1", status: .failed, trial: 0)])
+    }
+
+    /// SIGKILL comes from outside, so it says nothing about the law it interrupted.
+    @Test("a run killed inside a companion is an error, and that law was not checked")
+    func killedInsideACompanion() {
+        let output = Self.output("""
+        VERIFY_DEFAULT_RESULT: PASS
+        VERIFY_DEFAULT_LAW_C1_BEGIN
+        VERIFY_DEFAULT_LAW_C1_RESULT: PASS
+        VERIFY_DEFAULT_LAW_C2_BEGIN
+        """, exit: 9)
+        guard case .error = VerifyResultParser.parse(output) else {
+            Issue.record("expected .error; got \(VerifyResultParser.parse(output))")
             return
         }
-        #expect(defaultTrials == 100)
-        #expect(edgeTrials == 40)
-        #expect(edgeSampled == 6)
-        #expect(VerifyResultParser.companionLaws(output).refutation?.status == .trapped)
+        #expect(VerifyResultParser.companionLaws(output) == [CompanionLawOutcome(law: "C1", status: .held)])
+    }
+
+    /// #753 — the laws ran first, so a boundary value that ends the run takes nothing from them.
+    @Test("a boundary failure or crash keeps the companions' results", arguments: [
+        ("VERIFY_EDGE_RESULT: FAIL\nVERIFY_EDGE_TRIAL: 3\nVERIFY_EDGE_INPUT: [1]", Int32(1)),
+        ("", Int32(133)),
+    ])
+    func boundaryEndKeepsCompanions(edge: String, exit: Int32) {
+        let output = Self.output("""
+        VERIFY_DEFAULT_RESULT: PASS
+        VERIFY_DEFAULT_TRIALS: 100
+        VERIFY_DEFAULT_LAW_C1_BEGIN
+        VERIFY_DEFAULT_LAW_C1_RESULT: FAIL
+        VERIFY_DEFAULT_LAW_C2_BEGIN
+        VERIFY_DEFAULT_LAW_C2_RESULT: PASS
+        \(VerifyResultParser.companionLawsEnd)
+        \(edge)
+        """, exit: exit)
+        switch VerifyResultParser.parse(output) {
+        case .edgeCaseAdvisory where exit == 1, .edgePassTrapped where exit == 133: break
+        case let other: Issue.record("the companions moved the boundary verdict: \(other)")
+        }
+        #expect(VerifyResultParser.companionLaws(output).map(\.status) == [.failed, .held])
     }
 
     @Test("a trap with no companion running is still an error")
@@ -155,13 +200,41 @@ struct DedupeCompanionLawTests {
             rendered: "",
             companionLaws: [CompanionLawOutcome(law: "C2", status: .failed)]
         )
-        let check = SwiftInferCommand.AcceptCheck.classify(run: failing)
+        let check = SwiftInferCommand.AcceptCheck.classify(run: failing, owesCountLaws: true)
         #expect(check.kind == .nowFails)
         #expect(check.detail == "companion law C2 failed")
         let holding = SwiftInferCommand.Verify.VerifyRun(
             outcome: .bothPass(defaultTrials: 100, edgeTrials: 100, edgeSampled: 0), rendered: ""
         )
-        #expect(SwiftInferCommand.AcceptCheck.classify(run: holding).kind == .stillPasses)
+        #expect(SwiftInferCommand.AcceptCheck.classify(run: holding, owesCountLaws: false).kind == .stillPasses)
+    }
+
+    /// #753 — accepting the row also accepted C1 and C2, so a run that never checked them can't
+    /// answer for the accepted test.
+    @Test("accept-check says when an accepted count law was not checked")
+    func acceptCheckNamesUncheckedLaws() {
+        typealias Check = SwiftInferCommand.AcceptCheck
+        let edge = EdgeCaseDetail(trial: 3, input: "[1]", forward: "[]", inverse: "[1]", caseIndex: -1)
+        let held = ["C1", "C2"].map { CompanionLawOutcome(law: $0, status: .held) }
+        func check(
+            _ outcome: VerifyOutcome, _ laws: [CompanionLawOutcome], owes: Bool = true
+        ) -> (kind: PostAcceptanceOutcomeKind, detail: String?) {
+            Check.classify(run: .init(outcome: outcome, rendered: "", companionLaws: laws), owesCountLaws: owes)
+        }
+        let advisory = VerifyOutcome.edgeCaseAdvisory(defaultTrials: 100, edge: edge)
+        let passed = VerifyOutcome.bothPass(defaultTrials: 100, edgeTrials: 100, edgeSampled: 0)
+        for outcome in [advisory, passed] {
+            #expect(check(outcome, held).kind == .stillPasses)
+            #expect(check(outcome, [], owes: false).kind == .stillPasses, "no count law was accepted")
+            let neither = check(outcome, [])
+            #expect(neither.kind == .error)
+            #expect(neither.detail == "idempotence still holds, but count laws not checked: C1, C2")
+            #expect(check(outcome, [held[0]]).detail?.hasSuffix("not checked: C2") == true)
+        }
+        #expect(check(.defaultFails(trial: 0, input: "", forwardResult: "", inverseResult: ""), []).kind == .nowFails)
+        #expect(check(.error(reason: "build failed"), []).detail == "verify-error", "nothing held")
+        let crashed = check(passed, [CompanionLawOutcome(law: "C1", status: .trapped)])
+        #expect(crashed.kind == .nowFails, "C1 crashed, so C2 never ran: a failing test, not a missing one")
     }
 
     @Test("the accepted route wins in accept-check, and only on idempotence")

@@ -10,8 +10,8 @@ import SwiftInferCore
 /// **Denominator semantics.** The rate is `nowFails / (stillPasses +
 /// nowFails)` per template. `obsolete` (function evolved past the
 /// suggestion shape — informative, not a failure) and `error` (couldn't
-/// measure — unsupported template / build failure / runtime error) are
-/// excluded from the denominator; they're shown in their own counts so
+/// measure — unsupported template / build failure / runtime error / an
+/// accepted count law left unchecked) are excluded from the denominator; they're shown in their own counts so
 /// the user can see *why* a re-check didn't produce a verdict.
 ///
 /// **Why a fifth state is necessary.** The pre-acceptance verify metric
