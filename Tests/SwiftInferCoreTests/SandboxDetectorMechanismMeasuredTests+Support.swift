@@ -75,6 +75,25 @@ extension SandboxDetectorMechanismMeasuredTests {
         "SandboxDetectorMechanismMeasuredTests+Support.swift",
     ]
 
+    /// The one use of the dynamic linker that is not a hook, and the two files that spell it.
+    ///
+    /// The Linux stub reads Glibc's own `stdout` variable by name, because Swift 6 rejects naming
+    /// it directly (`SeededStubEmitter.unbufferStdoutStatement`). It loads no library and replaces
+    /// no function. Each file is forgiven **this exact text, once**: any other `dlopen(` or
+    /// `dlsym(` there, a second copy, or the same text in another file is still a hit.
+    static let knownStdoutLookups = [
+        "Sources/SwiftInferCLI/SeededStubEmitter.swift":
+            #"dlsym(dlopen(nil, RTLD_NOW), "stdout")"#,
+        "Tests/SwiftInferCLITests/VerifierTrapDiagnosisTests.swift":
+            #"dlsym(dlopen(nil, RTLD_NOW), \"stdout\")"#,
+    ]
+
+    /// `text` as the scan reads it: without the first copy of the lookup its file is known to hold.
+    static func scannedText(_ text: String, path: String) -> String {
+        guard let lookup = knownStdoutLookups[path], let known = text.range(of: lookup) else { return text }
+        return text.replacingCharacters(in: known, with: "")
+    }
+
     /// Occurrence counts for every needle plus the control, over `Sources/` and
     /// `Tests/`. Counted rather than existence-checked so the control can assert a
     /// number greater than zero and the needles a number equal to it.
@@ -85,7 +104,8 @@ extension SandboxDetectorMechanismMeasuredTests {
             let directory = packageRoot.appendingPathComponent(root)
             for file in swiftFiles(under: directory)
             where !selfDescribingFiles.contains(file.lastPathComponent) {
-                let text = try String(contentsOf: file, encoding: .utf8)
+                let path = String(file.path.dropFirst(packageRoot.path.count + 1))
+                let text = scannedText(try String(contentsOf: file, encoding: .utf8), path: path)
                 for needle in counts.keys where text.contains(needle) {
                     counts[needle, default: 0] += 1
                 }

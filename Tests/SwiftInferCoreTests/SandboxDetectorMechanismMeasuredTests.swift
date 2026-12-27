@@ -95,6 +95,32 @@ struct SandboxDetectorMechanismMeasuredTests {
         """)
     }
 
+    /// The scan forgives the Linux stub's `stdout` lookup, so this pins how little that is. The
+    /// last expectation stops an exception outliving the line it was written for.
+    @Test("only the known stdout lookup is forgiven, once, in the file that holds it")
+    func onlyTheKnownStdoutLookupIsForgiven() throws {
+        for (path, lookup) in Self.knownStdoutLookups {
+            #expect(!Self.scannedText(lookup, path: path).contains("dl"))
+
+            let secondCopy = Self.scannedText("\(lookup)\n\(lookup)", path: path)
+            #expect(secondCopy.contains("dlopen(") && secondCopy.contains("dlsym("))
+
+            let otherSymbol = lookup.replacingOccurrences(of: "stdout", with: "open")
+            #expect(Self.scannedText(otherSymbol, path: path) == otherSymbol)
+
+            let otherLibrary = lookup.replacingOccurrences(of: "dlopen(nil,", with: "dlopen(hook,")
+            #expect(Self.scannedText(otherLibrary, path: path) == otherLibrary)
+
+            #expect(Self.scannedText(lookup, path: "Sources/SwiftInferCLI/Other.swift") == lookup)
+
+            let file = Self.packageRoot.appendingPathComponent(path)
+            #expect(try String(contentsOf: file, encoding: .utf8).contains(lookup), """
+            `\(path)` no longer holds the stdout lookup, so its exception in \
+            `knownStdoutLookups` forgives nothing real. Remove it.
+            """)
+        }
+    }
+
     // MARK: - 2 · Denial, and survival
 
     /// The whole mechanism question in one comparison. `unsandboxed` is the control;
