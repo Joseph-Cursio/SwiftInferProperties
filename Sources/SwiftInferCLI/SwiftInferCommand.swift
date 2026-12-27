@@ -87,4 +87,12 @@ public struct SwiftInferCommand: AsyncParsableCommand {
     )
 
     public init() { /* no-op */ }
+
+    /// `main(_:)` with the whole command on large stacks. Reading a deeply nested source file on
+    /// the stack an `async` command gets by default kills the process (`LargeStackExecutor`).
+    public static func mainOnLargeStacks(_ arguments: [String]? = nil) async {
+        await withTaskExecutorPreference(LargeStackExecutor.shared) {
+            await main(arguments)
+        }
+    }
 }

@@ -366,7 +366,8 @@ and on `e06ec8e9` alike, because **TestLifter's parse still runs on the cooperat
 `--test-dir` pointed at an empty folder both wired builds survive at 80 and `27be57ad` still dies at
 26. What moved to `LargeStackWorkers` is
 the universe parse, the table build, the out-of-universe re-parse in
-`scanCorpus(file:purity:)`, and the declarations-only scan.
+`scanCorpus(file:purity:)`, and the declarations-only scan. (**Fixed 2026-12-27, #748**: every
+command now runs on `LargeStackExecutor`, whose threads have 16 MB stacks.)
 
 ---
 

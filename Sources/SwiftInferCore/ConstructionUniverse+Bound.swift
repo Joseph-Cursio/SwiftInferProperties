@@ -9,8 +9,8 @@ extension ConstructionUniverse {
     /// shared closure — and the nested directories it read, which decide it.
     ///
     /// The closure runs on a `LargeStackWorkers` thread (amendment K): it parses every manifest it
-    /// reaches, a parse recurses as deep as the manifest nests, and the CLI runs on a ~512 KB
-    /// cooperative stack — a 1,000-arm `else if` in a nested manifest `SIGBUS`ed `discover`.
+    /// reaches, a parse recurses as deep as the manifest nests, and a library caller may be
+    /// on a ~512 KB stack — a 1,000-arm `else if` in a nested manifest once `SIGBUS`ed `discover`.
     /// SwiftProjectLint runs its closure on a large stack at its call site too, so the shared body
     /// stays the same in both repos.
     static func bound(
