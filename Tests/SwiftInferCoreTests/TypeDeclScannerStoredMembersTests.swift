@@ -143,4 +143,71 @@ struct TypeDeclScannerStoredMembersTests {
         #expect(primary.hasUserGen == false)
         #expect(extn.hasUserGen == true)
     }
+
+    // MARK: - Properties that share one written type (#795)
+
+    private func storedMembers(_ body: String, kind: String = "struct") throws -> [String] {
+        let corpus = FunctionScanner.scanCorpus(source: "\(kind) S {\n\(body)\n}", file: "Test.swift")
+        return try #require(corpus.typeDecls.first).storedMembers.map { "\($0.name): \($0.typeName)" }
+    }
+
+    /// The syntax tree puts the annotation on the last binding only. The expectations are what the
+    /// memberwise initializer takes, compiled and run on Swift 6.4.1 (2026-12-26), but for two rows:
+    /// - A struct holding the `title` line needs an `init` of its own. Without one, Swift says
+    ///   "return from initializer without initializing all stored properties".
+    /// - `Pair` is a typealias, so its parts are lost, though the initializer does take them.
+    @Test(arguments: [
+        ("let x, y: Int", ["x: Int", "y: Int"]),
+        // Three names: `x` is two bindings away from the type.
+        ("let x, y, z: Double", ["x: Double", "y: Double", "z: Double"]),
+        ("var x, y: Int?", ["x: Int?", "y: Int?"]),
+        ("let a: Int, b, c: String", ["a: Int", "b: String", "c: String"]),
+        // `title` is a `String`, from its value. Lending it `Int` would be a wrong type.
+        ("var title = \"\", count: Int", ["count: Int"]),
+        ("let (top, side): (Int, String)", ["top: Int", "side: String"]),
+        ("let (a, (b, c)): (Int, (Int, String))", ["a: Int", "b: Int", "c: String"]),
+        ("let (a, b): (p: Int, q: String)", ["a: Int", "b: String"]),
+        ("let (a, _): (Int, String)", ["a: Int"]),
+        ("var (a, b): (Int, Int) = (1, 2)", ["a: Int", "b: Int"]),
+        ("let (a, b): Pair", []),
+    ])
+    func readsEveryNameThatSharesAWrittenType(body: String, expected: [String]) throws {
+        #expect(try storedMembers(body) == expected)
+    }
+
+    @Test
+    func sharedTypeCarriesTheAccessLevelToEveryName() throws {
+        let corpus = FunctionScanner.scanCorpus(source: "struct S { private let x, y: Int }", file: "Test.swift")
+        let decl = try #require(corpus.typeDecls.first)
+        #expect(decl.storedMembers == [
+            StoredMember(name: "x", typeName: "Int", accessLevel: .private),
+            StoredMember(name: "y", typeName: "Int", accessLevel: .private),
+        ])
+    }
+
+    /// The kit's own reader leaves this `id` out, and with it the type would stop counting as one
+    /// that has an identity.
+    @Test
+    func aLetWithAValueIsStillAMember() throws {
+        #expect(try storedMembers("let id: UUID = UUID()") == ["id: UUID"])
+    }
+
+    /// No initializer takes a `let` that already has a value. Swift allows the tuple form in a
+    /// class or an actor, so reading its names must not put them in the shape.
+    @Test
+    func aTupleLetWithAValueStaysOutOfTheShape() throws {
+        let source = """
+        final class Grid {
+            let (rows, columns): (Int, Int) = (1, 2)
+            let (first, second) = ("a", "b")
+            let depth: Int
+            init(depth: Int) { self.depth = depth }
+        }
+        """
+        let decls = FunctionScanner.scanCorpus(source: source, file: "Test.swift").typeDecls
+        let decl = try #require(decls.first)
+        #expect(Set(decl.constantDefaults.keys) == ["rows", "columns", "first", "second"])
+        let shape = try #require(TypeShapeBuilder.shapes(from: decls).first)
+        #expect(shape.storedMembers.map(\.name) == ["depth"])
+    }
 }
