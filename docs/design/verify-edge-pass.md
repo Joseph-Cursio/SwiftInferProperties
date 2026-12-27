@@ -1,6 +1,6 @@
 # The verify edge pass
 
-> **Status:** `shipped` · **As of:** 2026-08-07
+> **Status:** `shipped` · **As of:** 2026-12-27
 
 
 **Date:** 2026-07-31 · **Status:** built · **Scope:** strategist-routed carriers only
@@ -204,6 +204,20 @@ ordinary is not reached.** The boundary sets are not degenerate (`0`, `1`, `-1`;
 `"-"`, `"a\n- b"`), so mixed-magnitude combinations do occur — but that is
 mitigation, not coverage. Rotation is the open follow-up, and it needs the
 `Gen.frequency` ban resolved first.
+
+### Laws that draw one value per argument
+
+A `predicate` or `documented-range` law over several inputs (a method's receiver counts as one)
+draws each input from its own generator and never reads the carrier's. Swapping only the carrier's
+recipe therefore changed nothing: Pass 2 drew ordinary values again and reported them as clean
+boundary trials. Each input now draws from its own boundary set, and one with no boundary set keeps
+its ordinary generator. If no input has one, the zero-trial sentinel stands. Fixed for
+`documented-range` in #731 and for `predicate` in #752 (2026-12-27), through one function,
+`perParameterEdgePassSection`.
+
+Pass 2 names each boundary generator once and refers to it by name. Written out at every field of a
+large nested struct, they took the compiler past its type-checking limit, and a stub that doesn't
+build loses Pass 1's verdict as well.
 
 ## Scope and limits
 

@@ -72,8 +72,8 @@ extension StrategistDispatchEmitter {
     /// case the honest move is the old behaviour, which fails to compile with a message naming the
     /// missing argument, rather than a guessed generator that fails somewhere less legible.
     ///
-    /// `leafRecipe` may replace a parameter's resolved recipe (`documented-range`'s edge pass
-    /// swaps in `edgeRecipe(from:)`); `nil` keeps it. It is never consulted on the single-carrier
+    /// `leafRecipe` may replace a parameter's resolved recipe (the edge pass swaps in
+    /// `edgeRecipe(from:)`); `nil` keeps it. It is never consulted on the single-carrier
     /// path, where `recipe` is already whatever the caller wanted drawn.
     static func totalityOperands(
         inputs: Inputs,

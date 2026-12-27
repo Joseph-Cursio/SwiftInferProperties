@@ -172,11 +172,17 @@ extension StrategistDispatchEmitter {
         inputs: Inputs,
         recipe: GeneratorRecipe
     ) throws -> String {
-        let functionCall = inputs.functionCalls.first ?? "(missing)"
-        let carrierName = recipe.carrierTypeName
         // One generator per parameter. Unary laws take the single-carrier branch and emit exactly
         // what they emitted before — see `totalityOperands`.
-        let operands = try totalityOperands(inputs: inputs, recipe: recipe)
+        predicateBody(
+            inputs: inputs,
+            carrierName: recipe.carrierTypeName,
+            operands: try totalityOperands(inputs: inputs, recipe: recipe)
+        )
+    }
+
+    static func predicateBody(inputs: Inputs, carrierName: String, operands: TotalityOperands) -> String {
+        let functionCall = inputs.functionCalls.first ?? "(missing)"
         return """
         // --- Pass 1: default (strategist-derived generator) ---
         //

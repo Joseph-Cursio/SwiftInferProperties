@@ -123,32 +123,7 @@ extension StrategistDispatchEmitter {
     /// never wrote. `resolveDocumentedRangeCalls` refuses the same entry first; this guard covers
     /// an `Inputs` built without the column.
     static func composeDocumentedRangePass(inputs: Inputs, recipe: GeneratorRecipe) throws -> String {
-        let range = try documentedRange(of: inputs)
-        return documentedRangeBody(
-            inputs: inputs,
-            range: range,
-            operands: try totalityOperands(inputs: inputs, recipe: recipe)
-        )
-    }
-
-    /// Pass 2 for a documented-range entry on the per-parameter operand path, or `nil` to leave
-    /// the entry to the generic `edgePassSection`.
-    ///
-    /// The generic edge pass swaps in an edge recipe for the CARRIER and re-runs the composer.
-    /// On the per-parameter path (`usesPerParameterOperands`) `totalityOperands` resolves each
-    /// parameter's recipe itself and never reads the carrier's, so that swap changed nothing:
-    /// Pass 2 re-drew the ordinary domain and was labelled a clean boundary pass. Here each
-    /// parameter's recipe is swapped for its own edge recipe where it has one; a parameter with
-    /// none stays ordinary, the mixed-magnitude mitigation `boundarySweep` documents. With no
-    /// parameter swapped at all, the zero-trial sentinel says no boundary pass ran.
-    static func documentedRangeEdgePassSection(inputs: Inputs, recipe: GeneratorRecipe) throws -> String? {
-        guard inputs.template == TemplateName.documentedRange.rawValue,
-              usesPerParameterOperands(inputs) else { return nil }
-        let range = try documentedRange(of: inputs)
-        let operands = try totalityOperands(inputs: inputs, recipe: recipe, leafRecipe: edgeRecipe(from:))
-        guard operands.substitutedLeafCount > 0 else { return edgeSentinelSection() }
-        let body = documentedRangeBody(inputs: inputs, range: range, operands: operands)
-        return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
+        try documentedRangeBody(inputs: inputs, operands: totalityOperands(inputs: inputs, recipe: recipe))
     }
 
     private static func documentedRange(of inputs: Inputs) throws -> DocumentedRange {
@@ -162,11 +137,8 @@ extension StrategistDispatchEmitter {
         return range
     }
 
-    private static func documentedRangeBody(
-        inputs: Inputs,
-        range: DocumentedRange,
-        operands: TotalityOperands
-    ) -> String {
+    static func documentedRangeBody(inputs: Inputs, operands: TotalityOperands) throws -> String {
+        let range = try documentedRange(of: inputs)
         let functionCall = inputs.functionCalls.first ?? "(missing)"
         let checked = range.checkedBounds
         let rangeLiteral = "\(checked.lower) ... \(checked.upper)"
