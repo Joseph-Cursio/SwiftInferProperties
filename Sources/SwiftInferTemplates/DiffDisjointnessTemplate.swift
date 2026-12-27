@@ -1,3 +1,4 @@
+import Foundation
 import PropertyLawCore
 import SwiftInferCore
 
@@ -69,20 +70,36 @@ public enum DiffDisjointnessTemplate {
     }
 
     /// The complementary `[T]` member pair in `shape`, or nil.
+    ///
+    /// The two names must match apart from the marker. `addedFiles` and `removedRules` list
+    /// different things, so a correct diff may hold the same value in both. So may two lists of
+    /// `IndexPath`: a deleted row counts in the old table and an inserted one in the new.
     static func disjointPair(in shape: TypeShape) -> DisjointPair? {
         let arrayMembers: [(name: String, element: String)] = shape.storedMembers.compactMap { member in
             FilterSubsetTemplate.arrayElement(of: member.typeName).map { (member.name, $0) }
         }
         for (leftMarker, rightMarker) in complementaryMarkers {
-            guard let left = arrayMembers.first(where: { $0.name.lowercased().contains(leftMarker) }),
-                  let right = arrayMembers.first(where: { $0.name.lowercased().contains(rightMarker) }),
-                  left.element == right.element,
-                  left.name != right.name else {
-                continue
+            for left in arrayMembers where left.element != "IndexPath" {
+                guard let subject = subject(of: left.name, without: leftMarker) else { continue }
+                if let right = arrayMembers.first(where: {
+                    $0.element == left.element && Self.subject(of: $0.name, without: rightMarker) == subject
+                }) {
+                    return DisjointPair(memberA: left.name, memberB: right.name, element: left.element)
+                }
             }
-            return DisjointPair(memberA: left.name, memberB: right.name, element: left.element)
         }
         return nil
+    }
+
+    /// What `name` lists, once `marker` and any past-tense ending are taken out: `insertedRows` and
+    /// `deletedRows` both give `rows`. `nil` when the name doesn't hold the marker.
+    private static func subject(of name: String, without marker: String) -> String? {
+        let lowered = name.lowercased()
+        guard let range = lowered.range(of: marker) else { return nil }
+        var rest = lowered[range.upperBound...]
+        let ending = ["insert": "ed", "delete": "d", "remove": "d"][marker] ?? ""
+        if rest.hasPrefix(ending) { rest = rest.dropFirst(ending.count) }
+        return String(lowered[..<range.lowerBound]) + String(rest)
     }
 
     static func makeConstraint(match: Match) -> Constraint<FunctionSummary> {

@@ -128,6 +128,10 @@ SwiftLintRuleStudio road-test subject the template was built for) · `filterIssu
 `selection-subset` row that exists anywhere, and dropping `collect` / `gather` / `resolve` did not
 touch it.
 
+⚠ **Since 2026-12-26 that row is gone, and rightly.** `ConfigTree` gained a second
+`[DiscoveredConfig]`, `referencedConfigs`, which `layerChain` also reads, so `result ⊆ configs` is
+false there. The template now stays silent when more than one collection could hold the result.
+
 ### The twenty manifest corpora — **zero rows moved**
 
 `CatalogHealthCensusMeasuredTests`, one scan each side, suite green both times.
