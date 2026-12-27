@@ -68,9 +68,9 @@ extension FunctionScanner {
     /// a file of a nested package the root does not compile) is read and parsed here, and judged
     /// under the same table.
     ///
-    /// That parse runs on a `LargeStackWorkers` thread, like the universe's: the CLI's commands run
-    /// on a Swift-concurrency cooperative thread with ~512 KB of stack, and a parse recurses as deep
-    /// as the source nests.
+    /// That parse runs on a `LargeStackWorkers` thread, like the universe's: a library caller
+    /// may be on a Swift-concurrency thread with ~512 KB of stack, and a parse recurses as deep as
+    /// the source nests.
     public static func scanCorpus(file: URL, purity: PackagePurity) throws -> ScannedCorpus {
         if let tree = purity.tree(for: file) {
             return scanCorpus(tree: tree, file: file.path, purity: purity.oracle)

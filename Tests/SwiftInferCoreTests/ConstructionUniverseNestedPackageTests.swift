@@ -60,8 +60,8 @@ struct ConstructionUniverseNestedPackageTests {
     }
 
     /// The shared spec's amendment K. A nested package's manifest holding a 1,000-arm `else if`
-    /// chain `SIGBUS`ed `discover` — the parse and the visitor's walk recurse per arm, and the CLI,
-    /// like this test, runs on a ~512 KB cooperative stack. The universe runs the closure on a large
+    /// chain `SIGBUS`ed `discover` — the parse and the visitor's walk recurse per arm, and a
+    /// test runs on a ~512 KB cooperative stack, as the CLI then did. The universe runs the closure on a large
     /// stack; 3,000 arms, so this test kills its own process when it runs on the caller's again.
     @Test("a manifest that nests deep is read on a large stack")
     func deepManifestIsReadOnALargeStack() throws {

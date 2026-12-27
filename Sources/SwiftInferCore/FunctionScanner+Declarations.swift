@@ -21,8 +21,8 @@ extension FunctionScanner {
     /// merge does — without the construction universe, the table, or the join.
     ///
     /// Throws when a file cannot be read as UTF-8, as the full scan does. The serial loop runs on
-    /// one `LargeStackWorkers` thread: a parse recurses as deep as its source nests, and a CLI
-    /// command's cooperative thread has ~512 KB.
+    /// one `LargeStackWorkers` thread: a parse recurses as deep as its source nests, and a
+    /// library caller may be on a Swift-concurrency thread with ~512 KB.
     public static func scanTypeDecls(directory: URL) throws -> [TypeDecl] {
         let files = SwiftSourceFiles.sorted(in: directory)
         guard !files.isEmpty else { return [] }

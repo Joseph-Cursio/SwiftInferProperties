@@ -260,8 +260,8 @@ let package = Package(
                 .product(name: "SwiftDiagnostics", package: "swift-syntax")
             ]
         ),
-        // swift-infer — executable. Sources/swift-infer/main.swift only
-        // forwards to SwiftInferCommand.main(); no logic lives here.
+        // swift-infer — executable. Sources/swift-infer/SwiftInferEntry.swift only
+        // forwards to SwiftInferCommand.mainOnLargeStacks(); no logic lives here.
         .executableTarget(
             name: "swift-infer",
             dependencies: ["SwiftInferCLI"]

@@ -1738,6 +1738,12 @@ thread with 8 MB. Depth-19 Swift source is entirely ordinary and fits easily in
 > stack**, so default `discover` over such a file still crashes, and with
 > `--test-dir` pointed at an empty folder it no longer does.
 
+> **Fixed 2026-12-27 (#748).** `swift-infer` now runs every command on
+> `LargeStackExecutor`, whose threads have 16 MB stacks. That covers TestLifter's parse
+> and every other one a command makes: `discover-reducers` and `discover-interaction`
+> crashed on such a file too. Code that calls the library from an ordinary `async`
+> thread, such as a test, still has the small stack.
+
 Every confusing symptom follows from that and from nothing else. It was not a
 poisoned file — `DirectiveTests.swift` scanned alone is fine, and it only dies
 in sequence because it is the last one, i.e. the one that tips a thread already

@@ -17,18 +17,14 @@ import Foundation
 /// `com.apple.root.default-qos` worker, parsing a manifest corpus's universe. So the universe is
 /// parsed — and its table built, which walks every tree — only on threads made here.
 ///
-/// **The CLI never had the main thread's 8 MB.** Every `AsyncParsableCommand`'s `run()` is
-/// `async` and runs on a Swift-concurrency cooperative thread (~512 KB) — measured: a judged file
-/// of `f({ g(…) })` nested 26 times (52 levels) `SIGBUS`es `discover` at the same depth on main and
-/// on this branch, on `Task 1`'s cooperative queue, with the main thread idle in `CFMainExecutor`.
-/// What moved here is the universe parse and the table build, the out-of-universe re-parse in
-/// `FunctionScanner.scanCorpus(file:purity:)`, the declarations-only scan
-/// (`scanTypeDecls(directory:)`), and — after a 1,000-arm `else if` in a nested package's manifest
-/// `SIGBUS`ed `discover` (the shared spec's amendment K) — the nested-package closure, which parses
-/// every manifest it reaches (`ConstructionUniverse.bound(of:judging:at:rootHasManifest:)`).
-/// **TestLifter's parse of the test directory still runs on the cooperative stack**, so default
-/// `discover` over such a file still crashes as it did on main; with `--test-dir` pointed at an
-/// empty folder it does not.
+/// **`swift-infer` runs every command on `LargeStackExecutor`, whose threads have this stack too.**
+/// So these workers are for what runs elsewhere: parses made in parallel, and a caller that uses
+/// the library on an ordinary `async` thread, as this package's tests do. For such a caller only
+/// the work sent here is protected: the universe parse and the table build, the out-of-universe
+/// re-parse in `FunctionScanner.scanCorpus(file:purity:)`, the declarations-only scan
+/// (`scanTypeDecls(directory:)`) and the nested-package closure
+/// (`ConstructionUniverse.bound(of:judging:at:rootHasManifest:)`). Other parses, TestLifter's
+/// included, run on the caller's stack.
 enum LargeStackWorkers {
 
     /// Twice the main thread's 8 MB. Virtual, not committed: a thread touches only the pages it
