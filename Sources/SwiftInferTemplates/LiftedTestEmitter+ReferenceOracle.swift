@@ -135,7 +135,8 @@ extension LiftedTestEmitter {
     ///
     /// Each numeric argument keeps the scaffold's own edge bias (`edgeBiasedGenerator`), so an
     /// `Int` still draws `0` and `±1` beside the bounded uniform baseline. A throwing subject
-    /// compares `try?` on both sides strictly, so it never needs the approximate helper.
+    /// compares `try?` on both sides with no tolerance, so it never needs the approximate helper;
+    /// one that returns numbers brings those of `numericEquality`.
     public static func referenceOracle(
         subject: ReferenceOracleSubject,
         draws: ReferenceOracleDraws,
@@ -167,7 +168,7 @@ extension LiftedTestEmitter {
             propertyExpression: agreementProperty(law),
             failureLabel: subject.failureLabel
         )
-        return withApproximateEqualityHelper(stub + "\n" + test, kind: law.effectiveEqualityKind)
+        return withEqualityHelpers(stub + "\n" + test, kind: law.effectiveEqualityKind)
     }
 
     /// The comment block above the reference, ending in a newline: the docstring, then what a

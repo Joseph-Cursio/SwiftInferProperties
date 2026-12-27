@@ -88,15 +88,18 @@ struct DeterminismAcceptPathPlanTests {
         #expect(Self.occurrences(of: "private func approximatelyEqual", in: stub) == 1)
     }
 
-    /// The control: a throwing subject compares two `Optional`s strictly, so there is no helper.
-    @Test func aThrowingDoubleResultIsComparedStrictlyWithNoHelper() throws {
+    /// A throwing subject compares two `Optional`s, which the approximate helper does not take. A
+    /// strict `==` there failed a pure function that returns NaN (#764).
+    @Test func aThrowingDoubleResultIsComparedAsAnOptionalNumber() throws {
         let law = try Self.law("""
             enum Geometry {
                 static func scale(_ factor: Double) throws -> Double { factor * 2 }
             }
             """, named: "scale")
         let stub = try #require(InteractiveTriage.deterministicStub(for: law))
-        #expect(stub.contains("(try? Geometry.scale(value)) == (try? Geometry.scale(value))"))
+        #expect(stub.contains(
+            "sameOptional((try? Geometry.scale(value)), (try? Geometry.scale(value))) { sameNumber($0, $1) }"
+        ))
         #expect(stub.contains("approximatelyEqual") == false)
     }
 

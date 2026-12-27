@@ -42,7 +42,8 @@ public extension LiftedTestEmitter {
         /// How many arguments each call takes — the number of generators the sample draws.
         public let argumentCount: Int
 
-        /// How the two results are compared when the subject does not throw.
+        /// How the two results are compared. For a throwing subject it describes the `Optional`
+        /// that `try?` makes; see `effectiveEqualityKind`.
         public let equalityKind: EqualityKind
 
         /// Whether each call is awaited.
@@ -69,16 +70,17 @@ public extension LiftedTestEmitter {
             self.isThrows = isThrows
         }
 
-        /// The equality the emitted stub actually uses: a throwing subject compares two
-        /// `Optional`s with `==`, whatever the result type, so it never needs the helper.
+        /// The equality the emitted stub actually uses. A throwing subject compares two `Optional`s,
+        /// which the approximate helper does not take; a caller that wants a throwing number
+        /// compared as one passes `.numeric(.optional(.number))`.
         public var effectiveEqualityKind: EqualityKind {
-            isThrows ? .strict : equalityKind
+            isThrows && equalityKind == .approximate ? .strict : equalityKind
         }
     }
 
     /// The property closure `{ <binding> in <subject(args)> <eq> <oracle(args)> }`.
     ///
-    /// **A throwing subject compares `try?` on both sides, strictly.** An input in the throwing
+    /// **A throwing subject compares `try?` on both sides, with no tolerance.** An input in the throwing
     /// domain collapses to `nil == nil`, so throwing on the same inputs counts as agreeing and
     /// only a value difference falsifies the law. `Optional`'s `==` needs the result to CONFORM
     /// to `Equatable`, which is why a tuple result is declined before this is reached
@@ -99,7 +101,9 @@ public extension LiftedTestEmitter {
         let property: String
         if law.isThrows {
             let prefix = law.isAsync ? "try? await " : "try? "
-            property = "(\(prefix)\(subjectCall)) == (\(prefix)\(oracleCall))"
+            property = equalityExpression(
+                lhs: "(\(prefix)\(subjectCall))", rhs: "(\(prefix)\(oracleCall))", kind: law.effectiveEqualityKind
+            )
         } else {
             let lhs = law.isAsync ? "(await \(subjectCall))" : subjectCall
             let rhs = law.isAsync ? "(await \(oracleCall))" : oracleCall

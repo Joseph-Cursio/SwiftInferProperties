@@ -246,14 +246,11 @@ extension InteractiveTriage {
     /// A passing determinism test is the weakest green in the target, and its failure is the
     /// informative outcome: both measured in the corpus funnel census were genuine hidden state —
     /// a process-wide counter bumped per call. **The line does not claim a failure proves
-    /// impurity**, because it does not: the emitter compares strictly unless the return type is
-    /// itself floating-point, so a pure function returning `[Double]` that holds a NaN fails
-    /// (`[Double.nan] == [Double.nan]` is false), as does a result whose `==` compares identity.
-    /// **A tuple result is compared strictly too**, element by element through the standard
-    /// library's tuple `==` — `(Double, Double)` is not a floating-point type name, and the
-    /// approximate helper is generic over `FloatingPoint`, which no tuple is — so a NaN in any
-    /// slot fails it the same way. The line says "or tuple" for a tuple result only, so every
-    /// other file's header is unchanged.
+    /// impurity**, because it does not: a NaN is allowed for only where the result's spelling shows
+    /// a floating-point number (`NumericResultShape`: a number, or one inside an array, optional,
+    /// tuple or dictionary value). A pure function returning a struct that stores a NaN still
+    /// fails, as does a result whose `==` compares identity. `mutator-determinism` compares what the
+    /// subject leaves behind with a plain `==`, so its line still names any collection.
     ///
     /// ## A scaffold is not a law at all (#466)
     ///
@@ -273,13 +270,14 @@ extension InteractiveTriage {
             """
         }
         if Refutability.isRefutable(suggestion) == false {
-            let resultShape = TupleResultShape(signature: suggestion.evidence.first?.signature ?? "")
-            let container = resultShape.involvesTuple ? "collection or tuple" : "collection"
+            let irreflexive = suggestion.templateName == "mutator-determinism"
+                ? "collection"
+                : "struct, enum, set, dictionary key or type alias"
             return """
             // Law class: TAUTOLOGY — true of any pure implementation, so a pass only means no hidden
             //            state showed up in the trials drawn. A failure means either the subject
             //            is not pure, or its result's `==` is not reflexive (a NaN inside a
-            //            \(container), an identity comparison).
+            //            \(irreflexive), an identity comparison).
 
             """
         }

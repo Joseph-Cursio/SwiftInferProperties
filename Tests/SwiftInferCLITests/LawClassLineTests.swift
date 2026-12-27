@@ -77,13 +77,19 @@ struct LawClassLineTests {
 
     /// A tautology's pass says almost nothing, and the line must say so. Its failure is the
     /// informative outcome — but it must not overclaim: a pure function whose result's `==` is not
-    /// reflexive (a NaN inside a collection) fails too, and a reader told "impure" would go hunting
+    /// reflexive (a NaN inside a struct) fails too, and a reader told "impure" would go hunting
     /// for state that is not there.
     @Test func aTautologySaysWhatAPassAndAFailureMean() {
         let line = InteractiveTriage.lawClassLine(for: Self.suggestion(template: "determinism"))
         #expect(line.contains("a pass only means no hidden"))
         #expect(line.contains("not pure"))
         #expect(line.contains("not reflexive"))
+    }
+
+    /// It compares with a plain `==`, so a NaN in any collection still fails it (#764).
+    @Test func aMutatorsTautologyLineStillNamesACollection() {
+        let line = InteractiveTriage.lawClassLine(for: Self.suggestion(template: "mutator-determinism"))
+        #expect(line.contains("(a NaN inside a\n//            collection, an identity comparison)."))
     }
 
     /// The class is read from `Refutability`, not restated here — a guard that hardcodes the

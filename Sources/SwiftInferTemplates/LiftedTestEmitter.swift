@@ -25,9 +25,11 @@ public enum LiftedTestEmitter {
     ///
     /// First emit-side mechanism (class 16) in the loop's mechanism-class
     /// taxonomy.
-    public enum EqualityKind: Sendable {
+    public enum EqualityKind: Equatable, Sendable {
         case strict
         case approximate
+        /// Part by part, for a result that holds floating-point numbers. See `numericEquality`.
+        case numeric(NumericResultShape)
     }
 
     /// Emit an idempotence test stub for `f: T -> T`. The body asserts
@@ -49,7 +51,7 @@ public enum LiftedTestEmitter {
             kind: equalityKind
         ))
         let failureLabel = "\(callee.bareName)(_:) failed idempotence"
-        return withApproximateEqualityHelper(
+        return withEqualityHelpers(
             makeTestStub(
                 testFunctionName: testFunctionName,
                 seed: seed,
@@ -85,7 +87,7 @@ public enum LiftedTestEmitter {
             kind: equalityKind
         ))
         let failureLabel = "\(forward.bareName)/\(inverse.bareName) round-trip failed"
-        return withApproximateEqualityHelper(
+        return withEqualityHelpers(
             makeTestStub(
                 testFunctionName: testFunctionName,
                 seed: seed,
@@ -261,7 +263,7 @@ public enum LiftedTestEmitter {
             kind: equalityKind
         )
         let failureLabel = "\(forward.bareName)/\(inverse.bareName) inverse-pair failed"
-        return withApproximateEqualityHelper(
+        return withEqualityHelpers(
             makeTestStub(
                 testFunctionName: testFunctionName,
                 seed: seed,

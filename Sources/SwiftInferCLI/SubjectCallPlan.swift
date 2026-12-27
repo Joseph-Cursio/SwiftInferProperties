@@ -57,9 +57,15 @@ struct SubjectCallPlan: Equatable {
     let isAsync: Bool
     let isThrows: Bool
 
-    /// How two results are compared: approximately for a floating-point result.
+    /// How two results are compared: approximately for a floating-point result, and part by part
+    /// for one that holds floating-point numbers, so that a NaN in it equals itself (#764). A
+    /// throwing subject's result is compared as the `Optional` that `try?` makes of it.
     var equalityKind: LiftedTestEmitter.EqualityKind {
-        InteractiveTriage.equalityKind(forTypeText: returnTypeText)
+        let shape = NumericResultShape(typeText: returnTypeText)
+        if isThrows { return shape.map { .numeric($0.asOptional) } ?? .strict }
+        let kind = InteractiveTriage.equalityKind(forTypeText: returnTypeText)
+        guard kind == .strict, let shape else { return kind }
+        return .numeric(shape)
     }
 
     enum Outcome: Equatable {

@@ -74,10 +74,14 @@ struct DeterminismStubCompiledWitnessTests {
         ("DeterminismWitnessBank", "read"),
     ]
 
+    /// #764 — the subjects whose results hold NaN.
+    static let numericResults = ["list", "bounds", "table", "parsed", "summary"]
+        .map { ("DeterminismWitnessNumbers", $0) }
+
     @Test("the witness holds the stub accept writes", arguments: [
         ("DeterminismWitnessGauge", "scale"),
         ("DeterminismWitnessPoint", "merge"),
-    ] + misreadResults)
+    ] + misreadResults + numericResults)
     func theWitnessHoldsTheAcceptWrittenStub(owner: String, name: String) throws {
         let witness = try Self.witnessText()
         let stub = try Self.acceptWrittenStub(owner: owner, name: name, in: witness)

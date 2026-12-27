@@ -22,7 +22,7 @@ extension LiftedTestEmitter {
             rhs: "value",
             kind: equalityKind
         ))
-        return withApproximateEqualityHelper(
+        return withEqualityHelpers(
             makeTestStub(
                 testFunctionName: "\(callee.identifierName)_isAnInvolution",
                 seed: seed,

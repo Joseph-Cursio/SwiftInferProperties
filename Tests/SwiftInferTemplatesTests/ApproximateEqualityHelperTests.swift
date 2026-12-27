@@ -126,9 +126,9 @@ struct ApproximateEqualityHelperTests {
 
     /// The helper ships only with the stubs that use it.
     @Test func aStrictStubCarriesNoHelper() {
-        let strict = LiftedTestEmitter.withApproximateEqualityHelper("STUB", kind: .strict)
+        let strict = LiftedTestEmitter.withEqualityHelpers("STUB", kind: .strict)
         #expect(strict == "STUB")
-        let approximate = LiftedTestEmitter.withApproximateEqualityHelper("STUB", kind: .approximate)
+        let approximate = LiftedTestEmitter.withEqualityHelpers("STUB", kind: .approximate)
         #expect(approximate.contains("approximatelyEqual"))
     }
 

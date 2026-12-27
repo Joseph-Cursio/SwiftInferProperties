@@ -75,6 +75,23 @@ enum DeterminismWitnessBank {
     static func read(_ raw: Int) -> DeterminismWitnessReading { DeterminismWitnessReading(value: raw) }
 }
 
+/// #764 — a pure function whose result holds NaN used to fail, because `==` says NaN is not equal to
+/// itself. Each is one place a number can sit; a throwing function's result is compared as an `Optional`.
+enum DeterminismWitnessNumbers {
+    static func list(_ value: Double) -> [Double] { [value, .nan] }
+
+    static func bounds(_ value: Double) -> (low: Double, unit: String, high: Double) { (value, "m", .nan) }
+
+    static func table(_ value: Double) -> [String: [Double]]? { value < 0 ? nil : ["row": [.nan, value]] }
+
+    static func parsed(_ value: Double) throws -> Double { value * .nan }
+
+    /// Four elements that are not numbers: enough that joining `==`s stopped the file compiling.
+    static func summary(_ value: Double) -> (name: String, low: Int, high: Int, exact: Bool, mean: Double) {
+        ("m", 0, 1, false, value * .nan)
+    }
+}
+
 // WITNESS-BEGIN — emitted text, verbatim; the rules below are the ones it trips. `identical_operands`
 // is the determinism law itself, `f(x) == f(x)`; `type_name` is a suite name past this repo's
 // 40-character limit. `closure_end_indentation` and `line_length` were on this list until the
@@ -257,6 +274,264 @@ struct DeterminismWitnessBankReadDeterminismTests {
                 """
             )
         }
+    }
+}
+
+struct DeterminismWitnessNumbersListDeterminismTests {
+
+    @Test func list_isDeterministic() async {
+        let backend = SwiftPropertyBasedBackend()
+        let seed = Seed(
+            stateA: 0x425245361546C162,
+            stateB: 0x2F7982B596D837A2,
+            stateC: 0x1C144FABE90DCA96,
+            stateD: 0x2028458E7643EAD0
+        )
+        let result = await backend.check(
+            trials: 100,
+            seed: seed,
+            sample: { rng in (Gen<Double>.double(in: -1_000_000...1_000_000)).run(using: &rng) },
+            property: { value in
+                sameElements(
+                    DeterminismWitnessNumbers.list(value), DeterminismWitnessNumbers.list(value)
+                ) { sameNumber($0, $1) }
+            }
+        )
+        if case let .failed(_, _, input, error) = result {
+            Issue.record(
+                """
+                DeterminismWitnessNumbers.list(_:) is not deterministic — same input produced different output at \
+                input \(input). \(error?.message ?? "")
+                """
+            )
+        }
+    }
+
+    /// Equal, or both NaN, which `==` says is not equal to itself.
+    nonisolated private func sameNumber<Value: FloatingPoint>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs || (lhs.isNaN && rhs.isNaN)
+    }
+
+    nonisolated private func sameElements<Elements: Collection>(
+        _ lhs: Elements,
+        _ rhs: Elements,
+        by same: (Elements.Element, Elements.Element) -> Bool
+    ) -> Bool {
+        lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { same($0, $1) }
+    }
+}
+
+struct DeterminismWitnessNumbersBoundsDeterminismTests {
+
+    @Test func bounds_isDeterministic() async {
+        let backend = SwiftPropertyBasedBackend()
+        let seed = Seed(
+            stateA: 0x52DCE603865F4ABB,
+            stateB: 0xB251E921F16E64FB,
+            stateC: 0x63FA4F27CF5C0198,
+            stateD: 0x219FFD2DDDD5BAC5
+        )
+        let result = await backend.check(
+            trials: 100,
+            seed: seed,
+            sample: { rng in (Gen<Double>.double(in: -1_000_000...1_000_000)).run(using: &rng) },
+            property: { value in
+                sameParts(
+                    DeterminismWitnessNumbers.bounds(value), DeterminismWitnessNumbers.bounds(value)
+                ) { sameNumber($0.0, $1.0) && samePlain($0.1, $1.1) && sameNumber($0.2, $1.2) }
+            }
+        )
+        if case let .failed(_, _, input, error) = result {
+            Issue.record(
+                """
+                DeterminismWitnessNumbers.bounds(_:) is not deterministic — same input produced different output at \
+                input \(input). \(error?.message ?? "")
+                """
+            )
+        }
+    }
+
+    /// Equal, or both NaN, which `==` says is not equal to itself.
+    nonisolated private func sameNumber<Value: FloatingPoint>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs || (lhs.isNaN && rhs.isNaN)
+    }
+
+    nonisolated private func samePlain<Value: Equatable>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs
+    }
+
+    nonisolated private func sameParts<Parts>(
+        _ lhs: Parts,
+        _ rhs: Parts,
+        by same: (Parts, Parts) -> Bool
+    ) -> Bool {
+        same(lhs, rhs)
+    }
+}
+
+struct DeterminismWitnessNumbersTableDeterminismTests {
+
+    @Test func table_isDeterministic() async {
+        let backend = SwiftPropertyBasedBackend()
+        let seed = Seed(
+            stateA: 0x9110BD823268F384,
+            stateB: 0x4FCD17DEBAAF535F,
+            stateC: 0x3EBFD7A74DC0811B,
+            stateD: 0xB610A7958E322DD4
+        )
+        let result = await backend.check(
+            trials: 100,
+            seed: seed,
+            sample: { rng in (Gen<Double>.double(in: -1_000_000...1_000_000)).run(using: &rng) },
+            property: { value in
+                sameOptional(
+                    DeterminismWitnessNumbers.table(value), DeterminismWitnessNumbers.table(value)
+                ) { sameValues($0, $1) { sameElements($0, $1) { sameNumber($0, $1) } } }
+            }
+        )
+        if case let .failed(_, _, input, error) = result {
+            Issue.record(
+                """
+                DeterminismWitnessNumbers.table(_:) is not deterministic — same input produced different output at \
+                input \(input). \(error?.message ?? "")
+                """
+            )
+        }
+    }
+
+    /// Equal, or both NaN, which `==` says is not equal to itself.
+    nonisolated private func sameNumber<Value: FloatingPoint>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs || (lhs.isNaN && rhs.isNaN)
+    }
+
+    nonisolated private func sameElements<Elements: Collection>(
+        _ lhs: Elements,
+        _ rhs: Elements,
+        by same: (Elements.Element, Elements.Element) -> Bool
+    ) -> Bool {
+        lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { same($0, $1) }
+    }
+
+    /// `==` first: it holds for one stored dictionary with a NaN key, which no lookup finds.
+    nonisolated private func sameValues<Key, Value: Equatable>(
+        _ lhs: [Key: Value],
+        _ rhs: [Key: Value],
+        by same: (Value, Value) -> Bool
+    ) -> Bool {
+        if lhs == rhs { return true }
+        return lhs.count == rhs.count && lhs.allSatisfy { key, value in
+            rhs[key].map { same(value, $0) } ?? false
+        }
+    }
+
+    nonisolated private func sameOptional<Wrapped>(
+        _ lhs: Wrapped?,
+        _ rhs: Wrapped?,
+        by same: (Wrapped, Wrapped) -> Bool
+    ) -> Bool {
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return same(lhs, rhs)
+    }
+}
+
+struct DeterminismWitnessNumbersParsedDeterminismTests {
+
+    @Test func parsed_isDeterministic() async {
+        let backend = SwiftPropertyBasedBackend()
+        let seed = Seed(
+            stateA: 0x43C25CE14A0F6A80,
+            stateB: 0xB389C7FE806E5714,
+            stateC: 0xF4E7017A1BE00ED8,
+            stateD: 0x8C2BBB3EB0BBE827
+        )
+        let result = await backend.check(
+            trials: 100,
+            seed: seed,
+            sample: { rng in (Gen<Double>.double(in: -1_000_000...1_000_000)).run(using: &rng) },
+            property: { value in
+                sameOptional(
+                    (try? DeterminismWitnessNumbers.parsed(value)), (try? DeterminismWitnessNumbers.parsed(value))
+                ) { sameNumber($0, $1) }
+            }
+        )
+        if case let .failed(_, _, input, error) = result {
+            Issue.record(
+                """
+                DeterminismWitnessNumbers.parsed(_:) is not deterministic — same input produced different output at \
+                input \(input). \(error?.message ?? "")
+                """
+            )
+        }
+    }
+
+    /// Equal, or both NaN, which `==` says is not equal to itself.
+    nonisolated private func sameNumber<Value: FloatingPoint>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs || (lhs.isNaN && rhs.isNaN)
+    }
+
+    nonisolated private func sameOptional<Wrapped>(
+        _ lhs: Wrapped?,
+        _ rhs: Wrapped?,
+        by same: (Wrapped, Wrapped) -> Bool
+    ) -> Bool {
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return same(lhs, rhs)
+    }
+}
+
+struct DeterminismWitnessNumbersSummaryDeterminismTests {
+
+    @Test func summary_isDeterministic() async {
+        let backend = SwiftPropertyBasedBackend()
+        let seed = Seed(
+            stateA: 0xD02E0C8946866743,
+            stateB: 0xDBCE7B31AB877B97,
+            stateC: 0x72D013A85B7463EE,
+            stateD: 0xAE81DC656C19BBD2
+        )
+        let result = await backend.check(
+            trials: 100,
+            seed: seed,
+            sample: { rng in (Gen<Double>.double(in: -1_000_000...1_000_000)).run(using: &rng) },
+            property: { value in
+                sameParts(
+                    DeterminismWitnessNumbers.summary(value), DeterminismWitnessNumbers.summary(value)
+                ) { drawn0, drawn1 in
+                    samePlain(
+                        drawn0.0, drawn1.0
+                    ) && samePlain(
+                        drawn0.1, drawn1.1
+                    ) && samePlain(
+                        drawn0.2, drawn1.2
+                    ) && samePlain(drawn0.3, drawn1.3) && sameNumber(drawn0.4, drawn1.4)
+                }
+            }
+        )
+        if case let .failed(_, _, input, error) = result {
+            Issue.record(
+                """
+                DeterminismWitnessNumbers.summary(_:) is not deterministic — same input produced different output at \
+                input \(input). \(error?.message ?? "")
+                """
+            )
+        }
+    }
+
+    /// Equal, or both NaN, which `==` says is not equal to itself.
+    nonisolated private func sameNumber<Value: FloatingPoint>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs || (lhs.isNaN && rhs.isNaN)
+    }
+
+    nonisolated private func samePlain<Value: Equatable>(_ lhs: Value, _ rhs: Value) -> Bool {
+        lhs == rhs
+    }
+
+    nonisolated private func sameParts<Parts>(
+        _ lhs: Parts,
+        _ rhs: Parts,
+        by same: (Parts, Parts) -> Bool
+    ) -> Bool {
+        same(lhs, rhs)
     }
 }
 // swiftlint:enable identical_operands type_name

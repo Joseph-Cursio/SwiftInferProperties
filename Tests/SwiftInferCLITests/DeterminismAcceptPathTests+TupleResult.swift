@@ -36,11 +36,9 @@ extension DeterminismAcceptPathTests {
         #expect(stub.contains("approximatelyEqual") == false)
     }
 
-    /// `equalityKind` matches floating-point type names exactly, so a tuple of `Double`s is
-    /// compared strictly — and must be, since the approximate helper is generic over
-    /// `FloatingPoint` and a tuple is not one. The NaN this exposes is the TAUTOLOGY header's to
-    /// disclose.
-    @Test func aTupleOfDoublesIsComparedStrictly() throws {
+    /// The approximate helper is generic over `FloatingPoint` and a tuple is not one, so a tuple of
+    /// `Double`s is compared element by element, with NaN allowed for (#764).
+    @Test func aTupleOfDoublesIsComparedByItsElements() throws {
         let stub = try Self.stub(for: Self.summary(
             name: "split",
             parameters: [Self.parameter(nil, "Double")],
@@ -48,7 +46,9 @@ extension DeterminismAcceptPathTests {
             returnType: "(Double, Double)",
             containingType: nil
         ))
-        #expect(stub.contains("{ value in split(value) == split(value) }"))
+        #expect(stub.contains(
+            "{ value in sameParts(split(value), split(value)) { sameNumber($0.0, $1.0) && sameNumber($0.1, $1.1) } }"
+        ))
         #expect(stub.contains("approximatelyEqual") == false)
     }
 
