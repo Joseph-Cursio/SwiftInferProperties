@@ -57,6 +57,9 @@ That is this census's finding, met from the opposite direction and handled by si
 One template — `caseiterable-key-injectivity` — already emits an exhaustive loop instead. **The
 instinct exists in the codebase twice and is generalised neither time.**
 
+*Since 2026-12-26 the suppression is gone.* SwiftPropertyLaws 4.16.0 compares hashes with the
+different values drawn, not with the trials, so a small enum passes the law.
+
 ## ⚠ A law over one value is a unit test
 
 **10 entries have a domain of exactly one combination.** Drawing 1,000 samples from a single-case

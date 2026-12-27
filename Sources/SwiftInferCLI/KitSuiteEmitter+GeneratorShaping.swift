@@ -126,24 +126,13 @@ extension KitSuiteEmitter {
             + "have reported."
     }
 
-    /// Skip `Hashable.distribution` for a `CaseIterable` enum, and nothing else.
+    /// The arguments a conformance's check takes after its generator.
     ///
-    /// **Measured, not anticipated.** Running the first generated file, `KnownProperty` and
-    /// `TemplateName` were the only two failures of 126: *"1000 samples produced only 25
-    /// unique hashValues (ratio 0.025)"*. The law is right and the type is right — the
-    /// generator draws from `allCases`, so the domain is the case list and 1000 trials
-    /// cannot produce more distinct hashes than there are cases. No generator fixes it.
-    ///
-    /// Scoped to `.caseIterable` deliberately. On a wide domain a bad `hash(into:)` really
-    /// does show up as clustering, so suppressing `distribution` everywhere would trade a
-    /// real signal for a green run — the exact bargain `fixtures/toolchain-coverage` warns
-    /// against when it says a reader who narrows a generator "should not widen it to silence
-    /// the distribution law".
-    ///
-    /// The kit records a swift-testing Issue for a Heuristic violation even though
-    /// `EnforcementMode.default` does not throw, so an assertion tightened to Strict is not
-    /// enough on its own — the suppression is what keeps the emitted suite green.
-    static func options(_ conformance: String, isCaseIterable: Bool) -> String {
+    /// None for `Hashable`, whatever the carrier. Until SwiftPropertyLaws 4.16.0 a `CaseIterable`
+    /// enum skipped `Hashable.distribution` here, because the law reported every type with few
+    /// values. It now compares hashes with the different values drawn, so it passes a small enum.
+    /// A skip would hide a poor hash on an enum with more than ten cases.
+    static func options(_ conformance: String) -> String {
         // **The `elementSameResult:` overload, always, for the Sequence chain.**
         //
         // The default overload requires `Value.Element: Equatable`, and a dictionary-shaped
@@ -160,17 +149,6 @@ extension KitSuiteEmitter {
         if conformance == "Sequence" || conformance == "Collection" {
             return ",\n                        elementSameResult: { $0 == $1 }"
         }
-        guard isCaseIterable, conformance == "Hashable" else { return "" }
-        return """
-        ,
-                        options: LawCheckOptions(suppressions: [
-                            // A CaseIterable domain cannot fill 1000 trials with distinct
-                            // hashes; the law is degenerate here by construction, not failing.
-                            .skip(
-                                LawIdentifier(protocolName: "Hashable", lawName: "distribution"),
-                                reason: "domain is `allCases` — fewer values than trials"
-                            )
-                        ])
-        """
+        return ""
     }
 }

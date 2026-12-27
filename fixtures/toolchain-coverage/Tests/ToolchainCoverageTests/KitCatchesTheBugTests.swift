@@ -68,13 +68,6 @@ struct KitCatchesTheBugTests {
                     reason: "planted: `==` projects to `score`, `hash(into:)` is synthesized "
                         + "from all stored properties. This fixture exists to confirm the kit "
                         + "catches it."
-                ),
-                // The narrow generator is degenerate for the distribution heuristic — see
-                // the tension test below. Skipped here so this test asserts one thing.
-                .skip(
-                    LawIdentifier(protocolName: "Hashable", lawName: "distribution"),
-                    reason: "a 12-value domain is degenerate by construction; the collision "
-                        + "density is what makes the planted bug reachable at all."
                 )
             ]
         )
@@ -121,50 +114,24 @@ struct KitCatchesTheBugTests {
         )
     }
 
-    // MARK: - 4. The tension the first run exposed
+    // MARK: - 4. The narrow generator serves the correct type too
 
-    /// **The generator that exposes one law's bug violates another law's assumptions.**
+    /// **One narrow generator serves every law on this type.** The planted bug needs draws that
+    /// collide, so the generator makes only 12 different values.
     ///
-    /// The first version of this suite used the narrow generator everywhere, and the
-    /// *correct* type failed — on `Hashable.distribution`, a **Heuristic**-tier law, because
-    /// 12 distinct values over 1000 trials is a degenerate hash distribution.
-    ///
-    /// That is not a nuisance to tune away. The projection bug needs collisions to be
-    /// visible; the distribution law needs their absence. **One generator cannot serve both
-    /// laws in the same suite**, and `checkHashablePropertyLaws` runs them together.
-    ///
-    /// Tier is what makes this survivable: `EnforcementMode.default` throws only on
-    /// `Strict`, so the heuristic complaint is reported without failing the run. A reader who
-    /// narrows a generator to hunt a collision bug should expect the distribution law to
-    /// grumble and should not widen the generator to silence it — that would hide the bug
-    /// they narrowed it to find.
-    @Test("the narrow generator trips the heuristic distribution law on the CORRECT type")
-    func narrowGeneratorTripsDistributionOnACorrectType() async throws {
-        let options = LawCheckOptions(
-            budget: .standard,
-            suppressions: [
-                .intentionalViolation(
-                    LawIdentifier(protocolName: "Hashable", lawName: "distribution"),
-                    reason: "the point of this test: a correct type fails the distribution "
-                        + "heuristic purely because the generator was narrowed to hunt a "
-                        + "collision bug."
-                )
-            ]
-        )
+    /// Until SwiftPropertyLaws 4.16.0 the *correct* type failed `Hashable.distribution` on it.
+    /// The law compared the number of hashes with the 1000 trials, and now compares it with the
+    /// number of different values drawn. If this fails, narrowing the generator to hunt the
+    /// planted bug costs a false warning again.
+    @Test("the narrow generator passes every law on the CORRECT type")
+    func narrowGeneratorPassesOnTheCorrectType() async throws {
         let results = try await checkHashablePropertyLaws(
             for: PlayerScore.self,
             using: Self.narrowCorrectGen(),
-            options: options
+            options: LawCheckOptions(budget: .standard)
         )
-        let flagged = results.filter {
-            if case .expectedViolation = $0.outcome { return true }
-            return false
-        }
-        #expect(!flagged.isEmpty, "a 12-value domain is a degenerate hash distribution")
-        #expect(
-            flagged.allSatisfy { $0.tier != .strict },
-            Comment(rawValue: "…and it must be non-Strict, or a CORRECT type would be "
-                + "rejected outright: \(flagged.map { "\($0.protocolLaw) [\($0.tier)]" })")
-        )
+        #expect(results.contains { $0.protocolLaw == "Hashable.distribution" }, "the law must run")
+        let failed = results.filter { $0.outcome != .passed }
+        #expect(failed.isEmpty, Comment(rawValue: "failures: \(failed.map(\.protocolLaw))"))
     }
 }
