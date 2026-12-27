@@ -289,7 +289,7 @@ struct RoundTripStubEmitterTests {
     @Test("Complex<Double> default pass shrinks each component toward 0 on failure")
     func complexCarrierEmitsShrinkPhase() throws {
         let source = try RoundTripStubEmitter.emit(Self.inputs())
-        #expect(source.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(source))
         #expect(source.contains("VERIFY_SHRINK_STEPS:"))
         #expect(source.contains("func roundTripFails"))
         // One component at a time, toward zero.
@@ -302,7 +302,7 @@ struct RoundTripStubEmitterTests {
         let source = try RoundTripStubEmitter.emit(
             Self.inputs(forwardCall: "abs", inverseCall: "abs", carrierType: "Double")
         )
-        #expect(source.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(source))
         #expect(source.contains("VERIFY_SHRINK_STEPS:"))
         #expect(source.contains("shrunk.shrink(towards: 0)"))
     }
@@ -312,7 +312,7 @@ struct RoundTripStubEmitterTests {
         let source = try RoundTripStubEmitter.emit(
             Self.inputs(forwardCall: "negate", inverseCall: "negate", carrierType: "Int")
         )
-        #expect(source.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(source))
         #expect(source.contains("VERIFY_SHRINK_STEPS:"))
         #expect(source.contains("shrunk.shrink(towards: 0)"))
         // Int oracle is exact inequality, not isApproximatelyEqual.

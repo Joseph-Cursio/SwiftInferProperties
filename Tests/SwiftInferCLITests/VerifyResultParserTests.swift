@@ -30,7 +30,7 @@ struct VerifyResultParserTests {
     /// by then, and stdout is unbuffered in the stub, so that marker survives.
     ///
     /// Reporting `.error` here would DISCARD a verdict the run actually
-    /// produced. Only the advisory sweep was lost.
+    /// produced. Only the advisory sweep crashed, and the outcome says so.
     @Test("Pass 1 passed then the run trapped → keep the verdict, not an error")
     func trappedEdgePassKeepsTheDefaultVerdict() {
         let raw = Self.output(
@@ -40,7 +40,9 @@ struct VerifyResultParserTests {
                 "VERIFY_DEFAULT_TRIALS: 100",
             ].joined(separator: "\n")
         )
-        #expect(VerifyResultParser.parse(raw) == .bothPass(defaultTrials: 100, edgeTrials: 0, edgeSampled: 0))
+        #expect(VerifyResultParser.parse(raw) == .edgePassTrapped(
+            defaultTrials: 100, trap: EdgePassTrap(site: .unrecorded, runtimeMessage: nil)
+        ))
     }
 
     /// A trap with no Pass 1 verdict is still an error — the law was never

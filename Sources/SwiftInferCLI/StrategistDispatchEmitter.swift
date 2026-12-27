@@ -370,11 +370,11 @@ public enum StrategistDispatchEmitter: SeededStubEmitter {
         }
     }
 
-    /// V1.44.B/C zero-edge sentinel. Strategist-routed carriers are
-    /// integral or `String` — no NaN/Inf semantic, no edge pass needed.
+    /// The zero-trial sentinel, for a law with no boundary pass (`edgePassSection`).
+    /// Zero trials is what tells the renderer that no edge pass ran.
     static func edgeSentinelSection() -> String {
         """
-        // --- Pass 2: edge-case-biased — n/a for strategist-routed carrier ---
+        // --- Pass 2: none — this law has no boundary values to draw ---
         print("VERIFY_EDGE_RESULT: PASS")
         print("VERIFY_EDGE_TRIALS: 0")
         print("VERIFY_EDGE_SAMPLED: 0")

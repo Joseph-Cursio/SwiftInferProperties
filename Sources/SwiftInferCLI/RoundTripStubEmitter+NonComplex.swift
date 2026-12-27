@@ -56,6 +56,7 @@ extension RoundTripStubEmitter {
                 print("VERIFY_DEFAULT_INVERSE: \\(inverseResult)")
 
                 // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func roundTripFails(_ candidate: Double) -> Bool {
                     !sameResult(\(inverseCall)(\(forwardCall)(candidate)), candidate)
                 }
@@ -69,7 +70,7 @@ extension RoundTripStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
                 exit(1)
             }
@@ -172,6 +173,7 @@ extension RoundTripStubEmitter {
                 print("VERIFY_DEFAULT_INVERSE: \\(inverseResult)")
 
                 // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func roundTripFails(_ candidate: Int) -> Bool {
                     \(inverseCall)(\(forwardCall)(candidate)) != candidate
                 }
@@ -185,7 +187,7 @@ extension RoundTripStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
                 exit(1)
             }

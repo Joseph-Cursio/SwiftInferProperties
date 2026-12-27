@@ -265,7 +265,7 @@ struct CommutativityStubEmitterTests {
     @Test("Complex<Double> default pass shrinks both pair components on failure")
     func complexCarrierEmitsPairShrinkPhase() throws {
         let source = try CommutativityStubEmitter.emit(Self.inputs())
-        #expect(source.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(source))
         #expect(source.contains("VERIFY_SHRINK_STEPS:"))
         #expect(source.contains("func commutativityFails"))
         #expect(source.contains("shrunkLhs.real.shrink(towards: 0)"))
@@ -277,14 +277,14 @@ struct CommutativityStubEmitterTests {
         let doubleSource = try CommutativityStubEmitter.emit(
             Self.inputs(functionCall: "{ (a: Double, b: Double) in a + b }", carrierType: "Double")
         )
-        #expect(doubleSource.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(doubleSource))
         #expect(doubleSource.contains("shrunkLhs.shrink(towards: 0)"))
         #expect(doubleSource.contains("shrunkRhs.shrink(towards: 0)"))
 
         let intSource = try CommutativityStubEmitter.emit(
             Self.inputs(functionCall: "{ (a: Int, b: Int) in a + b }", carrierType: "Int")
         )
-        #expect(intSource.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(intSource))
         #expect(intSource.contains("shrunkRhs.shrink(towards: 0)"))
     }
 }

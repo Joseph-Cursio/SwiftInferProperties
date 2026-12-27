@@ -203,8 +203,8 @@ extension StrategistDispatchEmitter {
     }
 
     /// Pass 2 for `inputs`, or the zero-trial sentinel when this carrier has no
-    /// curated boundary set (or the composer emitted a shape the relabel does
-    /// not understand).
+    /// curated boundary set, the composer ignores the generator it is given, or
+    /// it emitted a shape the relabel does not understand.
     static func edgePassSection(
         inputs: Inputs,
         recipe: GeneratorRecipe
@@ -218,6 +218,12 @@ extension StrategistDispatchEmitter {
             return edgeSentinelSection()
         }
         let body = try defaultPassSection(inputs: inputs, recipe: edge)
+        // A composer that ignores its recipe would redraw ordinary values and count them as
+        // boundary trials: `multiplicative-homomorphism` draws from its own bounded range, because
+        // a product of boundary values overflows.
+        guard try body != defaultPassSection(inputs: inputs, recipe: recipe) else {
+            return edgeSentinelSection()
+        }
         return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
     }
 

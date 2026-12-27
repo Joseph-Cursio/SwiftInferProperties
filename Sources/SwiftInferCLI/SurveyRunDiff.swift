@@ -259,8 +259,14 @@ enum SurveyRunDiff {
     /// Conservative in the direction that matters: over-normalising would HIDE a real cause
     /// change, so this collapses path prefixes and nothing else — not whitespace, not hashes,
     /// not the identity-derived target name.
+    ///
+    /// The one addition: the input a boundary pass crashed on is dropped. It is a printed value,
+    /// and a `Set` prints in a different order in every process.
     static func normalisedDetail(_ detail: String?) -> String? {
-        guard let detail else { return nil }
+        guard var detail else { return nil }
+        if let input = detail.range(of: VerifyEvidenceRecorder.edgeInputLabel) {
+            detail = String(detail[..<input.lowerBound])
+        }
         // `/a/b/c/main.swift` → `<path>/main.swift`. Anchored on a leading slash so relative
         // mentions and prose containing slashes are untouched.
         let pattern = #"/(?:[A-Za-z0-9_.+@\-]+/)+"#

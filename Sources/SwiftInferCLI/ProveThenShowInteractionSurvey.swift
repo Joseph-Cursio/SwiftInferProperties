@@ -116,7 +116,7 @@ enum ProveThenShowInteractionSurvey {
             // A failed build carries its whole log.
             result.detail = InteractionVerifyOutcomeParser.lastLines(reason, count: 8)
 
-        case .bothPass, .edgeCaseAdvisory:
+        case .bothPass, .edgeCaseAdvisory, .edgePassTrapped:
             break
         }
         return result

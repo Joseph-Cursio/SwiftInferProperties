@@ -86,6 +86,9 @@ public enum VerifyResultRenderer {
                 context: context
             )
 
+        case let .edgePassTrapped(defaultTrials, trap):
+            return renderEdgePassTrapped(defaultTrials: defaultTrials, trap: trap, context: context)
+
         case let .defaultFails(detail):
             return renderDefaultFails(detail: detail, context: context)
 
@@ -204,26 +207,25 @@ public enum VerifyResultRenderer {
     /// real-axis set for `Double`.
     ///
     /// **`edgeTrials == 0` means the pass did not run, and the line must say
-    /// so.** Strategist-routed carriers emit `edgeSentinelSection()` — a
-    /// hardcoded `PASS` printing zero trials — so a `bothPass` on such a
-    /// carrier is carried entirely by the default pass. The previous wording,
+    /// so.** A law with no boundary pass emits `edgeSentinelSection()` — a
+    /// hardcoded `PASS` printing zero trials — so its `bothPass` is carried
+    /// entirely by the default pass. An edge pass that ran and crashed is
+    /// `.edgePassTrapped`, never this. The previous wording,
     /// *"(integer carrier — edge pass not applicable)"*, read as *this carrier
     /// has no edge cases*, when the truth is *we did not check them*. `Int.min`
     /// is as much an edge case as `NaN`; `fixtures/verify-refutability` has a
     /// stub wrong only there that this pass reported as holding.
     ///
-    /// Since V1.153 the integer and `String` boundary values are mixed into the
-    /// *default* generator, so they are reachable in the pass that did run —
-    /// but that is generator bias, not a second pass, and the line should not
-    /// claim coverage it cannot count.
+    /// The line used to add that boundary values are mixed into the default
+    /// generator instead. Only a top-level `String` carrier's are, and that
+    /// carrier has an edge pass of its own.
     private static func edgeCoverageLine(
         edgeTrials: Int,
         edgeSampled: Int,
         context: Context
     ) -> String {
         if edgeTrials == 0 {
-            return "    (no edge pass ran for this carrier — "
-                + "boundary values are mixed into the default generator instead)"
+            return "    (no edge pass ran for this law — boundary values were not tried separately)"
         }
         let curatedCount = curatedEdgeCaseCount(for: context.carrierType)
 

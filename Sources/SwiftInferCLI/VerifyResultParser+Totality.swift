@@ -1,11 +1,10 @@
-import Foundation
 import SwiftInferCore
 
 /// The trap branch: recovering a **totality** counterexample from a run that died.
 ///
 /// Split out of `VerifyResultParser.swift` when that file crossed SwiftLint's 400-line cap. The seam is
-/// natural — every other rule in `parse` decodes markers from a run that *finished*, and this one
-/// alone reconstructs a verdict from a run that did not.
+/// natural — every other rule in `parse` reads a result the run printed, and this one
+/// alone reconstructs a verdict from a run that died before printing any.
 extension VerifyResultParser {
 
     /// A trap that the **totality** law was hunting — a refutation, not an instrument failure.
@@ -17,7 +16,8 @@ extension VerifyResultParser {
     /// The `predicate` law inverts it. Totality *is* "does not trap", so a trap is the counterexample
     /// — and reporting it as `.error` would file this composer's only real finding in the same bucket
     /// as a broken build. `composePredicatePass` prints the input before each call precisely so the
-    /// last one survives; this reads it back.
+    /// last one survives; `trapSite` reads it back. A crash while an input was still being built is
+    /// not a counterexample: the predicate was never handed that value.
     ///
     /// **Gated on the marker, not on the template.** `parse` is given no template, and threading one
     /// in to reach a single branch would couple the shared verdict decoder to the catalog. The
@@ -45,21 +45,16 @@ extension VerifyResultParser {
         lines: [String]
     ) -> VerifyOutcome? {
         guard trapReason(from: output) != nil,
-              let input = value(forMarker: "VERIFY_TRIAL_INPUT:", in: lines),
+              case let .calling(trial, input) = trapSite(in: lines),
               let carrier = value(forMarker: "VERIFY_TRIAL_CARRIER:", in: lines),
               FixedWidthIntegerNames.domainCompleteScalars.contains(carrier)
         else { return nil }
 
-        let trial = Int(value(forMarker: "VERIFY_TRIAL_INDEX:", in: lines) ?? "") ?? -1
-        let runtimeMessage = output.stderr
-            .split(separator: "\n")
-            .first { $0.contains("Swift runtime failure") || $0.contains("Fatal error") }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
         return .defaultFails(
             trial: trial,
             input: input,
             forwardResult: "trapped",
-            inverseResult: runtimeMessage ?? "(runtime message not captured)"
+            inverseResult: runtimeMessage(from: output) ?? "(runtime message not captured)"
         )
     }
 }

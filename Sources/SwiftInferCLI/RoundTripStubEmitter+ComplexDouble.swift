@@ -123,6 +123,7 @@ extension RoundTripStubEmitter {
     private static func complexDoubleShrinkPhase(forwardCall: String, inverseCall: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func roundTripFails(_ candidate: Complex<Double>) -> Bool {
                     !\(inverseCall)(\(forwardCall)(candidate)).isApproximatelyEqual(to: candidate)
                 }
@@ -147,7 +148,7 @@ extension RoundTripStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

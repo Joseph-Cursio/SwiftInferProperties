@@ -61,4 +61,15 @@ struct StrategistAlgebraicLawEmitTests {
         #expect(source.contains("let multiplied = M.abs(aValue) * M.abs(bValue)"))
         #expect(source.contains("if combined != multiplied"))
     }
+
+    /// Its range is its own, not the carrier's, so a second pass would redraw ordinary values.
+    @Test("multiplicative-homomorphism claims no boundary trials")
+    func multiplicativeHomomorphismHasNoBoundaryPass() throws {
+        let source = try emit(template: "multiplicative-homomorphism", carrier: "Int", calls: ["M.abs"])
+        #expect(source.contains("VERIFY_EDGE_TRIALS: 0"), "got:\n\(source)")
+        #expect(source.components(separatedBy: "M.abs(aValue * bValue)").count == 2)
+        // The guard is about ignoring the generator, so a law that uses it keeps its second pass.
+        #expect(!(try emit(template: "homomorphism", carrier: "Int", calls: ["Laws.tally"]))
+            .contains("VERIFY_EDGE_TRIALS: 0"))
+    }
 }

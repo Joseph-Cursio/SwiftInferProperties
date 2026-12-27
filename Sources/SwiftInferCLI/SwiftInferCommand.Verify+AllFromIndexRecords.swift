@@ -130,6 +130,10 @@ extension SwiftInferCommand.Verify {
             outcome = .measuredBothPass
             detail = "defaultTrials=\(defaultTrials) edgeTrials=\(edgeTrials) edgeSampled=\(edgeSampled)"
 
+        case let .edgePassTrapped(defaultTrials, trap):
+            outcome = .measuredBothPass
+            detail = VerifyEvidenceRecorder.trappedEdgePassDetail(defaultTrials: defaultTrials, trap: trap)
+
         case .edgeCaseAdvisory:
             outcome = .measuredEdgeCaseAdvisory
             detail = nil

@@ -90,9 +90,30 @@ Pass 1 prints its verdict before Pass 2 runs, and the stub sets
 `setvbuf(_IONBF)`, so that marker survives a trap. Reporting `.error` would
 throw away a verdict the run actually produced.
 
-So: *default PASS + no edge result + signal* → `bothPass(edgeTrials: 0)`. A trap
-with **no** Pass 1 verdict is still an error — the law was genuinely never
-evaluated. Both halves are pinned by tests.
+So: *default PASS + no edge result + signal* → `edgePassTrapped`. It is saved as
+`measured-bothPass`, so no tier or gate moves, and its detail reads
+`edgePass=trapped` with the input where there is one. A trap with **no** result
+printed is still an error — the law was genuinely never evaluated. Both halves are
+pinned by tests.
+
+**A counterexample stands however the run ended.** Either pass prints it before
+shrinking it, and shrinking calls the function on smaller values, which can crash.
+By then the law had failed, so Pass 1 reports `defaultFails` and Pass 2
+`edgeCaseAdvisory`, without a shrunk value.
+
+**SIGBUS is a crash; SIGKILL is not.** Code doesn't crash with SIGKILL. It comes from
+outside, most often when memory runs out, so a boundary pass it ends is an error to run
+again. A counterexample printed before it still stands.
+
+Until 2026-12-27 this case was `bothPass(edgeTrials: 0)`, which is also the
+zero-trial sentinel's outcome. So a law that crashed at `Int.max` was reported as
+having had no edge pass at all, and the input was dropped.
+
+**Only `predicate` can name the input.** Its stub prints each input before the call
+(`VERIFY_TRIAL_DRAW`, then `VERIFY_TRIAL_INPUT` and `VERIFY_TRIAL_INDEX`), and the last
+one printed is the one that crashed. A crash after a `DRAW` with no `INPUT` came from
+building the value, so no input is blamed. Every other law reports the crash without an
+input.
 
 ## Measured
 
@@ -219,6 +240,14 @@ Pass 2 names each boundary generator once and refers to it by name. Written out 
 large nested struct, they took the compiler past its type-checking limit, and a stub that doesn't
 build loses Pass 1's verdict as well.
 
+### Laws that ignore the generator they are given
+
+`multiplicative-homomorphism` draws from its own range (±10,000), because a product of two
+boundary values overflows. Composed with a boundary recipe it comes out unchanged, so its Pass 2
+redrew ordinary values and counted them as boundary trials. When the two bodies are identical,
+`edgePassSection` now emits the sentinel. The check compares the bodies and names no template, so
+it also covers a later composer that ignores its recipe.
+
 ## Scope and limits
 
 - **Strategist-routed carriers only.** The v1.46 hardcoded emitters
@@ -228,7 +257,9 @@ build loses Pass 1's verdict as well.
   text is still there and still tested.
 - **Carriers whose every leaf is uncurated keep the sentinel** — `Bool`,
   `Double`, `Float`, `URL`, and any carrier composed only of those. The renderer
-  says the edge pass did not run instead of claiming it was inapplicable.
+  says the edge pass did not run instead of claiming it was inapplicable. It no
+  longer adds that boundary values are mixed into the default generator: that is
+  true only of a top-level `String`, which has an edge pass.
 - **Boundary sets are per-carrier and hand-curated**: signed integers get
   `min`/`max`/`0`/`±1`, unsigned drop the negatives, `String` gets the
   empty/whitespace/newline set. Nothing derives them from the code under test.

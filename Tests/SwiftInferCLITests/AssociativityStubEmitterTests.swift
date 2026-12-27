@@ -281,7 +281,7 @@ struct AssociativityStubEmitterTests {
     @Test("Complex<Double> default pass shrinks all three triple components on failure")
     func complexCarrierEmitsTripleShrinkPhase() throws {
         let source = try AssociativityStubEmitter.emit(Self.inputs())
-        #expect(source.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(source))
         #expect(source.contains("VERIFY_SHRINK_STEPS:"))
         #expect(source.contains("func associativityFails"))
         #expect(source.contains("shrunkA.real.shrink(towards: 0)"))
@@ -293,14 +293,14 @@ struct AssociativityStubEmitterTests {
         let doubleSource = try AssociativityStubEmitter.emit(
             Self.inputs(functionCall: "{ (a: Double, b: Double) in a + b }", carrierType: "Double")
         )
-        #expect(doubleSource.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(doubleSource))
         #expect(doubleSource.contains("shrunkA.shrink(towards: 0)"))
         #expect(doubleSource.contains("shrunkC.shrink(towards: 0)"))
 
         let intSource = try AssociativityStubEmitter.emit(
             Self.inputs(functionCall: "{ (a: Int, b: Int) in a + b }", carrierType: "Int")
         )
-        #expect(intSource.contains("VERIFY_DEFAULT_SHRUNK:"))
+        #expect(StubMarkersTests.shrinkPhaseIsMarked(intSource))
         #expect(intSource.contains("shrunkB.shrink(towards: 0)"))
     }
 }

@@ -54,7 +54,7 @@ struct VerifyResultRendererCommutativityTests {
         #expect(rendered.contains("✓ verify holds (strong)"))
         #expect(rendered.contains("commutativity on Int.binomial over Int"))
         // Int carrier — no edge pass ran (V1.153 wording).
-        #expect(rendered.contains("no edge pass ran for this carrier"))
+        #expect(rendered.contains("no edge pass ran for this law"))
     }
 
     @Test("commutativity + edgeCaseAdvisory renders swapped-order lines + edge tag")

@@ -60,6 +60,7 @@ extension IdempotenceStubEmitter {
     private static func complexDoubleShrinkPhase(functionCall: String) -> String {
         """
         // --- shrink phase (v1.141): minimize the failing input ---
+                print("VERIFY_SHRINK_BEGIN")
                 func idempotenceFails(_ candidate: Complex<Double>) -> Bool {
                     let onceCandidate = \(functionCall)(candidate)
                     return !\(functionCall)(onceCandidate).isApproximatelyEqual(to: onceCandidate)
@@ -85,7 +86,7 @@ extension IdempotenceStubEmitter {
                     }
                     break
                 }
-                print("VERIFY_DEFAULT_SHRUNK: \\(shrunk)")
+                print("\\nVERIFY_DEFAULT_SHRUNK: \\(shrunk)")
                 print("VERIFY_SHRINK_STEPS: \\(shrinkSteps)")
         """
     }

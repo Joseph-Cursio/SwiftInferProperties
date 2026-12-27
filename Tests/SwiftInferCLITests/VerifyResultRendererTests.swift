@@ -255,7 +255,7 @@ struct VerifyResultRendererTests {
             context: Self.intContext
         )
         #expect(rendered.contains("✓ verify holds (strong)"))
-        #expect(rendered.contains("no edge pass ran for this carrier"))
+        #expect(rendered.contains("no edge pass ran for this law"))
         // The "curated edge cases sampled" phrasing must NOT appear.
         #expect(!rendered.contains("curated edge cases sampled"))
     }

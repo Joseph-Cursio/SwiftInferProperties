@@ -252,7 +252,7 @@ enum ViewModelVerifyInteractionSurvey {
         case let .ran(outcome, coverage):
             let partial = coverage.disclosure.map { " — \($0)" } ?? ""
             switch outcome {
-            case let .bothPass(defaultTrials, _, _):
+            case let .bothPass(defaultTrials, _, _), let .edgePassTrapped(defaultTrials, _):
                 return "VERIFIED (\(defaultTrials) trials)\(partial)"
 
             case let .edgeCaseAdvisory(defaultTrials, _):
