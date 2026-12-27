@@ -264,7 +264,7 @@ public enum KitSuiteEmitter {
         return .live(liveBlock(
             finding, suites: suites.map { ($0, issueFunctionName(functionName(finding.typeName, $0))) },
             generator: generator,
-            isCaseIterable: strategy == .caseIterable, carrierName: carrierName
+            carrierName: carrierName
         ))
     }
 
@@ -327,7 +327,6 @@ public enum KitSuiteEmitter {
         _ finding: ProtocolCoverageAudit.Finding,
         suites: [(conformance: String, functionName: String)],
         generator: String,
-        isCaseIterable: Bool,
         carrierName: String
     ) -> String {
         suites.map { conformance, name in
@@ -344,15 +343,13 @@ public enum KitSuiteEmitter {
                     ) {
                         try await check\(conformance)PropertyLaws(
                             for: \(carrierName).self,
-                            using: \(placedUnderUsing(generator))\(options(conformance, isCaseIterable: isCaseIterable))
+                            using: \(placedUnderUsing(generator))\(options(conformance))
                         )
                     }
                     // Strict-tier only, matching `EnforcementMode.default` — which the kit
                     // already enforces by throwing. A blanket `allSatisfy { .passed }` is
-                    // STRICTER THAN THE KIT INTENDS and fails on advisory findings: measured
-                    // here, `Hashable.distribution` (Heuristic) fails for every CaseIterable
-                    // enum, because 25 cases cannot fill 1000 trials with unique hashes. No
-                    // generator fixes that; the domain is the type.
+                    // STRICTER THAN THE KIT INTENDS: it also fails on advisory findings, such as
+                    // `Hashable.distribution` (Heuristic).
                     #expect(results.allSatisfy { $0.tier != .strict || $0.outcome == .passed })
                 }
             """

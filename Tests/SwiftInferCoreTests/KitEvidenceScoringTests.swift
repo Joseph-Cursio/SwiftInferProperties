@@ -93,8 +93,8 @@ struct KitEvidenceScoringTests {
 
     // MARK: - The three exclusions, each measured rather than argued
 
-    /// `fixtures/toolchain-coverage` measured a CORRECT type failing `Hashable.distribution`
-    /// purely because the generator was narrowed to hunt a collision bug.
+    /// Before kit 4.16.0, `fixtures/toolchain-coverage` measured a CORRECT type failing
+    /// `Hashable.distribution` purely because the generator was narrowed to hunt a collision bug.
     @Test("a Heuristic-tier failure does not demote")
     func heuristicFailureIsIgnored() {
         let log = KitEvidenceLog(outcomes: [

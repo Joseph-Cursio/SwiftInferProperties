@@ -34,20 +34,23 @@ reproduced against the live kit rather than by hand.
 
 ## What the run taught that wasn't planned
 
-**One generator cannot serve both laws in the same suite.** The first version used the narrow
-generator everywhere and the **correct** type failed — `Hashable.distribution`, because 12
-distinct values over 1000 trials is a degenerate distribution.
+**One narrow generator serves every law on this type, since SwiftPropertyLaws 4.16.0.** The
+projection bug needs draws that collide to be visible at all, so the generator makes only 12
+different values. The correct type passes on it, and the broken type fails only the law it breaks.
 
-That is not a nuisance to tune away:
+On 2026-08-01 the correct type failed too, on `Hashable.distribution`. The law compared the number
+of hashes with the 1000 trials, so any type with few values failed it. It now compares them with
+the number of different values drawn, and fails when there are more than ten for each hash
+([SwiftPropertyLaws#237](https://github.com/Joseph-Cursio/SwiftPropertyLaws/pull/237)).
 
-- the projection bug needs **collisions** to be visible at all
-- the distribution law needs their **absence**
-- `checkHashablePropertyLaws` runs both together
+**A narrow generator can still trip that law on a correct type,** if the type's hash leaves out a
+field. A type that hashes only its `id` fails it when 1000 draws hold 4 ids and 60 names. The law
+is `Heuristic`, so the kit reports that without throwing. Don't widen the generator to silence it.
+That would hide the bug it was narrowed to find.
 
-Tier is what makes it survivable. `EnforcementMode.default` throws only on `Strict`, so the
-heuristic complaint is reported without failing the run. **A reader who narrows a generator
-to hunt a collision bug should expect the distribution law to grumble, and must not widen the
-generator to silence it** — that would hide the bug they narrowed it to find.
+**What the change gives up.** Two things the old rule reported now pass:
+- a generator that only ever makes one value;
+- a constant hash, while ten or fewer different values are drawn.
 
 ## How a fixture asserts "the kit rejected this"
 

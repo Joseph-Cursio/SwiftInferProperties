@@ -74,7 +74,8 @@ struct KitSuiteEmitterTests {
     /// **Defect 1 — the assertion was stricter than the kit.** The first emitted file used
     /// `#expect(results.allSatisfy { $0.outcome == .passed })`, which fails on advisory
     /// findings the kit deliberately does not escalate: `EnforcementMode.default` throws on
-    /// Strict only. Measured — 2 of 126 tests failed on `Hashable.distribution` at Heuristic.
+    /// Strict only. Measured before kit 4.16.0 — 2 of 126 tests failed on `Hashable.distribution`
+    /// at Heuristic.
     @Test("the emitted assertion escalates on Strict only")
     func assertionIsTierAware() {
         let emission = KitSuiteEmitter.emit(
@@ -86,35 +87,25 @@ struct KitSuiteEmitterTests {
         #expect(!emission.source.contains("results.allSatisfy { $0.outcome == .passed }"))
     }
 
-    /// **Defect 2 — a CaseIterable domain cannot satisfy `Hashable.distribution`.** 1000
-    /// trials over 25 cases produce 25 unique hashes; the law is degenerate by construction
-    /// and no generator fixes it. The kit records a swift-testing Issue even at Heuristic, so
-    /// a tier-aware assertion alone was not enough.
-    @Test("a CaseIterable Hashable carrier skips the distribution law")
-    func caseIterableSkipsDistribution() {
+    /// **Defect 2 — `Hashable.distribution` failed for every small enum.** The kit counted hashes
+    /// against trials, so 25 cases over 1000 trials failed, and the emitted suite skipped the law.
+    /// Since kit 4.16.0 it counts them against the different values drawn. A small enum passes, and
+    /// a skip would only hide a constant hash on an enum with more than ten cases.
+    @Test("no Hashable carrier skips a law", arguments: [TypeShape.Kind.enum, .struct])
+    func hashableSkipsNoLaw(kind: TypeShape.Kind) {
+        let carrier = TypeShape(
+            name: "Tier", kind: kind,
+            inheritedTypes: kind == .enum ? ["CaseIterable", "Hashable"] : ["Hashable"],
+            hasUserGen: false,
+            storedMembers: kind == .enum ? [] : [StoredMember(name: "amount", typeName: "Int")]
+        )
         let emission = KitSuiteEmitter.emit(
             findings: [finding("Tier", conformances: ["Hashable"])],
-            shapes: ["Tier": shape("Tier", inherited: ["CaseIterable", "Hashable"])],
+            shapes: ["Tier": carrier],
             moduleName: "M"
         )
-        #expect(emission.source.contains(#"lawName: "distribution""#))
-    }
-
-    /// **Scoped, not blanket.** On a wide domain a bad `hash(into:)` shows up as clustering,
-    /// so suppressing `distribution` everywhere trades real signal for a green run.
-    @Test("a non-CaseIterable carrier keeps the distribution law")
-    func memberwiseKeepsDistribution() {
-        let money = TypeShape(
-            name: "Money", kind: .struct, inheritedTypes: ["Hashable"], hasUserGen: false,
-            storedMembers: [StoredMember(name: "amount", typeName: "Int")]
-        )
-        let emission = KitSuiteEmitter.emit(
-            findings: [finding("Money", conformances: ["Hashable"])],
-            shapes: ["Money": money],
-            moduleName: "M"
-        )
-        #expect(emission.liveCarriers == 1, "memberwise Int derives")
-        #expect(!emission.source.contains(#"lawName: "distribution""#))
+        #expect(emission.liveCarriers == 1)
+        #expect(!emission.source.contains("suppressions"))
     }
 
     // MARK: - Blocked carriers are shown, not dropped

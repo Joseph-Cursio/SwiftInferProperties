@@ -163,7 +163,9 @@ whose equality is broken needs to be told, not to be shown an empty run.
   *correct* type failing `Hashable.distribution` purely because the generator had been
   narrowed to hunt a collision bug — the projection bug needs collisions to be visible and
   the distribution law needs their absence, and one generator cannot serve both. Demoting on
-  that basis would punish a reader for aiming their generator well.
+  that basis would punish a reader for aiming their generator well. (Measured before
+  SwiftPropertyLaws 4.16.0, whose distribution law passes that type. The exclusion stands:
+  `Heuristic` failures are advisory by the kit's own `EnforcementMode.default`.)
 - **`.expectedViolation` does not fire it.** The author used the kit's own
   `.intentionalViolation` suppression to say the failure is the documented design.
 - **`Comparable.totalOrder` is not in the trigger set.** A broken `<` invalidates *ordering*

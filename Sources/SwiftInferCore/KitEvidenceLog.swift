@@ -131,9 +131,10 @@ public struct KitEvidenceLog: Sendable, Equatable, Codable {
     ///
     /// Only `Strict`-tier `failed` counts. `Heuristic` failures are advisory by the kit's own
     /// `EnforcementMode.default` and routinely reflect the generator rather than the type —
-    /// `fixtures/toolchain-coverage` measured a *correct* type failing `Hashable.distribution`
-    /// purely because the generator had been narrowed to hunt a collision bug. Demoting real
-    /// suggestions on that basis would punish a reader for aiming their generator well.
+    /// before kit 4.16.0, `fixtures/toolchain-coverage` measured a *correct* type failing
+    /// `Hashable.distribution` purely because the generator had been narrowed to hunt a collision
+    /// bug. Demoting real suggestions on that basis would punish a reader for aiming their
+    /// generator well.
     ///
     /// `.expectedViolation` is excluded on purpose: the author used the kit's own
     /// `.intentionalViolation` suppression to say the failure is the documented design.
