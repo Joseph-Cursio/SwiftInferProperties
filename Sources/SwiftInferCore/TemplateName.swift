@@ -68,7 +68,7 @@ public enum TemplateName: String, Sendable, Equatable, Hashable, CaseIterable, C
     /// until 2026-08-03 to become so. Every law above fails by **assertion**,
     /// which is catchable and prints a counterexample. Totality fails by
     /// **trap**, which is not: the process dies, no result marker is printed,
-    /// and `VerifyResult.parse` rule 4 would file the single most valuable
+    /// and `VerifyResultParser.parse` would file the single most valuable
     /// outcome under `.error` — the same bucket as a broken build.
     ///
     /// `composePredicatePass` therefore prints each input **before the call**,

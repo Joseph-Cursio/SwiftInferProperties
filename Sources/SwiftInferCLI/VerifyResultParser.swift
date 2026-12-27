@@ -37,7 +37,7 @@ public struct EdgeCaseDetail: Equatable, Sendable {
 /// V1.43.C — parses the two-pass verifier subprocess output into a
 /// structured `VerifyOutcome` and renders it for human consumption.
 ///
-/// **Four v1.43 outcomes** (extends v1.42's 3-way pass/fail/error):
+/// **Outcomes** (extends v1.42's 3-way pass/fail/error):
 ///
 ///   - `.bothPass(defaultTrials:edgeTrials:edgeSampled:)` — strong
 ///     evidence; default + edge passes both clean.
@@ -46,6 +46,9 @@ public struct EdgeCaseDetail: Equatable, Sendable {
 ///     less commonly, a finite-path value on the 90% slice —
 ///     `edge.caseIndex == -1`). Property holds for normal inputs but
 ///     breaks at a boundary.
+///   - `.edgePassTrapped(defaultTrials:trap:)` — default pass clean, then
+///     the run crashed inside the edge pass. The default pass's verdict
+///     stands; the crash is reported beside it.
 ///   - `.defaultFails(trial:input:forwardResult:inverseResult:)` —
 ///     default pass surfaced a counterexample; edge pass was skipped
 ///     by the runner per the proposal §2.2 row 3 short-circuit.
@@ -126,6 +129,8 @@ public struct DefaultFailDetail: Equatable, Sendable {
 public enum VerifyOutcome: Equatable, Sendable {
     case bothPass(defaultTrials: Int, edgeTrials: Int, edgeSampled: Int)
     case edgeCaseAdvisory(defaultTrials: Int, edge: EdgeCaseDetail)
+    /// Persisted as a pass, like `.bothPass`: the edge pass can't retract the default pass's verdict.
+    case edgePassTrapped(defaultTrials: Int, trap: EdgePassTrap)
     case defaultFails(DefaultFailDetail)
     case error(reason: String)
 
@@ -160,10 +165,12 @@ public enum VerifyResultParser {
     /// Decision order (mutually exclusive by stub-side short-circuit):
     ///   1. `VERIFY_DEFAULT_RESULT: FAIL` + exit 1 → `.defaultFails`.
     ///   2. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: FAIL`
-    ///      + exit 1 → `.edgeCaseAdvisory`.
+    ///      + exit 1 or a signal → `.edgeCaseAdvisory`.
     ///   3. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: PASS`
     ///      + exit 0 → `.bothPass`.
-    ///   4. Otherwise → `.error` with a load-bearing reason including
+    ///   4. `VERIFY_DEFAULT_RESULT: PASS`, no edge result, and a signal →
+    ///      `.edgePassTrapped`.
+    ///   5. Otherwise → `.error` with a load-bearing reason including
     ///      the exit code and a short stdout snippet.
     public static func parse(_ output: VerifierSubprocess.Output) -> VerifyOutcome {
         let lines = markerLines(output.stdout)
@@ -181,7 +188,8 @@ public enum VerifyResultParser {
             return .error(reason: reason)
         }
 
-        if defaultPass, edgeFail, output.exitCode == 1 {
+        // The counterexample is printed before it is shrunk, and shrinking can trap.
+        if defaultPass, edgeFail, output.exitCode == 1 || trapReason(from: output) != nil {
             let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
             let edgeTrial = Int(value(forMarker: "VERIFY_EDGE_TRIAL:", in: lines) ?? "") ?? -1
             let edgeInput = printedValue(forMarker: "VERIFY_EDGE_INPUT:", in: lines) ?? "(missing)"
@@ -257,26 +265,6 @@ public enum VerifyResultParser {
         )
     }
 
-    /// Pass 1 completed and printed PASS, then the run died before Pass 2
-    /// reported. Because stdout is unbuffered in the stub, a marker that was
-    /// printed survives the trap — so this is *not* an unevaluated law. Pass 1
-    /// returned a verdict over the ordinary domain; only the advisory boundary
-    /// sweep was lost.
-    ///
-    /// Reporting `.error` would discard a verdict the run actually produced.
-    /// `x + 1` is the canonical case: monotone everywhere, traps at `Int.max`,
-    /// which Pass 2 draws deliberately.
-    private static func verdictSurvivingTrappedEdgePass(
-        defaultPass: Bool,
-        edgePass: Bool,
-        output: VerifierSubprocess.Output,
-        lines: [String]
-    ) -> VerifyOutcome? {
-        guard defaultPass, !edgePass, trapReason(from: output) != nil else { return nil }
-        let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
-        return .bothPass(defaultTrials: defaultTrials, edgeTrials: 0, edgeSampled: 0)
-    }
-
     /// Signal-terminated exit codes. `Process.terminationStatus` reports the
     /// bare signal number for an uncaught signal; a shell reports `128 + n`.
     /// Both spellings reach here depending on how the run was launched.
@@ -331,11 +319,8 @@ public enum VerifyResultParser {
             + "a field the code sums), or a COMPOSED recipe whose leaf generator "
             + "is correct and whose intermediate type rejects the value it builds."
 
-        let runtimeMessage = output.stderr
-            .split(separator: "\n")
-            .first { line in Self.runtimeFailureMarkers.contains { line.contains($0) } }
-        if let runtimeMessage {
-            reason += " Runtime said: \(runtimeMessage.trimmingCharacters(in: .whitespaces))."
+        if let runtimeMessage = runtimeMessage(from: output) {
+            reason += " Runtime said: \(runtimeMessage)."
         }
         // Whatever the stub flushed before trapping is the closest thing to a
         // counterexample there is. It survives only because the stub sets

@@ -46,6 +46,9 @@ enum VerifyEvidenceRecorder {
                 "defaultTrials=\(defaultTrials) edgeTrials=\(edgeTrials) edgeSampled=\(edgeSampled)"
             )
 
+        case let .edgePassTrapped(defaultTrials, trap):
+            return (.measuredBothPass, trappedEdgePassDetail(defaultTrials: defaultTrials, trap: trap))
+
         case .edgeCaseAdvisory:
             return (.measuredEdgeCaseAdvisory, nil)
 
@@ -55,6 +58,18 @@ enum VerifyEvidenceRecorder {
         case let .error(reason):
             return (.measuredError, "parse-error: \(reason)")
         }
+    }
+
+    /// What comes before the input, always last, in `trappedEdgePassDetail`.
+    static let edgeInputLabel = " edgeInput="
+
+    /// The persisted detail of `.edgePassTrapped`, one line and bounded: `discover` prints it beside
+    /// the suggestion.
+    static func trappedEdgePassDetail(defaultTrials: Int, trap: EdgePassTrap) -> String {
+        let prefix = "defaultTrials=\(defaultTrials) edgePass=trapped"
+        guard case let .calling(_, input) = trap.site else { return prefix }
+        let shown = VerifyResultRenderer.displayValue(input)
+        return "\(prefix)\(edgeInputLabel)\(shown.count > 200 ? shown.prefix(200) + "…" : shown)"
     }
 
     /// Map a survey `SurveyOutcome` to the persisted

@@ -36,15 +36,15 @@ struct VerifyPipelinePredicateTests {
     }
 
     /// `x + 1` traps only at `Int.max`, which 100 ordinary draws don't reach. So a trap shows the
-    /// second pass drew it. The first pass's verdict survives, with no boundary trials claimed.
-    @Test("a predicate that traps at Int.max claims no boundary trials")
+    /// second pass drew it. The first pass's verdict survives, with the crash and its input beside it.
+    @Test("a predicate that traps at Int.max is reported with that input")
     func boundaryTrapIsReached() throws {
         let outcome = try Self.run("func isNear(_ x: Int, _ name: String) -> Bool { x + 1 > name.count }")
-        guard case let .bothPass(defaultTrials, edgeTrials, _) = outcome else {
-            Issue.record("expected .bothPass; got \(outcome)")
+        guard case let .edgePassTrapped(defaultTrials, trap) = outcome, case let .calling(_, input) = trap.site else {
+            Issue.record("expected .edgePassTrapped with an input; got \(outcome)")
             return
         }
         #expect(defaultTrials > 0)
-        #expect(edgeTrials == 0, "the boundary pass never drew Int.max")
+        #expect(input.hasPrefix("(\(Int.max), "), "got \(input)")
     }
 }

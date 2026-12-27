@@ -35,7 +35,7 @@ struct VerifyPipelineLiftedIntegrationTests {
         }
     }
 
-    /// **V1.48.H.2 / V1.49.F.1 — dual-style-consistency × Int × bothPass.**
+    /// **V1.48.H.2 / V1.49.F.1 — dual-style-consistency × Int.**
     /// V1.49.A's stub-preamble channel unblocks this test. The
     /// preamble injects `extension Int { mutating func bumpInPlace()
     /// { self += 1 } }` plus a `nonMutBump(_:) -> Int` helper. The
@@ -44,7 +44,7 @@ struct VerifyPipelineLiftedIntegrationTests {
     /// trivially true by construction. Carrier "Int" routes through
     /// the strategist's direct-RawType fast path.
     @Test("dual-style-consistency × Int (V1.49.F.1): bumpInPlace/nonMutBump pair")
-    func dualStyleConsistencyIntBothPass() throws {
+    func dualStyleConsistencyInt() throws {
         let preamble = """
         extension Int {
             mutating func bumpInPlace() { self += 1 }
@@ -79,15 +79,17 @@ struct VerifyPipelineLiftedIntegrationTests {
         }
         let runOutput = try VerifierSubprocess.runVerifierBinary(workdir: workdir)
         let outcome = VerifyResultParser.parse(runOutput)
-        if case .bothPass = outcome {
+        if case let .edgePassTrapped(defaultTrials, _) = outcome {
             // Success — preamble injects the type extension; nonMut/mut
-            // pair is consistent by construction.
+            // pair is consistent by construction. Pass 2 then draws
+            // `Int.max`, where `value + 1` traps.
+            #expect(defaultTrials == 100)
         } else {
-            Issue.record("expected .bothPass; got \(outcome)")
+            Issue.record("expected .edgePassTrapped; got \(outcome)")
         }
     }
 
-    /// **V1.48.H.3 — monotonicity × Int × bothPass.**
+    /// **V1.48.H.3 — monotonicity × Int.**
     /// `{ x in x + 1 }` is monotone-increasing on Int. The V1.48.A
     /// composer draws 2 values, sorts via min/max so a ≤ b, asserts
     /// f(a) ≤ f(b). The strategist's `Gen<Int>.int()` defaults to
@@ -98,23 +100,22 @@ struct VerifyPipelineLiftedIntegrationTests {
     /// the canonical overflow-safe monotone function for this test
     /// shape.
     @Test("monotonicity × Int: x → x+1 is monotone-increasing")
-    func monotonicityIntBothPass() throws {
+    func monotonicityInt() throws {
         let outcome = try VerifyPipelineIntegrationFixture.runStrategistPipeline(
             functionCalls: ["{ (x: Int) in x + 1 }"],
             carrier: "Int",
             template: "monotonicity"
         )
-        if case let .bothPass(defaultTrials, edgeTrials, edgeSampled) = outcome {
+        if case let .edgePassTrapped(defaultTrials, trap) = outcome {
             #expect(defaultTrials == 100)
-            // Still 0, but for a NEW reason. Pass 2 draws `Int.max` on purpose
-            // and `x + 1` traps there, so the run dies mid-sweep — and the
-            // parser keeps Pass 1's verdict rather than discarding it as an
-            // error. That trap-tolerance is the whole reason boundary values
-            // live in an advisory pass instead of the default generator.
-            #expect(edgeTrials == 0)
-            #expect(edgeSampled == 0)
+            // Pass 2 draws `Int.max` on purpose and `x + 1` traps there, so
+            // the run dies mid-sweep — and the parser keeps Pass 1's verdict
+            // rather than discarding it as an error. That trap-tolerance is
+            // the whole reason boundary values live in an advisory pass
+            // instead of the default generator.
+            #expect(trap.site == .unrecorded)
         } else {
-            Issue.record("expected .bothPass; got \(outcome)")
+            Issue.record("expected .edgePassTrapped; got \(outcome)")
         }
     }
 
@@ -168,7 +169,7 @@ struct VerifyPipelineLiftedIntegrationTests {
         }
     }
 
-    /// **V1.49.F.3 — non-curated round-trip pair × Int × bothPass.**
+    /// **V1.49.F.3 — non-curated round-trip pair × Int.**
     /// Carrier "Int" + a forward/inverse pair that's NOT in
     /// `RoundTripPairResolver.curated` (e.g. `bumped(_:)` /
     /// `unbumped(_:)`). The resolver falls back to
@@ -182,7 +183,7 @@ struct VerifyPipelineLiftedIntegrationTests {
     /// We don't define those — we use a closure-based forward/inverse
     /// pair directly through the stub source.
     @Test("non-curated round-trip pair × Int (V1.49.F.3)")
-    func nonCuratedRoundTripIntBothPass() throws {
+    func nonCuratedRoundTripInt() throws {
         // No preamble needed — the closures are passed directly as
         // function-call expressions and don't reference any
         // user-defined names.
@@ -216,14 +217,17 @@ struct VerifyPipelineLiftedIntegrationTests {
         }
         let runOutput = try VerifierSubprocess.runVerifierBinary(workdir: workdir)
         let outcome = VerifyResultParser.parse(runOutput)
-        if case .bothPass = outcome {
+        if case let .edgePassTrapped(defaultTrials, _) = outcome {
+            #expect(defaultTrials == 100)
+            // Pass 2 traps: `x + 100` overflows at `Int.max`.
+            //
             // Strategist's round-trip composer takes the forward/inverse
             // pair directly from `functionCalls[0]` / `[1]`; this is the
             // *emit-side* of V1.49.C's non-curated pair derivation.
             // The *resolve-side* (entry.secondaryFunctionName) is
             // exercised in the unit-test suite (V149SecondaryFunctionNameTests).
         } else {
-            Issue.record("expected .bothPass; got \(outcome)")
+            Issue.record("expected .edgePassTrapped; got \(outcome)")
         }
     }
 }

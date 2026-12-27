@@ -140,7 +140,7 @@ extension StrategistDispatchEmitter {
     ///
     /// The only composer whose law fails by **trap** rather than by assertion, and the whole shape
     /// follows from that. A trapping predicate kills the process: no `VERIFY_DEFAULT_RESULT` is
-    /// printed, the exit is a signal rather than 0 or 1, and `VerifyResult.parse` rule 4 would file
+    /// printed, the exit is a signal rather than 0 or 1, and `VerifyResult.parse` would file
     /// it under `.error` — the same bucket as a broken build. The most valuable outcome this law
     /// can produce would read as instrument failure.
     ///
@@ -199,15 +199,19 @@ extension StrategistDispatchEmitter {
         \(operands.declarations)
 
         for trial in 0 ..< trials {
+            // Building a value can trap too, and then no input reached the call. A marker that
+            // follows the subject's own code starts a line, in case that code left one open.
+            print("\\nVERIFY_TRIAL_DRAW: \\(trial)")
         \(operands.drawStatements)
-            // BEFORE the call: if the next line traps, this is the counterexample.
+            // BEFORE the call: if it traps, this is the counterexample. The index comes second
+            // because it ends the input, which may span lines, before the call prints anything.
+            print("\\nVERIFY_TRIAL_INPUT: \\(\(operands.inputExpression))")
             print("VERIFY_TRIAL_INDEX: \\(trial)")
-            print("VERIFY_TRIAL_INPUT: \\(\(operands.inputExpression))")
             // Bound to `_` on purpose: totality is satisfied by RETURNING. The value is not the law.
             _ = \(functionCall)(\(operands.argumentList))
         }
 
-        print("VERIFY_DEFAULT_RESULT: PASS")
+        print("\\nVERIFY_DEFAULT_RESULT: PASS")
         print("VERIFY_DEFAULT_TRIALS: \\(trials)")
         """
     }

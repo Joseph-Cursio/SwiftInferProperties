@@ -33,7 +33,10 @@ public enum ViewModelVerifyEvidence {
         /// A partial pass on a family whose `.possible` pin only full coverage lifts —
         /// the rule `InteractionVerifyEvidenceScoring` applies.
         var leavesPinInPlace: Bool {
-            guard case .bothPass = outcome else { return false }
+            switch outcome {
+            case .bothPass, .edgePassTrapped: break
+            case .edgeCaseAdvisory, .defaultFails, .error: return false
+            }
             return suggestion.family.swiftProjectLintDeferral != nil && coverage.notFullyTried > 0
         }
     }
@@ -55,7 +58,7 @@ public enum ViewModelVerifyEvidence {
         let mapped: VerifyEvidenceOutcome
         var disclosure = coverage.disclosure
         switch outcome {
-        case .bothPass:
+        case .bothPass, .edgePassTrapped:
             mapped = .measuredBothPass
 
         case .defaultFails:
