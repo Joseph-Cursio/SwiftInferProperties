@@ -268,7 +268,7 @@ public extension SwiftInferCommand {
             } catch {
                 return InteractionAcceptCheckOutcome(
                     kind: .error,
-                    detail: "verify-interaction threw: \(error.localizedDescription)"
+                    detail: "verify-interaction threw: \(error)"
                 )
             }
         }

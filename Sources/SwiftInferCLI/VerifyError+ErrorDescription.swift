@@ -56,7 +56,7 @@ public extension VerifyError {
                 + "exit code \(exitCode). Compiler diagnosis:\n\(snippet)"
 
         case let .runnerCrashed(reason):
-            return "swift-infer verify: verifier subprocess could not run: \(reason)"
+            return "swift-infer verify: verifier did not finish: \(reason)"
 
         case let .unsupportedTemplate(template, expected):
             let expectedList = expected.joined(separator: ", ")

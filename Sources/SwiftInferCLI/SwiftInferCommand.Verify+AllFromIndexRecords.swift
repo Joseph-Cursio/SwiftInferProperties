@@ -33,6 +33,23 @@ extension SwiftInferCommand.Verify {
         )
     }
 
+    /// The record of an entry whose composition, build or run threw.
+    ///
+    /// A timeout is `measured-error`, not architectural-coverage-pending, which reads as "out of
+    /// scope, nothing to fix". A run that never ended is a defect in what we generated, and a build
+    /// that never ended is a broken machine or network (#749). Conflating the two is how the §9.2
+    /// codegen bugs stayed invisible; see `VerifierSubprocess.defaultRunTimeout`.
+    ///
+    /// `.unsupportedCarrier` / `.unsupportedPair` / `.unsupportedTemplate` do map to
+    /// architectural-coverage-pending: the architecture is feature-complete for these errors' fix
+    /// paths (cycle-46 framing), so the residual is measurement-tooling gaps.
+    static func errorRecord(for error: VerifyError, context: RecordContext) -> SurveyRecord {
+        if case let .runnerCrashed(reason) = error, reason.hasPrefix("timed-out:") {
+            return surveyErrorRecord(context, .measuredError, reason)
+        }
+        return surveyErrorRecord(context, .architecturalCoveragePending, detail(for: error))
+    }
+
     /// Decline an entry a DISCOVERY signal already knew could not type-check.
     ///
     /// Trying it would report whichever error the composer reaches first, and that
