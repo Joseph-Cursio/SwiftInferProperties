@@ -430,6 +430,8 @@ inherited from 139-of-281.
 > `DYLD_INSERT_LIBRARIES` plus a dylib carrying `__DATA,__interpose`, and the package contains
 > **no `DYLD_INSERT_LIBRARIES`, no `__interpose`, no `dlopen`/`dlsym`, and no non-Swift source
 > file at all**. Process isolation exists; the hook was read into it.
+> (Since 2026-11-24 the Linux verify stub has one `dlopen`/`dlsym`, which looks up `stdout` and
+> hooks nothing.)
 >
 > **The arm does not need one.** Under `sandbox-exec` the probe survives every denial and exits 0,
 > so §6.1's report-rather-than-kill constraint is satisfied by the mechanism. **The corrected

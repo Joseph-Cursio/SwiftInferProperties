@@ -48,12 +48,18 @@ search path. An interposition hook is `DYLD_INSERT_LIBRARIES` plus a dylib carry
 | `DYLD_LIBRARY_PATH` — **the control** | **> 0** |
 | `DYLD_INSERT_LIBRARIES` | 0 |
 | `__interpose` | 0 |
-| `dlopen(` / `dlsym(` | 0 |
+| `dlopen(` / `dlsym(` | 0, apart from one `stdout` lookup (below) |
 | non-Swift compilable source files under `Sources/` | **0** |
 
 The last row is the decisive one: an interposing dylib needs a C or Objective-C
 translation unit, and this package has **no non-Swift source at all**. The only hit for
 "interposition" anywhere in the repository is the sentence claiming it exists.
+
+**The one `dlopen` / `dlsym` is not a hook** (added 2026-11-24 by `0f602318`, the Linux build;
+recorded here 2026-12-27). On Linux the verify stub reads Glibc's own `stdout` variable with
+`dlsym(dlopen(nil, RTLD_NOW), "stdout")`, because Swift 6 rejects naming it. That loads no
+library and replaces no function. The scan forgives that exact text once in each of the two files
+that spell it, the emitter and its test, and counts every other use.
 
 **The control is what makes the zeros readable.** A scan that reaches nothing reports the
 same four zeros, and `docs/measurements/module-state-base-rate.md` published a zero from
