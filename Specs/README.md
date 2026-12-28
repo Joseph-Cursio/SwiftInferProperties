@@ -2,7 +2,7 @@
 
 What SwiftInferProperties does, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a suggestion's evidence, a source file or a test file, and says exactly what the tool makes of it.
 
-**Status: executed by `swift test`.** Every scenario is a test case of the `InferSpecs` target, run against the package's public API. `make test-fast` runs them with the unit tests, and CI runs them on macOS and Linux in a step of their own. A file that doesn't parse fails the run, naming its file and line, rather than being left out.
+**Status: executed by `swift test`.** Every scenario is a test case of the `InferSpecs` target, run against the package's public API. `make test-fast` runs them with the unit tests, and `make ci` runs them on macOS and Linux. A file that doesn't parse fails the run, naming its file and line, rather than being left out.
 
 ## Running them
 

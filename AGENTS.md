@@ -246,6 +246,10 @@ it, and `make test` does not run it.
 ## Build & test
 
 - `swift package clean && swift test` on session start.
+- **CI is local: run `make ci` before merging, and again if `main` moved since**
+  (`scripts/local_ci.sh`; the GitHub workflow was removed 2026-12-27, so a pull request shows no
+  checks). It tests the COMMIT merged with `main`, never the working tree: the fast suite on macOS,
+  then on Linux in Docker.
 - **Use the Makefile** — `make test-fast` (regex-skip fast path, ~6s) · `make test` (fast suite + sequential subprocess batches, fail-fast) · `make batch1`…`batch8` · `make perf` · `make clean-temp` · `make help`. Prefer `make test` over a bare `swift test`: the batches bound peak temp-disk and avoid §13 perf-budget contention flakes.
 - A killed-mid-run subprocess suite skips its cleanup `defer` and can leak tens of GB to `$TMPDIR` — that is what `make clean-temp` is for. It also sweeps `.swiftinfer/verify-workdir/`, which is gitignored and accumulates silently.
 - Fast path is `swift test --skip 'MeasuredTests|MeasuredExecutionTests|VerifyPipeline'` — a **regex against the test ID**, so it is self-maintaining. **Don't enumerate suite names**; the old per-name list missed four suites and the "fast" command ran ~90 min.

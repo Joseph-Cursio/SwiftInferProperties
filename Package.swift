@@ -389,7 +389,7 @@ let package = Package(
             ]
         ),
         // The living documentation: Specs/Features run as tests, one test case per scenario. See
-        // Specs/README.md. `make test-fast` runs it with everything else; CI runs it in its own step.
+        // Specs/README.md. `make test-fast` and `make ci` run it with everything else.
         .testTarget(
             name: "InferSpecs",
             dependencies: [
