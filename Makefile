@@ -74,6 +74,9 @@ SUBPROCESS_RE := MeasuredTests|MeasuredExecutionTests|VerifyPipeline
 # auto-covered by both only if it keeps the `*PerformanceTests` suffix.
 PERF_RE := PerformanceTests
 
+# What the fast path skips. `scripts/local_ci.sh` reads it from here for the Linux half.
+FAST_SKIP_RE := $(SUBPROCESS_RE)|$(PERF_RE)
+
 # Subprocess batches — sized to bound peak temp-disk + build contention. Note
 # the batch FILTERS are substrings, so `BATCH3 := VerifyPipeline` matches every
 # `VerifyPipeline*` suite. Keep every regex-matched suite in exactly one batch.
@@ -110,12 +113,28 @@ BATCH8 := GeneratorBlockerCensusMeasuredTests|DelegationGateCensusMeasuredTests|
 # under `make -j`.
 .NOTPARALLEL:
 .DEFAULT_GOAL := help
-.PHONY: help test test-fast lint perf dead-code corpus-check batch1 batch2 batch3 batch4 batch5 batch6 batch7 batch8 clean-temp
+.PHONY: help ci ci-macos ci-linux test test-fast lint perf dead-code corpus-check batch1 batch2 batch3 batch4 batch5 batch6 batch7 batch8 clean-temp
 
 help: ## List targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort | awk -F'\t' '{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 test: lint test-fast perf batch1 batch2 batch3 batch4 batch5 batch6 batch7 batch8 ## Lint + fast suite + §13 perf + the eight subprocess batches, in sequence (fail-fast)
+
+# Local CI replaced GitHub Actions on 2026-12-27. It tests the COMMIT, merged with main, in checkouts
+# of its own; the script's header says why that differs from `make test-fast`, and how to configure it.
+# It does not run the measured batches or the §13 budgets; those stay with `make test`.
+ci: ## Local CI: HEAD merged with main, clean checkout, fast suite on macOS and Linux (Docker)
+	@./scripts/local_ci.sh all
+
+ci-macos: ## The macOS half of `make ci`
+	@./scripts/local_ci.sh macos
+
+ci-linux: ## The Linux half of `make ci`, in Docker
+	@./scripts/local_ci.sh linux
+
+# `make -s print-SWIFT` prints that variable, so a script need not keep its own copy.
+print-%:
+	@echo '$($*)'
 
 # `lint` gates `test-fast` (the command cycle commits run) so a SwiftLint
 # regression fails the same way a test failure does. `--strict` upgrades
@@ -224,7 +243,7 @@ measurement-selftest: ## Guard the shared measurement primitives (corpus scope, 
 
 test-fast: lint measurement-selftest ## SwiftLint + measurement guard + every non-subprocess, non-perf test (~35s)
 	@start=$$(date +%s); \
-	$(SWIFT_TEST) --skip '$(SUBPROCESS_RE)|$(PERF_RE)'; \
+	$(SWIFT_TEST) --skip '$(FAST_SKIP_RE)'; \
 	status=$$?; \
 	elapsed=$$(($$(date +%s) - start)); \
 	if [ $$status -ne 0 ]; then exit $$status; fi; \

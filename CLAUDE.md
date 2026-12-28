@@ -466,7 +466,14 @@ it, and `make test` does not run it.
   This is the opposite constraint to SwiftMarkdownWiki, which needs Xcode's toolchain because the
   swift.org one cannot see SwiftUI cross-import overlay types. On Xcode 26 no single toolchain built
   both; Xcode 27's builds this package too, and whether it builds both is unchecked.
-- **Linux builds and verifies.** CI's `test-linux` job runs the fast suite in `swift:6.4-noble`.
+- **CI is local: run `make ci` before merging, and again if `main` moved since**
+  (`scripts/local_ci.sh`; the GitHub workflow was removed 2026-12-27, so a pull request shows no
+  checks). It tests the COMMIT merged with `main`, never the working tree, in its own clean
+  checkouts with dependencies resolved afresh: the fast suite on macOS, then on Linux in Docker. It
+  fails rather than skips when Docker is not running. Past verdicts are in
+  `~/Library/Caches/swift-infer-ci/history.tsv`. The measured batches and perf stay with `make
+  test`.
+- **Linux builds and verifies.** `make ci-linux` runs the fast suite in `swift:6.4-noble`.
   The four SHA-256 sites import swift-crypto's `Crypto` where CryptoKit is absent (a `.linux`-only
   dependency), and `CrossPlatformHashPinTests` pins the hashes, which are keys. Off Darwin the stub
   unbuffers stdout through `dlsym` (`SeededStubEmitter.unbufferStdoutStatement`): Swift 6 rejects
