@@ -23,8 +23,8 @@ public extension LiftedTestEmitter {
     /// genuinely pure function, so the test is a regression guard that catches
     /// hidden nondeterminism (a global read, dictionary ordering, a clock).
     /// Seed-driven from a lint pure-function candidate, not inferred from the
-    /// signature. Equality keys off the *return* type, so `.approximate` is used
-    /// for floating-point results.
+    /// signature. Equality keys off the *return* type: `.approximate` for a
+    /// floating-point result, `.numeric` for one that holds such numbers.
     ///
     /// One parameter draws a single `value`; two or more draw a tuple, one slot
     /// per parameter from its own generator. Labels are emitted so the call
@@ -79,7 +79,7 @@ public extension LiftedTestEmitter {
     /// A `Double` result compares through `approximatelyEqual`, and this arm wrote the call
     /// without the helper every other caller of `equalityExpression` appends — so a
     /// floating-point determinism stub failed with *cannot find 'approximatelyEqual' in scope*.
-    /// A throwing subject compares `Optional`s strictly and gets no helper.
+    /// A result that holds numbers brings the helpers its own comparison calls (`numericEquality`).
     static func deterministic(
         callee: CalleeReference,
         generators: [String],
@@ -105,6 +105,6 @@ public extension LiftedTestEmitter {
             propertyExpression: agreementProperty(law),
             failureLabel: "\(callee.displaySignature) is not deterministic — same input produced different output"
         )
-        return withApproximateEqualityHelper(stub, kind: law.effectiveEqualityKind)
+        return withEqualityHelpers(stub, kind: law.effectiveEqualityKind)
     }
 }

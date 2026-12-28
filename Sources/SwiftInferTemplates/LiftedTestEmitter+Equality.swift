@@ -43,6 +43,9 @@ extension LiftedTestEmitter {
 
         case .approximate:
             return "approximatelyEqual(\(lhs), \(rhs))"
+
+        case .numeric(let shape):
+            return numericEquality(lhs, rhs, shape: shape)
         }
     }
 
@@ -73,9 +76,17 @@ extension LiftedTestEmitter {
         }
         """
 
-    /// `stub` with the approximate-equality helper appended when the stub uses it.
-    static func withApproximateEqualityHelper(_ stub: String, kind: EqualityKind) -> String {
-        guard kind == .approximate else { return stub }
-        return stub + "\n" + approximateEqualityHelper
+    /// `stub` with the declarations its comparison calls appended.
+    static func withEqualityHelpers(_ stub: String, kind: EqualityKind) -> String {
+        switch kind {
+        case .strict:
+            return stub
+
+        case .approximate:
+            return stub + "\n" + approximateEqualityHelper
+
+        case .numeric(let shape):
+            return stub + "\n" + numericEqualityHelpers(for: shape)
+        }
     }
 }

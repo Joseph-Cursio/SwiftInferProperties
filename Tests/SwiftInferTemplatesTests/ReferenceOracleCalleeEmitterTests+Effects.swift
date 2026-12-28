@@ -130,6 +130,25 @@ extension ReferenceOracleCalleeEmitterTests {
         #expect(scaffold.contains("let arg3 = (Gen.frequency((3.0, Gen<Int>.boundedForArithmetic())"))
     }
 
+    /// A throwing number is compared as an `Optional` in which NaN equals itself (#764), and each
+    /// helper it calls is declared once.
+    @Test func aThrowingNumberBringsItsOwnHelpers() {
+        let scaffold = Self.emit(
+            .init(
+                callee: CalleeReference(bareName: "scale", qualifier: "Geometry", argumentLabels: [nil]),
+                owner: "Geometry", parameters: [Self.parameter(nil, "factor", "Double")],
+                returnTypeText: "Double", isAsync: false, isThrows: true
+            ),
+            ["Double"],
+            equalityKind: .numeric(.optional(.number))
+        )
+        #expect(scaffold.contains("sameOptional((try? Geometry.scale(value)), (try? Geometry.scale_reference(value)))"))
+        for helper in ["sameOptional", "sameNumber"] {
+            #expect(scaffold.components(separatedBy: "nonisolated private func \(helper)<").count == 2)
+        }
+        #expect(scaffold.contains("approximatelyEqual") == false)
+    }
+
     /// L. A floating-point result compares approximately, and the helper is appended exactly once.
     @Test func aFloatingPointResultComparesApproximatelyWithOneHelper() {
         let scaffold = Self.emit(

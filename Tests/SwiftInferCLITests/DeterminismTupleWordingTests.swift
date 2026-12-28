@@ -94,19 +94,16 @@ struct DeterminismTupleWordingTests {
 
     // MARK: - The stub file's law-class line
 
-    @Test func aTupleResultsTautologyLineNamesTheTuple() throws {
-        let line = InteractiveTriage.lawClassLine(for: try Self.law(returnType: "(Double, Double)"))
-        #expect(line.contains("TAUTOLOGY"))
-        #expect(line.contains("(a NaN inside a\n//            collection or tuple, an identity comparison)."))
-    }
-
-    @Test func aNonTupleResultsTautologyLineIsUnchanged() throws {
-        let line = InteractiveTriage.lawClassLine(for: try Self.law(returnType: "[Double]"))
+    /// The line names what `NumericResultShape` can't see into, whatever this result is: a NaN
+    /// inside an array or a tuple no longer fails the law (#764).
+    @Test("the tautology line names where a NaN still fails", arguments: ["[Double]", "(Double, Double)"])
+    func tautologyLine(returnType: String) throws {
+        let line = InteractiveTriage.lawClassLine(for: try Self.law(returnType: returnType))
         #expect(line == """
         // Law class: TAUTOLOGY — true of any pure implementation, so a pass only means no hidden
         //            state showed up in the trials drawn. A failure means either the subject
         //            is not pure, or its result's `==` is not reflexive (a NaN inside a
-        //            collection, an identity comparison).
+        //            struct, enum, set, dictionary key or type alias, an identity comparison).
 
         """)
     }
