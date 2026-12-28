@@ -141,10 +141,8 @@ extension StrategistDispatchEmitter {
     /// enum-payload, tuple and composite carriers at once — and reaches a
     /// strategy added later without being told about it.
     ///
-    /// A recursive carrier is excluded for free: its expression is
-    /// `__genNode(3)`, which contains no leaf generator, so this returns `nil`
-    /// and the sentinel stands. The helper *declaration* does contain them and is
-    /// deliberately not swept — it is emitted once and shared with Pass 1.
+    /// A recursive carrier's expression is a call, `__genNode(4)`, which contains no leaf
+    /// generator. Its leaves are in the helper it calls, so `edgeRecipe` sweeps a copy of that.
     ///
     /// ## Every eligible leaf at once, not one at a time
     ///
@@ -190,16 +188,39 @@ extension StrategistDispatchEmitter {
                 declarations: []
             )
         }
-        guard let swept = boundarySweep(recipe.expression) else { return nil }
+        let swept = boundarySweep(recipe.expression)
+        let helpers = boundaryHelpers(from: recipe.declarations)
+        guard swept != nil || !helpers.isEmpty else { return nil }
         return GeneratorRecipe(
-            expression: swept,
+            expression: helpers.isEmpty
+                ? swept ?? recipe.expression
+                : callingBoundaryHelpers(swept ?? recipe.expression, of: recipe.declarations),
             carrierTypeName: carrier,
             // The default recipe's imports verbatim: a leaf this sweep leaves
             // alone may name a module (`Foundation` for a `Date`) that a
             // recomposed import list would not carry.
             imports: recipe.imports,
-            declarations: []
+            declarations: helpers
         )
+    }
+
+    /// Copies of the recursive helpers in `declarations` that draw their leaves from the
+    /// boundary sets, or none when no leaf in them has one.
+    ///
+    /// Copies, because Pass 1 calls the originals, and its verdict is about the ordinary
+    /// domain. All of them, because a helper with no such leaf may call one that has. Each has
+    /// a name of its own, `__boundaryGenNode`, so that a composer that uses the recipe writes a
+    /// different body for Pass 2: `edgePassSection` tells by that.
+    static func boundaryHelpers(from declarations: [String]) -> [String] {
+        guard declarations.contains(where: { boundarySweep($0) != nil }) else { return [] }
+        return declarations.map { callingBoundaryHelpers(boundarySweep($0) ?? $0, of: declarations) }
+    }
+
+    /// `code` with each function of `declarations` named as its boundary copy is.
+    private static func callingBoundaryHelpers(_ code: String, of declarations: [String]) -> String {
+        declarations.compactMap(RecursiveHelpers.name).reduce(code) { text, name in
+            text.replacingOccurrences(of: "\(name)(", with: "__boundaryG\(name.dropFirst(3))(")
+        }
     }
 
     /// Pass 2 for `inputs`, or the zero-trial sentinel when this carrier has no
@@ -224,7 +245,7 @@ extension StrategistDispatchEmitter {
         guard try body != defaultPassSection(inputs: inputs, recipe: recipe) else {
             return edgeSentinelSection()
         }
-        return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
+        return edgePassBody(fromDefaultBody: body, helpers: edge.declarations) ?? edgeSentinelSection()
     }
 
     /// Pass 2 for a law that draws one value per parameter (`usesPerParameterOperands`), or `nil`
@@ -234,14 +255,15 @@ extension StrategistDispatchEmitter {
     /// with none stays ordinary, the mixed-magnitude mitigation `boundarySweep` documents. With no
     /// parameter swapped at all, the zero-trial sentinel says no boundary pass ran.
     private static func perParameterEdgePassSection(inputs: Inputs, recipe: GeneratorRecipe) throws -> String? {
-        let totalityLaws = [TemplateName.predicate.rawValue, TemplateName.documentedRange.rawValue]
-        guard totalityLaws.contains(inputs.template), usesPerParameterOperands(inputs) else { return nil }
+        guard drawsPerParameter(inputs) else { return nil }
         let operands = try totalityOperands(inputs: inputs, recipe: recipe, leafRecipe: edgeRecipe(from:))
         guard operands.substitutedLeafCount > 0 else { return edgeSentinelSection() }
         let body = inputs.template == TemplateName.predicate.rawValue
             ? predicateBody(inputs: inputs, carrierName: recipe.carrierTypeName, operands: operands)
             : try documentedRangeBody(inputs: inputs, operands: operands)
-        return edgePassBody(fromDefaultBody: body) ?? edgeSentinelSection()
+        // `emit` declared the ordinary ones above Pass 1.
+        let helpers = operands.helpers.filter { !recipe.declarations.contains($0) }
+        return edgePassBody(fromDefaultBody: body, helpers: helpers) ?? edgeSentinelSection()
     }
 
     /// Rewrite a composed default-pass body into the edge pass.
@@ -254,13 +276,15 @@ extension StrategistDispatchEmitter {
     /// Each boundary generator the body uses is bound once, by name, at the top of the pass.
     /// Written out at every leaf of a large nested struct, they took the compiler past its
     /// type-checking limit, and a stub that doesn't build loses Pass 1's verdict too.
-    static func edgePassBody(fromDefaultBody body: String) -> String? {
+    ///
+    /// - Parameter helpers: the boundary copies of recursive helpers that `body` calls.
+    static func edgePassBody(fromDefaultBody body: String, helpers: [String] = []) -> String? {
         guard body.contains("VERIFY_DEFAULT_") else { return nil }
         // The composers open with `// --- Pass 1: default … ---`. Reusing the
         // body verbatim carried that header inside Pass 2, so the emitted
         // workdir told a reader the boundary pass was the default one. Only the
         // banner is rewritten; the markers below are the parser's contract.
-        var renamed = body
+        var renamed = (helpers + [body]).joined(separator: "\n\n")
             .replacingOccurrences(of: "VERIFY_DEFAULT_", with: "VERIFY_EDGE_")
             .replacingOccurrences(of: "// --- Pass 1: default", with: "// --- Pass 2: boundary")
         var boundaryGenerators: [String] = []
