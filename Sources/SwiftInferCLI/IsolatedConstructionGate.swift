@@ -69,15 +69,19 @@ enum IsolatedConstructionGate {
     /// Why `stub` cannot compile because of an isolated construction in its sample closure, or
     /// `nil`.
     ///
-    /// - Parameter isolation: the default isolation of the target declaring a file — injected so
-    ///   the gate can be tested without a manifest; the accept path passes `TargetIsolation`.
+    /// - Parameters:
+    ///   - helpers: the functions the sample closure calls for types that contain themselves. They
+    ///     build their type in there, so the closure alone would not show it.
+    ///   - isolation: the default isolation of the target declaring a file — injected so
+    ///     the gate can be tested without a manifest; the accept path passes `TargetIsolation`.
     static func declineReason(
         stub: String,
         facts: [String: Fact],
+        helpers: String = "",
         isolation: (String) -> String? = TargetIsolation.defaultIsolation(forFile:)
     ) -> String? {
         guard !facts.isEmpty, let sample = sampleClosure(in: stub) else { return nil }
-        for name in constructedTypeNames(in: sample) {
+        for name in constructedTypeNames(in: sample + "\n" + helpers) {
             guard let fact = facts[name], !fact.optsOut,
                   let actor = fact.declaredGlobalActor ?? isolation(fact.file).flatMap(globalActor) else {
                 continue

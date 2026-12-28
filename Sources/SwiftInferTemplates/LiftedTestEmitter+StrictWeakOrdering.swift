@@ -59,8 +59,12 @@ extension LiftedTestEmitter {
     /// to `CollisionBias.alphabet`, the small key universe the template's own recipe uses. `Bool` is
     /// already dense. A leaf spelled any other way is left alone — the rewrite only narrows what it
     /// recognises, the same posture as the kit suites' `boundingNumerics`.
+    ///
+    /// A type that contains itself is drawn by a function, `__genNode(4)`, whose leaves are not in
+    /// `expression`. The call becomes `__denseGenNode(4)`, and the function's own text, given to this
+    /// same rewrite, becomes the declaration of that copy.
     public static func tieDense(_ expression: String) -> String {
-        tieDenseLeaves.reduce(expression) { shaped, leaf in
+        tieDenseLeaves.reduce(expression.replacingOccurrences(of: "__gen", with: "__denseGen")) { shaped, leaf in
             shaped.replacingOccurrences(of: leaf.wide, with: leaf.dense)
         }
     }

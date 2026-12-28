@@ -61,7 +61,8 @@ extension InteractiveTriage {
         fileName: String? = nil,
         carrierImports: CarrierImports? = nil,
         sourceModules: SourceModuleResolver? = nil,
-        packageRoot: URL? = nil
+        packageRoot: URL? = nil,
+        recursiveHelpers: String = ""
     ) -> String {
         let location = suggestion.evidence.first?.location
         // Import the module under test so the generated file compiles drop-in.
@@ -131,11 +132,13 @@ extension InteractiveTriage {
             stub,
             suiteName: Self.suiteName(forStubFileName: suiteKey)
         )
+        // Above the suite and outside it: the generators the suite holds as statics call them.
+        let helpers = recursiveHelpers.isEmpty ? "" : "\n\(recursiveHelpers)\n\n"
         let header = Self.provenanceLines(for: suggestion, packageRoot: packageRoot).joined(separator: "\n")
         return GeneratedFileLayout.laidOut("""
         \(header)
         \(Self.lawClassLine(for: suggestion, isScaffold: Self.isScaffold(stub)))\(reachLines)\(accessLine)
-        \(imports)\(unresolvedModuleNote)\(Self.suiteTraitLine(for: stub))\(namespacedStub)
+        \(imports)\(unresolvedModuleNote)\(helpers)\(Self.suiteTraitLine(for: stub))\(namespacedStub)
         """)
     }
 
