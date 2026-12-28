@@ -182,10 +182,27 @@ told about it. Textual substitution is safe here for the same reason the
 `VERIFY_DEFAULT_` → `VERIFY_EDGE_` relabel is: a closed vocabulary. A test pins
 that no key is a substring of another (`Gen<Int>.int()` vs `Gen<Int8>.int8()`).
 
-A recursive carrier falls out excluded for free — its expression is
-`__genNode(3)`, which holds no leaf generator. Its helper *declaration* does, and
-is deliberately not swept: it is emitted once and shared with Pass 1, so
-sweeping it would move the domain the **verdict** was taken over.
+A recursive carrier's expression is a call, `__genNode(4)`, which holds no leaf
+generator. Its helper *declaration* does, but Pass 1 calls that one, and sweeping
+it would move the domain the **verdict** was taken over. So recursive carriers
+kept the sentinel.
+
+**Since 2026-12-27 they have a boundary pass too.** `edgeRecipe` puts swept
+copies of the helpers inside Pass 2, under names of their own
+(`__boundaryGenNode`), and the copies call each other. What forced it is the
+SwiftPropertyLaws release after 4.16.0. There, types that contain each other,
+such as a `Person` with teams and a `Team` with members, get a function each, and
+`GeneratorResolver.isRecursive` is true for all of them. Without the copies, every
+such type would have lost the boundary pass it had. A type that only *holds* a
+recursive one now draws boundary values inside that one as well. Pass 1 draws the
+same values as before. A law that breaks or crashes at a boundary value inside a
+recursive type, which nothing tried before, now says so in Pass 2's report.
+
+**A timeout in Pass 2 still loses Pass 1's verdict**, for every carrier. A crash
+does not (`verdictSurvivingTrappedEdgePass`), but a run that is stopped after 300
+seconds is reported as `measured-error` whatever it printed. Recursive carriers
+can now meet this, because they run a second pass. With SwiftPropertyLaws 4.16.0 a
+type with two lists of itself comes near the limit at 1,000 trials.
 
 ### Measured (A/B, two release binaries, same afternoon, same index)
 

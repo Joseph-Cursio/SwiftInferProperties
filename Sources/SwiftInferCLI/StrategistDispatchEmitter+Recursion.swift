@@ -51,7 +51,8 @@ extension StrategistDispatchEmitter {
     /// carrying it does **not** survive the strategy layer — a nested type's
     /// declaration is flattened away the moment it becomes a
     /// `MemberSpec.generatorExpression` string. So ask the resolver what it
-    /// built rather than trying to recover it from the rendered expression.
+    /// built rather than trying to recover it from the rendered expression, and
+    /// keep the ones the recipe calls.
     static func withRecursiveHelpers(
         _ recipe: GeneratorRecipe,
         resolver: GeneratorResolver?,
@@ -69,7 +70,9 @@ extension StrategistDispatchEmitter {
             expression: expression,
             carrierTypeName: recipe.carrierTypeName,
             imports: recipe.imports,
-            declarations: resolver.supportingDeclarations
+            declarations: RecursiveHelpers.needed(
+                by: [expression], from: resolver.supportingDeclarations
+            )
         )
     }
 }
