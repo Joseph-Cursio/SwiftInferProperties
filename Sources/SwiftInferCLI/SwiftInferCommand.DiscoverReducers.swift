@@ -190,6 +190,8 @@ public extension SwiftInferCommand {
                         + "signature:\(candidate.signatureShape.rawValue)  "
                         + "carrier:\(candidate.carrierKind.rawValue)  "
                         + "state:\(candidate.stateTypeName)  action:\(candidate.actionTypeName)"
+                        + (candidate.defaultedArguments.isEmpty
+                            ? "" : "  defaults:(\(candidate.defaultedArguments.joined(separator: ", ")))")
                 )
                 lines.append(contentsOf: renderReducerInteractionCandidates(candidate))
             }

@@ -186,6 +186,16 @@ public enum VerifyInteractionPipeline {
         candidates: [ReducerCandidate],
         pinRaw: String?
     ) throws -> ReducerCandidate {
+        // A reducer called with defaults is chosen only when no two-parameter one fits, so it never
+        // makes a pin ambiguous, or a pin necessary, that wasn't.
+        let twoParameter = candidates.filter(\.defaultedArguments.isEmpty)
+        if !twoParameter.isEmpty, twoParameter.count < candidates.count {
+            do {
+                return try resolveCandidate(candidates: twoParameter, pinRaw: pinRaw)
+            } catch VerifyInteractionError.noMatchingReducer {
+                // The pin may name one of the others.
+            }
+        }
         if let pinRaw {
             // Cycle 117 — prefer an exact qualified-name match before the
             // lenient `(functionName, optional typeName)` pin match. A
@@ -310,7 +320,7 @@ public enum VerifyInteractionPipeline {
             "swift-infer verify-interaction — V2.0 M3.E + M8.B + M8.C:",
             "  Reducer: \(candidate.qualifiedName)",
             "  Carrier: \(candidate.carrierKind.rawValue)",
-            "  Signature: \(candidate.signatureShape.rawValue)",
+            "  Signature: \(candidate.signatureDescription)",
             "  Purity: \(candidate.purity.rawValue)",
             "  State: \(candidate.stateTypeName)",
             "  Action: \(candidate.actionTypeName)",

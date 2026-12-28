@@ -203,13 +203,9 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             )
         }
 
-        let parameters = node.signature.parameterClause.parameters
-        guard parameters.count == 2 else { return nil }
-
-        let first = parameters[parameters.startIndex]
-        let second = parameters[parameters.index(after: parameters.startIndex)]
-        let firstRaw = first.type.trimmedDescription
-        let secondRaw = second.type.trimmedDescription
+        guard let parameters = ReducerDiscoverer.callParameters(of: node) else { return nil }
+        let firstRaw = parameters.first.type.trimmedDescription
+        let secondRaw = parameters.second.type.trimmedDescription
         let returnRaw = node.signature.returnClause?.type.trimmedDescription ?? "Void"
         let returnType = returnRaw.trimmingCharacters(in: .whitespaces)
 
@@ -308,7 +304,8 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             // Third EffectAnnotationParser use (after FunctionSummary and
             // ViewModelAction) — the claim under which the pipeline admits
             // an async candidate instead of rejecting `.asyncReducer`.
-            isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node)
+            isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
+            defaultedArguments: ReducerDiscoverer.callParameters(of: node)?.defaults ?? []
         )
     }
 }
@@ -364,7 +361,7 @@ public enum ReducerDiscoverer {
     /// this source alone.
     public static func discover(source: String, file: String) -> [ReducerCandidate] {
         let scan = scan(source: source, file: file)
-        return scan.resolvingActionTypes(in: scan.declaredTypes)
+        return admittingDefaulted(scan.resolvingActionTypes(in: scan.declaredTypes))
     }
 
     static func scan(source: String, file: String) -> ReducerFileScan {
@@ -392,6 +389,6 @@ public enum ReducerDiscoverer {
             scan(source: try String(contentsOf: fileURL, encoding: .utf8), file: fileURL.path)
         }
         let universe = DeclaredTypeIndex(merging: scans.map(\.declaredTypes))
-        return scans.flatMap { $0.resolvingActionTypes(in: universe) }
+        return admittingDefaulted(scans.flatMap { $0.resolvingActionTypes(in: universe) })
     }
 }

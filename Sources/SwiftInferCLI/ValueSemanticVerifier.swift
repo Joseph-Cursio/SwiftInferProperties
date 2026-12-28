@@ -52,11 +52,15 @@ public enum ValueSemanticVerifier {
     // MARK: - Jobs
 
     /// A unit of verification work — a pre-emitted stub, or a skip reason.
-    private struct VerifyJob {
+    struct VerifyJob {
         let typeName: String
         let location: SourceLocation
         let stub: String?
         let notVerifiableReason: String?
+        /// The calls in `stub` that pass a method's defaults (`append(more: [])`).
+        let defaultedCalls: [String]
+        /// `stub` without those calls; `nil` when they are all it has.
+        let stubWithoutDefaults: String?
     }
 
     /// Discover value-semantics (struct) + defensive-copy (class) candidates and
@@ -83,18 +87,16 @@ public enum ValueSemanticVerifier {
         moduleName: String,
         testable: Bool
     ) -> VerifyJob {
-        let stub = ValueSemanticStubEmitter
-            .inputs(for: candidate, moduleName: moduleName, testable: testable)
-            .map(ValueSemanticStubEmitter.emit)
         let reason = candidate.equatability != .equatable
-            ? "not Equatable (the copy-mutate-compare law compares instances with ==)"
-            : "no payload-free mutation method to drive"
-        return VerifyJob(
-            typeName: candidate.typeName,
-            location: candidate.location,
-            stub: stub,
-            notVerifiableReason: stub == nil ? reason : nil
-        )
+            ? "not Equatable (the copy-mutate-compare law compares instances with ==)" : nil
+        return job(
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason
+        ) { passingDefaults in
+            ValueSemanticStubEmitter.inputs(
+                for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
+            )
+            .map(ValueSemanticStubEmitter.emit)
+        }
     }
 
     private static func defensiveCopyJob(
@@ -102,18 +104,16 @@ public enum ValueSemanticVerifier {
         moduleName: String,
         testable: Bool
     ) -> VerifyJob {
-        let stub = DefensiveCopyStubEmitter
-            .inputs(for: candidate, moduleName: moduleName, testable: testable)
-            .map(DefensiveCopyStubEmitter.emit)
         let reason = candidate.equatability != .equatable
-            ? "not Equatable (the defensive-copy law compares instances with ==)"
-            : "no payload-free mutation method to drive"
-        return VerifyJob(
-            typeName: candidate.typeName,
-            location: candidate.location,
-            stub: stub,
-            notVerifiableReason: stub == nil ? reason : nil
-        )
+            ? "not Equatable (the defensive-copy law compares instances with ==)" : nil
+        return job(
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason
+        ) { passingDefaults in
+            DefensiveCopyStubEmitter.inputs(
+                for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
+            )
+            .map(DefensiveCopyStubEmitter.emit)
+        }
     }
 
     private static func stableIdentityJob(
@@ -121,14 +121,36 @@ public enum ValueSemanticVerifier {
         moduleName: String,
         testable: Bool
     ) -> VerifyJob {
-        let stub = StableIdentityStubEmitter
-            .inputs(for: candidate, moduleName: moduleName, testable: testable)
+        job(
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: nil
+        ) { passingDefaults in
+            StableIdentityStubEmitter.inputs(
+                for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
+            )
             .map(StableIdentityStubEmitter.emit)
+        }
+    }
+
+    /// The job for one candidate. `emit` writes its stub, with or without the calls that pass defaults.
+    static func job(
+        _ typeName: String,
+        at location: SourceLocation,
+        surface: [MutationMethod],
+        gateReason: String?,
+        emit: (_ passingDefaults: Bool) -> String?
+    ) -> VerifyJob {
+        let stub = emit(true)
+        let defaultedCalls = surface.calls(passingDefaults: true)
+            .filter { $0.parameterCount > 0 }
+            .map { "\($0.name)(\($0.arguments ?? ""))" }
         return VerifyJob(
-            typeName: candidate.typeName,
-            location: candidate.location,
+            typeName: typeName,
+            location: location,
             stub: stub,
-            notVerifiableReason: stub == nil ? "no payload-free mutation method to drive" : nil
+            notVerifiableReason: stub == nil
+                ? gateReason ?? "no mutation method the verifier can call without making up an argument" : nil,
+            defaultedCalls: defaultedCalls,
+            stubWithoutDefaults: defaultedCalls.isEmpty ? nil : emit(false)
         )
     }
 
@@ -144,23 +166,47 @@ public enum ValueSemanticVerifier {
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try manifest.write(to: workdir.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         let mainFile = sources.appendingPathComponent("main.swift")
-        return jobs.map { classify($0, workdir: workdir, mainFile: mainFile) }
+        return jobs.map { job in
+            classify(job) { measure($0, workdir: workdir, mainFile: mainFile) }
+        }
     }
 
-    private static func classify(_ job: VerifyJob, workdir: URL, mainFile: URL) -> ValueSemanticVerifyResult {
+    /// Runs `job`'s stub through `measure`. Whether a call that passes defaults compiles can't always be
+    /// told from the source (`private`, `@_spi`, an actor), and it may trap on an empty value. Then the
+    /// type is measured again without such calls, so they never cost it a verdict.
+    static func classify(
+        _ job: VerifyJob,
+        measure: (String) -> ValueSemanticVerifyResult.Status
+    ) -> ValueSemanticVerifyResult {
         guard let stub = job.stub else {
             return result(job, .notVerifiable(reason: job.notVerifiableReason ?? "not verify-ready"))
         }
+        let status = measure(stub)
+        guard !job.defaultedCalls.isEmpty else { return result(job, status) }
+        let calls = job.defaultedCalls.map { "`\($0)`" }.joined(separator: ", ")
+        switch status {
+        case .confirmedLeak, .verifiedSafe, .notVerifiable:
+            return result(job, status, note: "with default arguments only: \(calls)")
+
+        case .buildFailed(let detail), .error(let detail):
+            guard let without = job.stubWithoutDefaults else {
+                let reason = "the check failed with its only mutation calls, \(calls): \(detail)"
+                return result(job, .notVerifiable(reason: reason))
+            }
+            return result(job, measure(without), note: "left out, because the check failed with them: \(calls)")
+        }
+    }
+
+    private static func measure(_ stub: String, workdir: URL, mainFile: URL) -> ValueSemanticVerifyResult.Status {
         do {
             try StubMarkers.onOwnLines(stub).write(to: mainFile, atomically: true, encoding: .utf8)
             let build = try VerifierSubprocess.runSwiftBuild(workdir: workdir)
             guard build.exitCode == 0 else {
-                return result(job, .buildFailed(detail: excerpt(build.stderr)))
+                return .buildFailed(detail: excerpt(build.stderr))
             }
-            let outcome = VerifyResultParser.parse(try VerifierSubprocess.runVerifierBinary(workdir: workdir))
-            return result(job, status(from: outcome))
+            return status(from: VerifyResultParser.parse(try VerifierSubprocess.runVerifierBinary(workdir: workdir)))
         } catch {
-            return result(job, .error(reason: "\(error)"))
+            return .error(reason: "\(error)")
         }
     }
 
@@ -179,9 +225,10 @@ public enum ValueSemanticVerifier {
 
     private static func result(
         _ job: VerifyJob,
-        _ status: ValueSemanticVerifyResult.Status
+        _ status: ValueSemanticVerifyResult.Status,
+        note: String? = nil
     ) -> ValueSemanticVerifyResult {
-        ValueSemanticVerifyResult(typeName: job.typeName, location: job.location, status: status)
+        ValueSemanticVerifyResult(typeName: job.typeName, location: job.location, status: status, note: note)
     }
 
     private static func excerpt(_ stderr: String) -> String {

@@ -164,6 +164,17 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
     /// default so persisted candidates from before this field keep loading.
     public var isClockDeterministic: Bool
 
+    /// The arguments beyond State and Action (`log: false`): each passes a parameter's default, so a
+    /// verdict covers the reducer at those defaults only. Empty for a two-parameter reducer, a TCA
+    /// closure and records from before this field.
+    public var defaultedArguments: [String]
+
+    /// The matched shape, with any default the call passes.
+    public var signatureDescription: String {
+        guard !defaultedArguments.isEmpty else { return signatureShape.rawValue }
+        return "\(signatureShape.rawValue), called with `\(defaultedArguments.joined(separator: ", "))`"
+    }
+
     public init(
         location: String,
         enclosingTypeName: String?,
@@ -179,7 +190,8 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         stateFields: [StateFieldInfo] = [],
         isAsync: Bool = false,
         isClockDeterministic: Bool = false,
-        actionTypeKind: ActionTypeKind = .unresolved
+        actionTypeKind: ActionTypeKind = .unresolved,
+        defaultedArguments: [String] = []
     ) {
         self.location = location
         self.enclosingTypeName = enclosingTypeName
@@ -196,6 +208,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         self.isAsync = isAsync
         self.isClockDeterministic = isClockDeterministic
         self.actionTypeKind = actionTypeKind
+        self.defaultedArguments = defaultedArguments
     }
 
     /// Item 2 slice 3 — a copy of this candidate with its `actionCases`
@@ -268,6 +281,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         case isAsync
         case isClockDeterministic
         case actionTypeKind
+        case defaultedArguments
     }
 
     public init(from decoder: Decoder) throws {
@@ -319,6 +333,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
             ActionTypeKind.self,
             forKey: .actionTypeKind
         ) ?? .unresolved
+        self.defaultedArguments = try container.decodeIfPresent([String].self, forKey: .defaultedArguments) ?? []
     }
 }
 

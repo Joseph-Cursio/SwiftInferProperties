@@ -10,6 +10,10 @@ public struct ValueSemanticVerifyResult: Equatable, Sendable {
     public let location: SourceLocation
     public let status: Status
 
+    /// What the verdict doesn't cover, printed beside it: the calls made with default
+    /// arguments only, or left out because they failed.
+    public let note: String?
+
     public enum Status: Equatable, Sendable {
         /// Measured `defaultFails` — the type leaks. `repro` is the kit's
         /// already-shrunk minimal reproduction (from `VERIFY_DEFAULT_INPUT`).
@@ -17,7 +21,7 @@ public struct ValueSemanticVerifyResult: Equatable, Sendable {
         /// Measured `bothPass` — the copy-mutate-compare law holds.
         case verifiedSafe
         /// Recognized but not verify-ready (gated before building): non-`Equatable`
-        /// or no payload-free mutation method.
+        /// or no mutation method the verifier can call.
         case notVerifiable(reason: String)
         /// The verifier didn't compile — commonly the self-contained-packaging
         /// limitation (non-`public` types / external dependencies).
@@ -26,10 +30,11 @@ public struct ValueSemanticVerifyResult: Equatable, Sendable {
         case error(reason: String)
     }
 
-    public init(typeName: String, location: SourceLocation, status: Status) {
+    public init(typeName: String, location: SourceLocation, status: Status, note: String? = nil) {
         self.typeName = typeName
         self.location = location
         self.status = status
+        self.note = note
     }
 
     /// `true` for a confirmed leak — used by the `--fail-on-leak` CI gate.

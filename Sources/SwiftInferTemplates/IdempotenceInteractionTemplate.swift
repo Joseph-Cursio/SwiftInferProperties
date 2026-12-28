@@ -70,7 +70,7 @@ public enum IdempotenceInteractionTemplate: InteractionTemplateFamily {
         return [
             "Action case `.\(witness.actionCaseName)` matches an "
                 + "idempotent-action pattern: \(patternDescription).",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)).",
+            "Reducer-shaped signature (\(candidate.signatureDescription)).",
         ]
     }
 

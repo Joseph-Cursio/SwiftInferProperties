@@ -216,7 +216,8 @@ extension SwiftInferCommand.Discover {
                     internalName: parameter.internalName,
                     typeText: spelled(parameter.typeText),
                     isInout: parameter.isInout,
-                    hasDefault: parameter.hasDefault
+                    hasDefault: parameter.hasDefault,
+                    defaultArgument: parameter.defaultArgument
                 )
             },
             returnTypeText: spelled(plan.returnTypeText),

@@ -38,14 +38,18 @@ public struct MutationMethod: Sendable, Equatable {
     /// be `mutating` to mutate a *referenced* object).
     public let isMutating: Bool
 
-    /// Parameter count — a payload-free mutation (0) is directly drivable;
-    /// payload-bearing mutations need value generation (a later slice).
+    /// Parameters declared, defaulted ones included.
     public let parameterCount: Int
 
-    public init(name: String, isMutating: Bool, parameterCount: Int) {
+    /// The arguments a verifier calls it with: none for a payload-free mutation, or its defaults written
+    /// out (`strict: false`). `nil` when it can't be called without generating a value (a later slice).
+    public let arguments: String?
+
+    public init(name: String, isMutating: Bool, parameterCount: Int, arguments: String? = nil) {
         self.name = name
         self.isMutating = isMutating
         self.parameterCount = parameterCount
+        self.arguments = parameterCount == 0 ? "" : arguments
     }
 }
 

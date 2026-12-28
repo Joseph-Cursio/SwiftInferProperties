@@ -3,10 +3,10 @@ import SwiftInferCore
 /// PROTOTYPE — emits a verifier that checks an identity-stability candidate
 /// against the kit's `checkStableIdentityPropertyLaws`. Retroactively conforms
 /// the imported class to `StableIdentity` (`Mutation`/`apply` derived from the
-/// payload-free mutation surface, `makeProbe()` = `Type()`) and drives the
+/// callable mutation surface, `makeProbe()` = `Type()`) and drives the
 /// mutations, asserting `hashValue` / equality stay invariant.
 ///
-/// Gate (returns `nil`): no payload-free mutation method. `Equatable`/`Hashable`
+/// Gate (returns `nil`): no mutation method to call. `Equatable`/`Hashable`
 /// is guaranteed by discovery (only `Hashable` classes are candidates). Uses
 /// CONCRETE type names, not `Self` (a final-class witness with the concrete type
 /// satisfies the `Self` requirements; `Self` in a class parameter is a
@@ -18,26 +18,40 @@ public enum StableIdentityStubEmitter {
         public let mutationMethods: [String]
         public let moduleName: String
         public let testable: Bool
+        /// The arguments of the methods that take any, by name: their defaults (`strict: false`).
+        public let defaultArguments: [String: String]
 
-        public init(typeName: String, mutationMethods: [String], moduleName: String, testable: Bool = false) {
+        public init(
+            typeName: String,
+            mutationMethods: [String],
+            moduleName: String,
+            testable: Bool = false,
+            defaultArguments: [String: String] = [:]
+        ) {
             self.typeName = typeName
             self.mutationMethods = mutationMethods
             self.moduleName = moduleName
             self.testable = testable
+            self.defaultArguments = defaultArguments
         }
     }
 
-    /// Emitter inputs for `candidate`'s zero-argument mutators, or `nil` when it has none.
+    /// Emitter inputs for `candidate`'s callable mutators, or `nil` when it has none.
     public static func inputs(
         for candidate: StableIdentityCandidate,
         moduleName: String,
-        testable: Bool = false
+        testable: Bool = false,
+        passingDefaults: Bool = true
     ) -> Inputs? {
-        let methods = candidate.mutationSurface.filter { $0.parameterCount == 0 }.map(\.name)
-        var seen: Set<String> = []
-        let cases = methods.filter { seen.insert($0).inserted }
-        guard !cases.isEmpty else { return nil }
-        return Inputs(typeName: candidate.typeName, mutationMethods: cases, moduleName: moduleName, testable: testable)
+        let calls = candidate.mutationSurface.calls(passingDefaults: passingDefaults)
+        guard !calls.isEmpty else { return nil }
+        return Inputs(
+            typeName: candidate.typeName,
+            mutationMethods: calls.map(\.name),
+            moduleName: moduleName,
+            testable: testable,
+            defaultArguments: calls.defaultArguments
+        )
     }
 
     /// The `StableIdentity` verifier `main.swift` for `inputs`.
@@ -46,7 +60,7 @@ public enum StableIdentityStubEmitter {
             .map { "        case \($0)" }
             .joined(separator: "\n")
         let applyArms = inputs.mutationMethods
-            .map { "        case .\($0): target.\($0)()" }
+            .map { "        case .\($0): target.\($0)(\(inputs.defaultArguments[$0] ?? ""))" }
             .joined(separator: "\n")
         return """
         // PROTOTYPE — auto-generated StableIdentity verifier. DO NOT EDIT.

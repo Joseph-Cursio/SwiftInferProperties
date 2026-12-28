@@ -38,17 +38,23 @@ public struct Parameter: Sendable, Equatable {
     /// hand-built `Parameter`s across the test suites — compiles unchanged.
     public let hasDefault: Bool
 
+    /// The argument that passes the default explicitly, label included (`strict: false`). `nil` when
+    /// there is no default, or it isn't a literal a caller can write.
+    public let defaultArgument: String?
+
     public init(
         label: String?,
         internalName: String,
         typeText: String,
         isInout: Bool,
-        hasDefault: Bool = false
+        hasDefault: Bool = false,
+        defaultArgument: String? = nil
     ) {
         self.label = label
         self.internalName = internalName
         self.typeText = typeText
         self.isInout = isInout
         self.hasDefault = hasDefault
+        self.defaultArgument = defaultArgument
     }
 }

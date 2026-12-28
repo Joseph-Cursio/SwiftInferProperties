@@ -109,20 +109,9 @@ public enum ValueSemanticDiscoverer {
         of typeName: String,
         functions: [FunctionSummary]
     ) -> [MutationMethod] {
-        functions
-            .filter { summary in
-                summary.containingTypeName == typeName
-                    && !summary.isStatic
-                    && (summary.isMutating || returnsVoid(summary.returnTypeText))
-            }
-            .map { summary in
-                MutationMethod(
-                    name: summary.name,
-                    isMutating: summary.isMutating,
-                    parameterCount: summary.parameters.count
-                )
-            }
-            .sorted(by: MutationMethodOrdering.byNameThenParameterCount)
+        MutationMethod.surface(of: typeName, functions: functions) { summary in
+            summary.isMutating || returnsVoid(summary.returnTypeText)
+        }
     }
 
     // MARK: - Text helpers

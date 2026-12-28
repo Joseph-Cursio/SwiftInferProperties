@@ -190,7 +190,7 @@ public enum ActionSequenceStubEmitter {
             stubHeaderMarker,
             "// Reducer: \(inputs.candidate.qualifiedName)",
             "// Carrier: \(inputs.candidate.carrierKind.rawValue)",
-            "// Signature: \(inputs.candidate.signatureShape.rawValue)",
+            "// Signature: \(inputs.candidate.signatureDescription)",
         ]
         if let invariant = inputs.invariant {
             lines.append("// Invariant family: \(invariant.family.rawValue)")
@@ -332,11 +332,15 @@ public enum ActionSequenceStubEmitter {
     /// enclosing type; just `<functionName>` for free functions.
     /// M3.0 assumes static-call posture for methods — instance-method
     /// dispatch (`<Type>().<functionName>(...)`) is deferred.
+    ///
+    /// A reducer with defaulted parameters becomes a closure over the two values every call site
+    /// passes: `({ App.reduce(&$0, $1, log: false) })`.
     static func makeReducerCall(_ candidate: ReducerCandidate) -> String {
-        if let enclosing = candidate.enclosingTypeName {
-            return "\(enclosing).\(candidate.functionName)"
-        }
-        return candidate.functionName
+        let function = candidate.enclosingTypeName.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
+        guard !candidate.defaultedArguments.isEmpty else { return function }
+        let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
+        let arguments = [isInout ? "&$0" : "$0", "$1"] + candidate.defaultedArguments
+        return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments.joined(separator: ", "))) })"
     }
 
     /// The action-generator + (for TCA) reducer-instance setup lines,

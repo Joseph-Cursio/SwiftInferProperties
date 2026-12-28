@@ -36,13 +36,13 @@ public enum ValueSemanticVerifyReport {
             "",
         ]
         appendLeaks(leaks, into: &lines)
-        appendSection("\u{2713}  Verified value-semantic", safe, into: &lines) { _ in nil }
-        appendSection("\u{2298}  Not verifiable", skipped, into: &lines) { status in
-            if case .notVerifiable(let reason) = status { return reason }
+        appendSection("\u{2713}  Verified value-semantic", safe, into: &lines) { $0.note }
+        appendSection("\u{2298}  Not verifiable", skipped, into: &lines) { result in
+            if case .notVerifiable(let reason) = result.status { return reason }
             return nil
         }
-        appendSection("\u{2717}  Build / verify errors", errors, into: &lines) { status in
-            switch status {
+        appendSection("\u{2717}  Build / verify errors", errors, into: &lines) { result in
+            switch result.status {
             case .buildFailed(let detail): return detail
             case .error(let reason): return reason
             default: return nil
@@ -58,7 +58,7 @@ public enum ValueSemanticVerifyReport {
         guard !leaks.isEmpty else { return }
         lines.append("\u{26A0}  CONFIRMED LEAKS (\(leaks.count))")
         for result in leaks {
-            lines.append("  \(origin(result))  \(result.typeName)")
+            lines.append("  \(origin(result))  \(result.typeName)" + (result.note.map { " — \($0)" } ?? ""))
             if case .confirmedLeak(let repro) = result.status {
                 lines.append("      \(VerifyResultRenderer.displayValue(repro))")
             }
@@ -70,12 +70,12 @@ public enum ValueSemanticVerifyReport {
         _ heading: String,
         _ group: [ValueSemanticVerifyResult],
         into lines: inout [String],
-        detail: (ValueSemanticVerifyResult.Status) -> String?
+        detail: (ValueSemanticVerifyResult) -> String?
     ) {
         guard !group.isEmpty else { return }
         lines.append("\(heading) (\(group.count))")
         for result in group {
-            if let note = detail(result.status) {
+            if let note = detail(result) {
                 lines.append("  \(origin(result))  \(result.typeName) — \(note)")
             } else {
                 lines.append("  \(origin(result))  \(result.typeName)")

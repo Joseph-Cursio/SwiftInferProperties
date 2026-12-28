@@ -43,7 +43,7 @@ public enum UnknownActionIsNoOpInteractionTemplate: InteractionTemplateFamily {
             "Reducer (\(candidate.carrierKind.rawValue)) whose Action type "
                 + "'\(candidate.actionTypeName)' \(alphabetEvidence(candidate.actionTypeKind)) — "
                 + "an unrecognised action should hit the default branch and leave State unchanged.",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)); "
+            "Reducer-shaped signature (\(candidate.signatureDescription)); "
                 + "static purity label: \(candidate.purity.rawValue).",
         ]
     }

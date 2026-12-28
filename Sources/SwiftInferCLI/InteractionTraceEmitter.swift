@@ -87,7 +87,7 @@ public enum InteractionTraceEmitter {
             traceHeaderMarker,
             "// Reducer: \(inputs.candidate.qualifiedName)",
             "// Carrier: \(inputs.candidate.carrierKind.rawValue)",
-            "// Signature: \(inputs.candidate.signatureShape.rawValue)",
+            "// Signature: \(inputs.candidate.signatureDescription)",
             "// Purity: \(inputs.candidate.purity.rawValue)",
         ]
         if let failingIndex = inputs.failingSequenceIndex {

@@ -74,16 +74,7 @@ public enum StableIdentityDiscoverer {
         of typeName: String,
         functions: [FunctionSummary]
     ) -> [MutationMethod] {
-        functions
-            .filter { summary in
-                summary.containingTypeName == typeName
-                    && !summary.isStatic
-                    && returnsVoid(summary.returnTypeText)
-            }
-            .map { summary in
-                MutationMethod(name: summary.name, isMutating: false, parameterCount: summary.parameters.count)
-            }
-            .sorted(by: MutationMethodOrdering.byNameThenParameterCount)
+        MutationMethod.surface(of: typeName, functions: functions) { returnsVoid($0.returnTypeText) }
     }
 
     private static func returnsVoid(_ returnTypeText: String?) -> Bool {
