@@ -164,6 +164,9 @@ name-gated template to the entailed set is *"falsifiable by one counterexample i
 Here are three. **Not fixed in this change** — narrowing a curated list withdraws rows and needs
 the same-condition A/B across every survey that the involution gate skipped.
 
+**Fixed 2026-12-28 (#754):** `symbol` is off the list. By then the gate was reached on real code: three
+`CaseIterable` enums in SwiftLintRuleStudioTeam each got the law for an SF Symbol name.
+
 ## 4. Recommendation
 
 1. **Relabel the stage** wherever it is quoted: *nothing proposed* splits into *turned away by the
@@ -174,7 +177,7 @@ the same-condition A/B across every survey that the involution gate skipped.
    and adds zero refutable laws.
 3. **Fix the `(file, symbol)` key** as a correctness defect, with an A/B confirming the 90. **Done 2026-12-23
    (§2.1), on a different corpus, so the 90 itself is still inferred.**
-4. **Remove or narrow `symbol` in `curatedKeyNouns`** (§3.3), with the A/B.
+4. **Remove or narrow `symbol` in `curatedKeyNouns`** (§3.3), with the A/B. **Removed 2026-12-28 (#754).**
 5. **The owed laws of §3.2 are three templates' worth of work for four sites.** Read the unread
    buckets before building any of them — the population may be larger there, or may not exist.
 

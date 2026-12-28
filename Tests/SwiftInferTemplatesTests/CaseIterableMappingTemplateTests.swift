@@ -86,7 +86,7 @@ struct CaseIterableMappingTemplateTests {
 
     @Test(
         "every curated key noun is recognised as a suffix",
-        arguments: ["suppressionKey", "ruleIdentifier", "wireId", "urlSlug", "errorCode", "glyphSymbol"]
+        arguments: ["suppressionKey", "ruleIdentifier", "wireId", "urlSlug", "errorCode"]
     )
     func curatedKeyNounsFire(name: String) {
         let suggestion = CaseIterableMappingTemplate.suggest(
@@ -98,9 +98,10 @@ struct CaseIterableMappingTemplateTests {
     /// `name`-shaped members are excluded on purpose. Two cases sharing a
     /// human-readable label is ordinary code, and this template is admitted to
     /// `roleEntailedTemplates` — where a law that can cry wolf does not belong.
+    /// A `symbol` is a label too: it usually names an icon, which cases may share (#754).
     @Test(
         "label-shaped nouns are NOT treated as identifiers",
-        arguments: ["displayName", "shortName", "categoryTag", "abbreviation"]
+        arguments: ["displayName", "shortName", "categoryTag", "abbreviation", "symbol", "glyphSymbol"]
     )
     func labelNounsDecline(name: String) {
         let suggestion = CaseIterableMappingTemplate.suggest(
