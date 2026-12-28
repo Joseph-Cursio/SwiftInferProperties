@@ -36,7 +36,9 @@ extension SwiftInferCommand.Discover {
             }
             generators.append(generator)
         }
-        let shims = plan.argumentTypes.reduce(into: Set<String>()) { result, spelling in
+        let functions = RecursiveHelpers.needed(by: generators, from: context.projectGenerators?.declarations() ?? [])
+        let drawn = plan.argumentTypes + RecursiveHelpers.drawnTypes(functions)
+        let shims = drawn.reduce(into: Set<String>()) { result, spelling in
             result.formUnion(SendableShim.types(
                 in: spelling,
                 visible: context.testVisibleTypeNames,

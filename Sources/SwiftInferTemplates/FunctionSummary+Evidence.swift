@@ -51,6 +51,7 @@ extension FunctionSummary {
             parameterTypeNames: parameters.map(\.typeText),
             parameterInternalNames: parameters.map(\.internalName),
             qualifiedTypeName: qualifiedContainingTypeName,
+            extendedTypeName: extendedTypeName,
             globalActor: globalActor,
             declaresNonisolated: declaresNonisolated,
             genericParameters: genericParameters,

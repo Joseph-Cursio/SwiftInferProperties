@@ -1,11 +1,28 @@
 import Foundation
 import PropertyLawCore
 import SwiftInferCore
+import SwiftInferTemplates
 
 /// The type spellings a stub asked a generator for, collected while the stub is built. A class so
 /// the recording closure, which the emitters capture and call, can add to it.
 final class DrawnTypeRecorder {
     private(set) var typeNames: Set<String> = []
+    private let declarations: () -> [String]
+
+    init(declarations: @escaping () -> [String]) {
+        self.declarations = declarations
+    }
+
+    /// The functions that `stub` needs for types that contain themselves, or `""`. Records the types
+    /// they draw, which the stub need not name.
+    ///
+    /// A stub that draws few values, so that some tie, calls a copy of the function that does the same.
+    func recursiveHelpers(for stub: String) -> String {
+        let wide = declarations()
+        let needed = RecursiveHelpers.needed(by: [stub], from: wide + wide.map(LiftedTestEmitter.tieDense))
+        typeNames.formUnion(RecursiveHelpers.drawnTypes(needed))
+        return RecursiveHelpers.fileScope(needed)
+    }
 
     func record(_ typeName: String) {
         typeNames.insert(typeName)
@@ -125,17 +142,17 @@ enum SendableShim {
 
 extension InteractiveTriage {
 
-    /// `customGenerator(for:)`, recording every project type a stub asks it for, so the ones a
+    /// `customGenerators(for:)`, recording every project type a stub asks it for, so the ones a
     /// check will draw can be made `Sendable` in the target's shim file once the stub is written.
     static func recordingGenerator(
         for context: Context,
         suggestion: Suggestion? = nil
     ) -> ((String) -> String?, DrawnTypeRecorder) {
-        let drawn = DrawnTypeRecorder()
         let seeds = context.syntaxCorpus == nil ? nil : suggestion.flatMap(SeedReading.reading)
-        let resolve = customGenerator(for: context, seeds: seeds)
+        let resolve = customGenerators(for: context, seeds: seeds)
+        let drawn = DrawnTypeRecorder(declarations: resolve.declarations)
         let recording: (String) -> String? = { typeName in
-            let generator = resolve(typeName)
+            let generator = resolve.expression(typeName)
             if generator != nil { drawn.record(typeName) }
             return generator
         }

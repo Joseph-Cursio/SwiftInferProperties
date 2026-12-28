@@ -13,13 +13,13 @@ extension InteractiveTriage {
     /// Returns the URL written to (or `nil` when no file was written
     /// — dry-run, unsupported template arm, or extraction failure).
     static func handleAccept(
-        suggestion: Suggestion,
+        suggestion discovered: Suggestion,
         context: Context
     ) throws -> URL? {
         // M11.2 / M13.3 / M16.3 — advisory writeouts dispatched on
         // templateName; hints carried out-of-band on Context (§13 row 4).
-        if suggestion.templateName == "equivalence-class",
-           let kind = context.equivalenceClassHintsByIdentity[suggestion.identity] {
+        if discovered.templateName == "equivalence-class",
+           let kind = context.equivalenceClassHintsByIdentity[discovered.identity] {
             switch kind {
             case .twoClass(let hint):
                 return try writeEquivalenceClassDocument(hint: hint, context: context)
@@ -28,10 +28,11 @@ extension InteractiveTriage {
                 return try writeNClassEquivalenceClassDocument(hint: hint, context: context)
             }
         }
-        if suggestion.templateName == "consumer-producer-chain",
-           let hint = context.consumerProducerChainHintsByIdentity[suggestion.identity] {
+        if discovered.templateName == "consumer-producer-chain",
+           let hint = context.consumerProducerChainHintsByIdentity[discovered.identity] {
             return try writeConsumerProducerChainDocument(hint: hint, context: context)
         }
+        let suggestion = spelledForTestFile(discovered, typeNames: context.typeNames)
         // A whole-module resolver that derives a generator for any project type
         // from its parsed shape (memoized, cycle-guarded). Built per accept; the
         // stub emitter uses it so custom-typed parameters compile without a
@@ -52,7 +53,9 @@ extension InteractiveTriage {
             reportNoStub(for: writable, context: context)
             return nil
         }
-        if withdrawsIsolatedConstruction(stub, context: context) { return nil }
+        // What the stub calls runs in the same places as the stub, so the gate and the notes read both.
+        let helpers = drawn.recursiveHelpers(for: stub)
+        if withdrawsIsolatedConstruction(stub, helpers: helpers, context: context) { return nil }
         let path = stubDestination(for: suggestion, context: context)
         let fileName = path.lastPathComponent
         if context.dryRun {
@@ -66,10 +69,11 @@ extension InteractiveTriage {
             fileName: fileName,
             carrierImports: Self.carrierImports(for: context),
             sourceModules: context.sourceModules,
-            packageRoot: context.packageRoot
+            packageRoot: context.packageRoot,
+            recursiveHelpers: helpers
         )
         try writeStubFile(contents, to: path, for: suggestion, context: context)
-        noteKitFloor(for: stub, context: context)
+        noteKitFloor(for: stub + helpers, context: context)
         try writeSendableShims(for: drawn.typeNames, context: context)
         return path
     }
@@ -109,9 +113,9 @@ extension InteractiveTriage {
     ///
     /// Read from the stub rather than the suggestion, unlike the gates before the emitter: which
     /// initializer a generator calls is only known once the generator has been derived.
-    static func withdrawsIsolatedConstruction(_ stub: String, context: Context) -> Bool {
+    static func withdrawsIsolatedConstruction(_ stub: String, helpers: String, context: Context) -> Bool {
         guard let reason = IsolatedConstructionGate.declineReason(
-            stub: stub, facts: context.isolatedConstructionFacts
+            stub: stub, facts: context.isolatedConstructionFacts, helpers: helpers
         ) else { return false }
         context.diagnostics.writeDiagnostic(
             "note: no stub written — \(reason); decision recorded without writing a file"
@@ -355,7 +359,12 @@ extension InteractiveTriage {
            let mock = suggestion.mockGenerator {
             return LiftedTestEmitter.mockInferredGenerator(mock)
         }
+        // The Codable scaffold stands in for a generator nothing could derive. `discover` looks a type up
+        // as its signature spells it, so it also chose the scaffold for a nested type written `Item`.
         if suggestion.generator.source == .derivedCodableRoundTrip {
+            if let derived = customGenerator?(typeName), !LiftedTestEmitter.isUnresolvedGenerator(derived) {
+                return derived
+            }
             return LiftedTestEmitter.codableRoundTripGenerator(for: typeName)
         }
         // Derive a generator for a custom project type — a memberwise struct, a

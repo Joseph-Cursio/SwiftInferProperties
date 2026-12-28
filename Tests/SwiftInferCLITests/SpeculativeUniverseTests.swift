@@ -18,6 +18,22 @@ struct SpeculativeUniverseTests {
         func writeDiagnostic(_: String) { /* no-op */ }
     }
 
+    /// The accepted test runs the companion laws too, so a patch is recommended only if they held.
+    @Test("a law whose companion failed or was stopped is not recommended", arguments: [
+        (CompanionLawOutcome.Status.held, "defaultTrials=100 edgeTrials=100 edgeSampled=0", true),
+        (.failed, "defaultTrials=100 edgeTrials=100 edgeSampled=0", false),
+        (.held, "defaultTrials=100 edgePass=timed-out", true),
+        (.held, "defaultTrials=100 edgePass=not-reached timedOutIn=C2", false),
+    ])
+    func companionLaws(status: CompanionLawOutcome.Status, detail: String, held: Bool) {
+        var record = SwiftInferCommand.Verify.SurveyRecord(
+            identityHash: "A", templateName: "idempotence", primaryFunctionName: "dedupe", carrier: "[Int]",
+            outcome: .measuredBothPass, outcomeDetail: detail
+        )
+        record.companionLaws = [CompanionLawOutcome(law: "C1", status: status)]
+        #expect(record.companionLawsHeld == held)
+    }
+
     private static func makePackage(_ files: [String: String]) throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("speculative-universe-\(UUID().uuidString)")

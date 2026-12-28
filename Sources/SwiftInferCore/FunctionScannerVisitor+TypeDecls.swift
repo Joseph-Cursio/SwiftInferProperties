@@ -17,9 +17,9 @@ extension FunctionScannerVisitor {
         genericParameterClause: GenericParameterClauseSyntax? = nil,
         isConditionalExtension: Bool = false,
         modifiers: DeclModifierListSyntax? = nil,
-        attributes: AttributeListSyntax? = nil
+        attributes: AttributeListSyntax? = nil,
+        requirementClause: GenericWhereClauseSyntax? = nil
     ) -> TypeDecl {
-        let inheritedTypes = inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
         let position = keywordToken.positionAfterSkippingLeadingTrivia
         let sourceLocation = converter.location(for: position)
         let location = SourceLocation(
@@ -68,7 +68,7 @@ extension FunctionScannerVisitor {
         return TypeDecl(
             name: name,
             kind: kind,
-            inheritedTypes: inheritedTypes,
+            inheritedTypes: Self.inheritedTypes(inheritanceClause, requirementClause),
             location: location,
             hasUserGen: MemberBlockInspector.hasUserGen(in: memberBlock),
             storedMembers: storedMembers,
@@ -93,12 +93,46 @@ extension FunctionScannerVisitor {
             // so only `.notVisibleToTests` answers no.
             isVisibleToTestableImport: modifiers
                 .map { Self.access(of: $0) != .notVisibleToTests } ?? true,
+            isFilePrivate: isFilePrivate(modifiers),
+            isInsideCode: Self.isInsideCode(memberBlock),
+            extendedTypeName: extendedTypeName,
             attributeNames: Self.attributeNames(in: attributes),
             isNonisolated: modifiers.map(Self.declaresNonisolated) ?? false,
             declaresNonisolatedInitializer: memberBlock.members.contains { member in
                 member.decl.as(InitializerDeclSyntax.self).map { Self.declaresNonisolated($0.modifiers) } ?? false
             }
         )
+    }
+
+    /// Whether a declaration with `modifiers`, where the walk is now, can be named in its own file only.
+    private func isFilePrivate(_ modifiers: DeclModifierListSyntax?) -> Bool {
+        modifiers.map { Self.access(of: $0) } == .notVisibleToTests
+            || enclosingTypeAccess.contains { $0.access == .notVisibleToTests }
+    }
+
+    /// What a declaration lists after the colon. `protocol P where Self: Equatable` says the same as
+    /// `protocol P: Equatable`.
+    private static func inheritedTypes(
+        _ clause: InheritanceClauseSyntax?, _ requirements: GenericWhereClauseSyntax?
+    ) -> [String] {
+        let listed = clause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
+        return listed + (requirements?.requirements ?? []).compactMap { entry in
+            guard case let .conformanceRequirement(requirement) = entry.requirement,
+                  requirement.leftType.trimmedDescription == "Self" else { return nil }
+            return requirement.rightType.trimmedDescription
+        }
+    }
+
+    /// Whether `node` is inside an initializer, an accessor or a closure. The bodies of functions are never
+    /// walked.
+    static func isInsideCode(_ node: some SyntaxProtocol) -> Bool {
+        var ancestor = node.parent
+        while let current = ancestor {
+            if current.is(CodeBlockSyntax.self) || current.is(AccessorBlockSyntax.self)
+                || current.is(ClosureExprSyntax.self) { return true }
+            ancestor = current.parent
+        }
+        return false
     }
 
     /// The names `TypeDecl.attributeNames` records: each attribute as written, without `@` or

@@ -37,8 +37,12 @@ enum UnorderedCarrierGate {
     static let comparableRefiners: Set<String> = [
         "Comparable", "Strideable",
         "BinaryInteger", "FixedWidthInteger", "SignedInteger", "UnsignedInteger",
-        "FloatingPoint", "BinaryFloatingPoint", "StringProtocol", "Real",
+        "FloatingPoint", "BinaryFloatingPoint", "StringProtocol", "Real", "InstantProtocol", "DurationProtocol",
     ]
+
+    /// Standard protocols that do not make a type `Comparable`.
+    static let knownNotComparable = UnequatableResultGate.knownNotEquatable
+        .union(UnequatableCarrierGate.equatableRefiners.subtracting(comparableRefiners))
 
     /// Why no `monotonicity` stub can be written, or `nil` when the carrier may be ordered.
     ///
@@ -46,49 +50,35 @@ enum UnorderedCarrierGate {
     /// rule is testable without building one.
     static func declineReason(
         for suggestion: Suggestion,
-        scannedTypeNames: Set<String>,
-        inheritedTypesByName: [String: Set<String>]
+        typeNames: ScannedTypeNames
     ) -> String? {
         guard suggestion.templateName == "monotonicity",
               let evidence = suggestion.evidence.first,
               let carrier = InteractiveTriage.paramType(from: evidence.signature)
         else { return nil }
-        let name = ProtocolCoverageMap.strippingGenericParameters(
-            carrier.trimmingCharacters(in: .whitespaces)
-        )
+        let name = ProtocolCoverageMap.strippingGenericParameters(carrier)
+        let isScanned = typeNames.isDeclared(name)
         // A SwiftSyntax node is the one unscanned family whose answer is known: no node type is
         // `Comparable`. The 2026-09-24 census set aside 11 stubs over `Syntax`, `MemberBlockSyntax`
         // and `…DeclSyntax`, all "is this count monotonic in the node" — a law with no order to
         // state. `ProxyConstruction` already recognises the family by name.
-        if !scannedTypeNames.contains(name), ProxyConstruction.isParserConstructed(name) {
+        if !isScanned, ProxyConstruction.isParserConstructed(name) {
             return "\(evidence.displayName) takes \(carrier), a SwiftSyntax node, which is never "
                 + "Comparable, and 'monotonicity' orders its drawn pair with `<`"
         }
-        guard scannedTypeNames.contains(name),
-              !reachesComparable(name, scannedTypeNames: scannedTypeNames, inheritedTypesByName: inheritedTypesByName)
-        else { return nil }
+        guard isScanned else { return nil }
+        // A nested type is let through when the scan can't tell. See `UnequatableCarrierGate`.
+        switch typeNames.conformance(of: name, to: comparableRefiners, unrelated: knownNotComparable) {
+        case .conforms:
+            return nil
+
+        case .unknown where name.contains("."):
+            return nil
+
+        case .unknown, .doesNot:
+            break
+        }
         return "\(evidence.displayName) takes \(carrier), which no scanned declaration makes "
             + "Comparable, and 'monotonicity' orders its drawn pair with `<`"
-    }
-
-    /// Whether any chain of inheritance clauses from `name` reaches a `Comparable` refiner,
-    /// stepping only through scanned names (see the raw-type note on the type).
-    static func reachesComparable(
-        _ name: String,
-        scannedTypeNames: Set<String>,
-        inheritedTypesByName: [String: Set<String>]
-    ) -> Bool {
-        var seen: Set<String> = []
-        var pending = [name]
-        while let current = pending.popLast() {
-            guard seen.insert(current).inserted else { continue }
-            let inherited = inheritedTypesByName[current] ?? []
-            if !inherited.isDisjoint(with: comparableRefiners) { return true }
-            pending.append(contentsOf: inherited.filter {
-                scannedTypeNames.contains($0)
-                    || (inheritedTypesByName[$0] != nil && ProtocolCoverageMap.stdlibConformances[$0] == nil)
-            })
-        }
-        return false
     }
 }

@@ -80,7 +80,7 @@ extension KitSuiteEmitter {
         return "\n// MARK: - Recursive-carrier generators\n//\n"
             + "// Depth-budgeted, because a recursive type's generator expression cannot\n"
             + "// contain itself. Called by the suites below.\n\n"
-            + declarations.joined(separator: "\n\n")
+            + RecursiveHelpers.fileScope(declarations)
     }
 
     static func header(_ counts: KitSuiteEmitter.Counts) -> String {

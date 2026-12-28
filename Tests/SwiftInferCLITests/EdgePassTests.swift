@@ -285,13 +285,11 @@ struct EdgePassTests {
     }
 
     /// A recursive carrier's expression is a call to a depth-budgeted helper
-    /// (`__genNode(3)`), not a composition of leaf generators — there is nothing
-    /// to sweep, so the sentinel stands without a special case. The helper
-    /// *declaration* does hold leaf generators and is deliberately left alone:
-    /// it is emitted once and shared with Pass 1, so sweeping it would change
-    /// the domain the VERDICT was taken over.
-    @Test("a recursive carrier is excluded by the sweep, not by a special case")
-    func recursiveCarrierKeepsSentinel() {
+    /// (`__genNode(3)`), and its leaf generators are in the helper's
+    /// declaration. That one is shared with Pass 1, so sweeping it would change
+    /// the domain the VERDICT was taken over: the edge recipe gets a copy.
+    @Test("a recursive carrier's edge recipe calls a boundary copy of its helper")
+    func recursiveCarrierSweepsACopy() throws {
         let helper = "func __genNode(_ budget: Int) -> Generator<Node, AnySequence<Int>> "
             + "{ \(RawType.int.generatorExpression).map(Node.init) }"
         let lifted = StrategistDispatchEmitter.GeneratorRecipe(
@@ -300,6 +298,11 @@ struct EdgePassTests {
             imports: ["Foundation", "PropertyBased"],
             declarations: [helper]
         )
-        #expect(StrategistDispatchEmitter.edgeRecipe(from: lifted) == nil)
+        let edge = try #require(StrategistDispatchEmitter.edgeRecipe(from: lifted))
+        #expect(edge.expression == "__boundaryGenNode(3)")
+        #expect(edge.declarations.count == 1)
+        #expect(edge.declarations[0].hasPrefix("func __boundaryGenNode("))
+        #expect(!edge.declarations[0].contains(RawType.int.generatorExpression))
+        #expect(edge.declarations[0].contains("Int.min"))
     }
 }

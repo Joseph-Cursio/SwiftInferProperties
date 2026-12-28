@@ -117,6 +117,34 @@ one printed is the one that crashed. A crash after a `DRAW` with no `INPUT` came
 building the value, so no input is blamed. Every other law reports the crash without an
 input.
 
+### A timeout in Pass 2 does not discard Pass 1's verdict either
+
+A run is stopped after 300 seconds, a limit for both passes together. Until 2026-12-28
+that was `measured-error` whatever the run had printed. So a function that loops for
+ever on `Int.max` lost the pass it had earned on ordinary values. Now what the run printed
+is read first (`VerifierSubprocess.runVerifierBinary`):
+
+| printed before the limit | outcome |
+|---|---|
+| a counterexample, from either pass | the counterexample stands, as after a crash |
+| Pass 1's PASS, no Pass 2 result | `edgePassTimedOut`, saved as `measured-bothPass` with `edgePass=timed-out` |
+| Pass 1's PASS, inside a dedupe's count law | the same, with `edgePass=not-reached timedOutIn=C2` |
+| no verdict | an error that starts with `timed-out:`, as before |
+
+**The report doesn't say that the function hangs.** A slow run is stopped in the same
+way. The input it names, for `predicate`, is the one the run was on, and two slow runs
+stop on different ones. So `SurveyRunDiff` ignores it, as it does for a crash.
+
+**A count law that was stopped is not a failed one, but the row isn't `Verified`.** The
+accepted test runs that law too, and might never end. So `discover` says that the law
+wasn't checked and leaves the pass out of the score, `suggest-refactors --speculative`
+doesn't recommend the patch, and `accept-check` reports the law as not checked if the
+user had accepted it.
+
+**A call that never returns may also print without end.** Splitting that output into
+lines took five minutes in a test, so a stopped run's output is cut 64 KB after its last
+marker, and stderr to its last 64 KB.
+
 ## Measured
 
 `fixtures/verify-refutability`, all 44 entries:
@@ -182,10 +210,26 @@ told about it. Textual substitution is safe here for the same reason the
 `VERIFY_DEFAULT_` → `VERIFY_EDGE_` relabel is: a closed vocabulary. A test pins
 that no key is a substring of another (`Gen<Int>.int()` vs `Gen<Int8>.int8()`).
 
-A recursive carrier falls out excluded for free — its expression is
-`__genNode(3)`, which holds no leaf generator. Its helper *declaration* does, and
-is deliberately not swept: it is emitted once and shared with Pass 1, so
-sweeping it would move the domain the **verdict** was taken over.
+A recursive carrier's expression is a call, `__genNode(4)`, which holds no leaf
+generator. Its helper *declaration* does, but Pass 1 calls that one, and sweeping
+it would move the domain the **verdict** was taken over. So recursive carriers
+kept the sentinel.
+
+**Since 2026-12-27 they have a boundary pass too.** `edgeRecipe` puts swept
+copies of the helpers inside Pass 2, under names of their own
+(`__boundaryGenNode`), and the copies call each other. What forced it is the
+SwiftPropertyLaws release after 4.16.0. There, types that contain each other,
+such as a `Person` with teams and a `Team` with members, get a function each, and
+`GeneratorResolver.isRecursive` is true for all of them. Without the copies, every
+such type would have lost the boundary pass it had. A type that only *holds* a
+recursive one now draws boundary values inside that one as well. Pass 1 draws the
+same values as before. A law that breaks or crashes at a boundary value inside a
+recursive type, which nothing tried before, now says so in Pass 2's report.
+
+This makes a timeout in Pass 2 more likely, because these carriers now run a second
+pass. With SwiftPropertyLaws 4.16.0 a type with two lists of itself comes near the
+limit at 1,000 trials. Pass 1's verdict survives that: see "A timeout in Pass 2 does
+not discard Pass 1's verdict either".
 
 ### Measured (A/B, two release binaries, same afternoon, same index)
 

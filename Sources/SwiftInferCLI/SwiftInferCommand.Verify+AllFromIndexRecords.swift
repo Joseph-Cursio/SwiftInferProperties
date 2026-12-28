@@ -154,6 +154,10 @@ extension SwiftInferCommand.Verify {
             outcome = .measuredBothPass
             detail = VerifyEvidenceRecorder.trappedEdgePassDetail(defaultTrials: defaultTrials, trap: trap)
 
+        case let .edgePassTimedOut(defaultTrials, timeout):
+            outcome = .measuredBothPass
+            detail = VerifyEvidenceRecorder.timedOutEdgePassDetail(defaultTrials: defaultTrials, timeout: timeout)
+
         case .edgeCaseAdvisory:
             outcome = .measuredEdgeCaseAdvisory
             detail = nil

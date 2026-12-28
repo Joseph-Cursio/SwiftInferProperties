@@ -72,6 +72,10 @@ public struct FunctionSummary: Sendable, Equatable {
     /// `"Self"` belongs to.
     public let qualifiedContainingTypeName: String?
 
+    /// The type of the `extension` this is declared in, as written, or `nil` outside one. It says how far
+    /// out a bare name is looked up: `extension A.B` sees the members of `A.B` and not those of `A`.
+    public let extendedTypeName: String?
+
     /// Body-derived type-flow signals (PRD §5.3).
     public let bodySignals: BodySignals
 
@@ -314,6 +318,7 @@ public struct FunctionSummary: Sendable, Equatable {
         containingTypeName: String?,
         bodySignals: BodySignals,
         qualifiedContainingTypeName: String? = nil,
+        extendedTypeName: String? = nil,
         discoverableGroup: String? = nil,
         invariantKeypath: String? = nil,
         isInferredPure: Bool = false,
@@ -344,6 +349,7 @@ public struct FunctionSummary: Sendable, Equatable {
         self.containingTypeName = containingTypeName
         self.bodySignals = bodySignals
         self.qualifiedContainingTypeName = qualifiedContainingTypeName ?? containingTypeName
+        self.extendedTypeName = extendedTypeName
         self.discoverableGroup = discoverableGroup
         self.invariantKeypath = invariantKeypath
         self.isInferredPure = isInferredPure

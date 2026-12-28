@@ -88,4 +88,15 @@ struct SourceFileIndexTests {
         ])
         #expect(index["Box"] == "/p/Sources/Core/Box.swift")
     }
+
+    /// `Outer.Item` names one type where `Item` may name another module's.
+    @Test func aNestedTypeIsKeyedByItsFullNameToo() {
+        let source = "extension Outer { struct Item {} }"
+        let index = SwiftInferCommand.Discover.sourceFileIndex(
+            from: [decl("Item", kind: .struct, file: "/p/Sources/App/Item.swift")]
+                + FunctionScanner.scanCorpus(source: source, file: "/p/Sources/Core/Outer.swift").typeDecls
+        )
+        #expect(index["Item"] == "/p/Sources/App/Item.swift")
+        #expect(index["Outer.Item"] == "/p/Sources/Core/Outer.swift")
+    }
 }

@@ -194,7 +194,7 @@ extension StrategistDispatchEmitter {
         // The carrier decides whether a trap here is a FINDING or an ARTEFACT, and only the
         // parser can make that call — so it is printed rather than assumed. See
         // `FixedWidthIntegerNames.domainCompleteScalars`.
-        print("VERIFY_TRIAL_CARRIER: \(carrierName)")
+        print("VERIFY_TRIAL_CARRIER: \(operands.trialCarrier ?? carrierName)")
 
         \(operands.declarations)
 
