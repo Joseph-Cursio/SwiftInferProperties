@@ -42,10 +42,11 @@ enum VerifyImportSet {
     /// every reachable name is collected either way.
     static func referencedTypeNames(
         carrier: String,
-        shapes: [String: IndexedTypeShape]
+        shapes: [String: IndexedTypeShape],
+        aliases: [String: String] = [:]
     ) -> Set<String> {
         var seen: Set<String> = []
-        var frontier = [bareName(carrier)]
+        var frontier = [bareName(carrier)] + typePaths(in: carrier).filter { $0.contains(".") }.prefix(1)
         var collected: Set<String> = []
 
         while let next = frontier.popLast() {
@@ -53,10 +54,10 @@ enum VerifyImportSet {
             collected.insert(next)
             guard let shape = shapes[next] else { continue }
             for text in referencedTypeTexts(of: shape) {
-                for identifier in identifiers(in: text) {
-                    collected.insert(identifier)
+                for name in names(in: text, writtenIn: next, shapes: shapes, aliases: aliases) {
+                    collected.insert(name)
                     // Only a name the scan actually has a shape for can lead anywhere further.
-                    if shapes[identifier] != nil { frontier.append(identifier) }
+                    if shapes[name] != nil { frontier.append(name) }
                 }
             }
         }
@@ -142,7 +143,41 @@ enum VerifyImportSet {
         return found
     }
 
-    /// `Box<Int>` → `Box`. Shapes are keyed by the bare name, so lookups must be too.
+    /// What the names in `typeText` stand for inside `type`. In `Grid.Cell`, `Kind` is `Grid.Kind` if there is
+    /// one, and not the `Kind` of another module. An alias stands for the names in its target.
+    private static func names(
+        in typeText: String,
+        writtenIn type: String?,
+        shapes: [String: IndexedTypeShape],
+        aliases: [String: String],
+        depth: Int = 0
+    ) -> [String] {
+        typePaths(in: typeText).flatMap { path -> [String] in
+            var scope = type
+            while true {
+                let candidate = scope.map { "\($0).\(path)" } ?? path
+                // The outer type as well: an extension in another module can declare the nested one.
+                if shapes[candidate] != nil { return [candidate] + identifiers(in: candidate).prefix(1) }
+                if depth < 8, let target = aliases[candidate] {
+                    let owner = parent(of: candidate)
+                    return names(in: target, writtenIn: owner, shapes: shapes, aliases: aliases, depth: depth + 1)
+                }
+                guard let current = scope else { return identifiers(in: path) }
+                scope = parent(of: current)
+            }
+        }
+    }
+
+    private static func parent(of name: String) -> String? {
+        name.lastIndex(of: ".").map { String(name[..<$0]) }
+    }
+
+    /// The possibly dotted names in a type's source text. `[Outer.Item: Foo]?` → `Outer.Item`, `Foo`.
+    private static func typePaths(in typeText: String) -> [String] {
+        typeText.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }.map(String.init)
+    }
+
+    /// `Box<Int>` → `Box`. A top-level type's shape is keyed by the bare name, so its lookup must be too.
     private static func bareName(_ typeName: String) -> String {
         identifiers(in: typeName).first ?? typeName
     }

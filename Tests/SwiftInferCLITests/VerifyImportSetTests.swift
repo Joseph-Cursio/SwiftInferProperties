@@ -104,6 +104,33 @@ struct VerifyImportSetTests {
             .contains("Tree"))
     }
 
+    /// The bare `Item` could be the type of another module, and its import may not even resolve.
+    @Test func aNestedTypeIsFollowedUnderItsFullName() {
+        let shapes = [
+            "Outer.Item": shape("Outer.Item", members: [("parts", "[Outer.Part]")]),
+            "Outer.Part": shape("Outer.Part", members: [("price", "Money")]),
+        ]
+        let names = VerifyImportSet.referencedTypeNames(carrier: "[Outer.Item]", shapes: shapes)
+        #expect(names.isSuperset(of: ["Outer", "Outer.Item", "Outer.Part", "Money"]))
+        #expect(!names.contains("Item"))
+    }
+
+    /// Inside `Grid.Cell`, `Kind` is `Grid.Kind`, and a generator for `Coin` builds a `Money`.
+    @Test func aMemberTypeIsReadInItsScope() {
+        let members = [("kind", "Kind"), ("coins", "[Coin]"), ("tone", "Tone"), ("shade", "Shade")]
+        let shapes = [
+            "Grid.Cell": shape("Grid.Cell", members: members),
+            "Grid.Kind": shape("Grid.Kind"), "Grid.Depth": shape("Grid.Depth"),
+            "Palette.Tone": shape("Palette.Tone"), "Money": shape("Money", members: [("unit", "Unit")]),
+        ]
+        let names = VerifyImportSet.referencedTypeNames(
+            carrier: "Grid.Cell", shapes: shapes,
+            aliases: ["Grid.Coin": "Money", "Tone": "Palette.Tone", "Grid.Shade": "Depth"]
+        )
+        let inGrid: Set = ["Grid", "Grid.Cell", "Grid.Kind", "Grid.Depth"]
+        #expect(names == inGrid.union(["Money", "Unit", "Palette", "Palette.Tone"]))
+    }
+
     // MARK: - Identifier extraction
 
     /// Type text is scanned, not parsed, so a nested generic yields every name inside it.

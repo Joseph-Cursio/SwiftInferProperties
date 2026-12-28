@@ -8,6 +8,25 @@ import SwiftInferCore
 /// pick a generator, and the decline needs it to say why there is none.
 extension InteractiveTriage {
 
+    /// `suggestion` with its types named as a test file must name them. Inside `Outer` a signature says
+    /// `Item`, or `Self`, and a test file has neither.
+    ///
+    /// `handleAccept` does this before any gate or writer reads the signature, so that the type a gate
+    /// judges, the one a generator is derived for and the one the test names are the same.
+    static func spelledForTestFile(_ suggestion: Suggestion, typeNames: ScannedTypeNames) -> Suggestion {
+        var spelled = suggestion
+        spelled.evidence = suggestion.evidence.map { evidence in
+            let scope = ScannedTypeNames.Scope(of: evidence)
+            return evidence.respellingTypes { typeNames.spelled($0, in: scope) }
+        }
+        if let first = suggestion.evidence.first {
+            spelled.carrierTypeName = suggestion.carrierTypeName.map {
+                typeNames.spelled($0, in: ScannedTypeNames.Scope(of: first))
+            }
+        }
+        return spelled
+    }
+
     /// The type a law quantifies over: the first **parameter** for a free or static function,
     /// else the **receiver**.
     ///
@@ -39,10 +58,12 @@ extension InteractiveTriage {
     /// a test file has no such scope, so `{ (value: Mode) in … }` fails with `cannot find type
     /// 'Mode' in scope` (SwiftAssist, 2026-09-19 corpus funnel) while the generator beside it
     /// already spelled `ThinkState.Mode.normal`. Only the declaring type's own bare name is
-    /// rewritten — anything else would need the lexical scope, which this does not have.
+    /// rewritten: `spelledForTestFile` knows the others, where the scan's type names are at hand.
     static func qualifiedAsDeclaringType(_ typeName: String, in evidence: Evidence) -> String {
         guard let qualified = evidence.qualifiedTypeName,
               qualified.contains("."),
+              // `extension A.B` does not see `B`, so a bare one there is another type.
+              evidence.extendedTypeName != qualified,
               qualified.split(separator: ".").last.map(String.init) == typeName
         else { return typeName }
         return qualified

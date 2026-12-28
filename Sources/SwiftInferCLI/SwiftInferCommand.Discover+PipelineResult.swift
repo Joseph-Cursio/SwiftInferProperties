@@ -112,6 +112,9 @@ public extension SwiftInferCommand.Discover {
         /// discover path; empty for every other caller, which disables the gate.
         var isolatedConstructionFacts: [String: IsolatedConstructionGate.Fact] = [:]
 
+        /// The scan's names as Swift resolves them. Set by the discover path, for accept.
+        var typeNames = ScannedTypeNames()
+
         /// Every statement of every law, vetoed ones included: `suggestions` keeps one per identity,
         /// though two targets can each hold one. Set by the discover path, for `CurrentFingerprints`.
         var everyCopy: [Suggestion] = []

@@ -13,6 +13,8 @@ final class FunctionScannerVisitor: SyntaxVisitor {
 
     /// Aliases this file declares, bare and qualified, before merging. See `ScannedCorpus.typeAliases`.
     var typeAliases: [String: String] = [:]
+    /// The same under their full names only. See `ScannedCorpus.qualifiedAliases`.
+    var qualifiedAliases: [String: String] = [:]
     /// Functions whose body calls a precondition function — see `PreconditionHelperHop`.
     var trappingFunctions: Set<String> = []
 
@@ -37,6 +39,8 @@ final class FunctionScannerVisitor: SyntaxVisitor {
     let file: String
     let converter: SourceLocationConverter
     var typeStack: [String] = []
+    /// The type of the `extension` being read. See `FunctionSummary.extendedTypeName`.
+    var extendedTypeName: String?
     /// Cycle 151 (Lever D) — parallel to `typeStack`: the explicit access modifier on each
     /// enclosing type/extension. Pushed/popped in lockstep.
     ///
@@ -246,11 +250,13 @@ final class FunctionScannerVisitor: SyntaxVisitor {
             attributes: node.attributes
         ))
         typeStack.append(extendedTypeText)
+        extendedTypeName = extendedTypeText
         enclosingTypeAccess.append(EnclosingTypeContext(modifiers: node.modifiers, attributes: node.attributes))
         return .visitChildren
     }
     override func visitPost(_: ExtensionDeclSyntax) {
         typeStack.removeLast()
+        extendedTypeName = nil
         enclosingTypeAccess.removeLast()
     }
 
@@ -280,7 +286,8 @@ final class FunctionScannerVisitor: SyntaxVisitor {
             inheritanceClause: node.inheritanceClause,
             keywordToken: node.protocolKeyword,
             memberBlock: node.memberBlock,
-            modifiers: node.modifiers, attributes: node.attributes
+            modifiers: node.modifiers, attributes: node.attributes,
+            requirementClause: node.genericWhereClause
         ))
         return .skipChildren
     }
@@ -353,6 +360,7 @@ public enum FunctionScanner {
             typeDecls: PreconditionHelperHop.applied(to: visitor.typeDecls, trapping: visitor.trappingFunctions),
             restricted: visitor.restricted,
             typeAliases: TypeAliasMap.merged([visitor.typeAliases]),
+            qualifiedAliases: TypeAliasMap.merged([visitor.qualifiedAliases]),
             trappingFunctions: visitor.trappingFunctions
         )
     }

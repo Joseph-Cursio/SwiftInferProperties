@@ -27,7 +27,7 @@ extension UnequatableResultGate {
     ///
     /// - A hand-written `==`: its owner under both spellings, for a member of the type or of an
     ///   extension of it (an `==` in a protocol extension names the protocol, which a conformer's
-    ///   chain then reaches); a free `==` names each parameter's type.
+    ///   chain then reaches); a free `==` names each parameter's type, and what a generic one is constrained to.
     /// - A declaration carrying an attribute not in `attributesAddingNoConformance`, under its bare
     ///   and its qualified name.
     ///
@@ -43,6 +43,8 @@ extension UnequatableResultGate {
                 names += [owner, summary.qualifiedContainingTypeName ?? owner]
             } else {
                 names += summary.parameters.map(\.typeText)
+                names += summary.genericParameters.compactMap(\.constraint)
+                    .flatMap { $0.split(separator: "&").map(String.init) }
             }
         }
         for decl in typeDecls where decl.attributeNames.contains(where: mayAddConformance) {

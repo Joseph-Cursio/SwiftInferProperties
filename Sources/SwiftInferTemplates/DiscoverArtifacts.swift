@@ -56,6 +56,9 @@ public extension TemplateRegistry {
         /// The corpus's type aliases, for the generator resolver. See `ScannedCorpus.typeAliases`.
         public let typeAliases: [String: String]
 
+        /// See `ScannedCorpus.qualifiedAliases`.
+        public let qualifiedAliases: [String: String]
+
         public init(
             suggestions: [Suggestion],
             inverseElementPairs: [InverseElementPair],
@@ -64,7 +67,8 @@ public extension TemplateRegistry {
             typeDecls: [TypeDecl] = [],
             effectAnnotations: [EffectAnnotationAdvice] = [],
             restrictedFunctions: [RestrictedFunction] = [],
-            typeAliases: [String: String] = [:]
+            typeAliases: [String: String] = [:],
+            qualifiedAliases: [String: String] = [:]
         ) {
             self.suggestions = suggestions
             self.inverseElementPairs = inverseElementPairs
@@ -74,6 +78,7 @@ public extension TemplateRegistry {
             self.effectAnnotations = effectAnnotations
             self.restrictedFunctions = restrictedFunctions
             self.typeAliases = typeAliases
+            self.qualifiedAliases = qualifiedAliases
         }
     }
 }

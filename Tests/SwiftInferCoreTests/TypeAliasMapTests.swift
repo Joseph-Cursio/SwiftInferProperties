@@ -20,6 +20,18 @@ struct TypeAliasMapTests {
         #expect(corpus.typeAliases["Pair"] == nil)
     }
 
+    /// Nothing outside the accessor can name `Local`, so neither map has it.
+    @Test("the full names alone leave out the bare name of a nested alias")
+    func fullNames() {
+        let corpus = FunctionScanner.scanCorpus(source: """
+            struct A { typealias Word = UInt; var count: Int { typealias Local = Int; return 0 } }
+            typealias Name = String
+            """, file: "A.swift")
+        #expect(corpus.qualifiedAliases == ["A.Word": "UInt", "Name": "String"])
+        #expect(corpus.typeAliases == ["A.Word": "UInt", "Word": "UInt", "Name": "String"])
+        #expect(FunctionScanner.merged([corpus, corpus]).qualifiedAliases == corpus.qualifiedAliases)
+    }
+
     @Test("a bare name two declarations spell differently is dropped; qualified names survive")
     func conflictingBareName() {
         let first = FunctionScanner.scanCorpus(source: "struct A { typealias Word = UInt }", file: "A.swift")

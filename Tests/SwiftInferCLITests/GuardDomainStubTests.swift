@@ -107,6 +107,32 @@ struct GuardDomainStubTests {
         #expect(stub.contains("!(arg0 < 0)") == false, "an `if` must NOT be negated")
     }
 
+    /// The guard's `Money` is what the signature calls `Money` in full. With two of them, only a bare one can be
+    /// meant, and otherwise there is no telling.
+    @Test(arguments: [
+        ("(Shapes.Money, String)", "(Shapes.Money(), arg0)"),
+        ("(Money, Shapes.Money)", "(Money(), arg0)"),
+        ("(Coins.Money, Shapes.Money)", nil),
+    ])
+    func aNestedTypeIsNamedInFull(returns: String, expected: String?) throws {
+        let suggestion = try Self.suggestion(
+            Self.summary(
+                "parse",
+                parameters: [Self.param("from", "String", "source")],
+                returns: returns,
+                domain: GuardDomain(
+                    condition: "source.isEmpty",
+                    returnedExpression: "(Money(), source)",
+                    parameterName: "source",
+                    firesWhenConditionHolds: true
+                )
+            )
+        )
+        let stub = InteractiveTriage.entailedTemplateStub(for: suggestion, customGenerator: nil)
+        #expect((stub != nil) == (expected != nil), "\(stub ?? "nothing written")")
+        if let expected { #expect(stub?.contains("== \(expected)") == true, "\(stub ?? "")") }
+    }
+
     /// **The type a test must name comes from the subject's own signature.** `parse` returns
     /// `(FrontMatter(), source)` — the concrete type, not `Self` — and that is the template's
     /// documented example, so declining it would decline the case the template was built for.

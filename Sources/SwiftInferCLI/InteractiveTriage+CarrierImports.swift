@@ -53,7 +53,7 @@ extension InteractiveTriage {
         guard !roots.isEmpty else { return "" }
         let referenced = roots.reduce(into: Set<String>()) { collected, root in
             collected.formUnion(
-                VerifyImportSet.referencedTypeNames(carrier: root, shapes: shapes)
+                VerifyImportSet.referencedTypeNames(carrier: root, shapes: shapes, aliases: carrierImports.aliases)
             )
         }
         let modules = VerifyImportSet.modules(
@@ -74,8 +74,9 @@ extension InteractiveTriage {
     ///
     /// Lifted out of `wrappedFileContents` for its body-length cap when #492's carrier imports
     /// landed in it.
-    static func codableScaffoldLine(for suggestion: Suggestion) -> String {
-        guard suggestion.generator.source == .derivedCodableRoundTrip else { return "" }
+    static func codableScaffoldLine(for suggestion: Suggestion, stub: String) -> String {
+        // The stub may draw from a derived generator instead (`chooseGenerator`).
+        guard suggestion.generator.source == .derivedCodableRoundTrip, stub.contains("fixtureJSON") else { return "" }
         return "// Codable round-trip generator scaffold — medium confidence"
             + " (replace the fixture inside the generator body before this"
             + " property exercises real values)"
