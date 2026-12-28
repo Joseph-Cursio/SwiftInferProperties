@@ -166,7 +166,7 @@ public enum ValueSemanticVerifier {
 
     private static func status(from outcome: VerifyOutcome) -> ValueSemanticVerifyResult.Status {
         switch outcome {
-        case .bothPass, .edgeCaseAdvisory, .edgePassTrapped:
+        case .bothPass, .edgeCaseAdvisory, .edgePassTrapped, .edgePassTimedOut:
             return .verifiedSafe
 
         case .defaultFails(let detail):

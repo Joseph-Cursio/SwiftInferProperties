@@ -252,7 +252,7 @@ enum SurveyRunDiff {
     /// change, so this collapses path prefixes and nothing else — not whitespace, not hashes,
     /// not the identity-derived target name.
     ///
-    /// The one addition: the input a boundary pass crashed on is dropped. It is a printed value,
+    /// The one addition: the input a boundary pass crashed or was stopped on is dropped. It is a printed value,
     /// and a `Set` prints in a different order in every process.
     static func normalisedDetail(_ detail: String?) -> String? {
         guard var detail else { return nil }
