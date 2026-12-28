@@ -123,7 +123,7 @@ let package = Package(
         // swift-syntax at exactly 603.0.2, so there is no version conflict.
         .package(
             url: "https://github.com/Joseph-Cursio/SwiftEffectInference.git",
-            revision: "ba3624d754c3c9150c946f66468c2c356be3e7e0"
+            revision: "6062c135bcbb86b51e44d219c75dedf5714af577"
         ),
         // SHA-256 on Linux. The four hashing sites (`SuggestionIdentity`, `SamplingSeed`,
         // `SubjectFingerprint`, `LiftedTestEmitter.regressionFileHash`) import CryptoKit where it
