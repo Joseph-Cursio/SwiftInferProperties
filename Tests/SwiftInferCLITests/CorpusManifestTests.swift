@@ -121,7 +121,8 @@ struct CorpusManifestTests {
         for entry in try Self.manifest().corpora {
             guard let target = entry.target else { continue }
             let root = entry.resolvedPath(repositoryRoot: Self.repositoryRoot)
-            guard root.path.hasPrefix(Self.repositoryRoot.path) else { continue }
+            // `resolvedPath` is standardized, which drops the `/private` of a checkout under /private/tmp.
+            guard root.path.hasPrefix(Self.repositoryRoot.standardizedFileURL.path) else { continue }
             let manifestFile = root.appendingPathComponent("Package.swift")
             guard let text = try? String(contentsOf: manifestFile, encoding: .utf8) else { continue }
             checked += 1
