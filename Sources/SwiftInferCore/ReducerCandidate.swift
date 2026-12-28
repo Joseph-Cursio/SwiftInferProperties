@@ -169,8 +169,8 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
     /// closure and records from before this field.
     public var defaultedArguments: [DefaultArgument]
 
-    /// The labels of the State and Action parameters in declared order, `_` for none, which name the
-    /// function when `defaultedArguments` are passed. Empty otherwise.
+    /// The labels of the State and Action parameters in declared order, `_` for none, written in the call
+    /// when `defaultedArguments` are passed. Empty otherwise.
     public var leadingLabels: [String]
 
     /// The matched shape, with any default the call passes.

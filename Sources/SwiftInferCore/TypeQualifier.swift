@@ -4,7 +4,16 @@ import SwiftSyntax
 /// declares it.
 final class TypeQualifier: SyntaxRewriter {
 
+    /// Whether the type has a name that neither an enclosing type nor the standard library declares.
+    private(set) var sawUnknownName = false
+
     private var outerNames: [String: String] = [:]
+
+    private static let standardNames: Set<String> = [
+        "Any", "AnyObject", "Array", "Bool", "Character", "Dictionary", "Double", "Error", "Float", "Int", "Int8",
+        "Int16", "Int32", "Int64", "Optional", "Set", "String", "Substring", "Swift", "UInt", "UInt8", "UInt16",
+        "UInt32", "UInt64", "Void",
+    ]
 
     init(for parameter: FunctionParameterSyntax) {
         super.init()
@@ -22,6 +31,7 @@ final class TypeQualifier: SyntaxRewriter {
     override func visit(_ node: IdentifierTypeSyntax) -> TypeSyntax {
         let visited = super.visit(node)
         guard let path = outerNames[node.name.text], let name = visited.as(IdentifierTypeSyntax.self) else {
+            sawUnknownName = sawUnknownName || !Self.standardNames.contains(node.name.text)
             return visited
         }
         return TypeSyntax(name.with(\.name, .identifier(path, trailingTrivia: name.name.trailingTrivia)))

@@ -35,7 +35,7 @@ public enum ValueSemanticStubEmitter {
         /// conformance reaches `internal` types; plain `import` (5a
         /// self-contained mode) for `public` types.
         public let testable: Bool
-        /// The calls of the methods that take arguments, by name (`trim(to:)(0)`): each passes its defaults.
+        /// The calls of the methods that take arguments, by name (`trim(to: 0)`): each passes its defaults.
         public let defaultedCalls: [String: String]
 
         public init(
@@ -144,7 +144,7 @@ extension [MutationMethod] {
     var defaultedCalls: [String: String] {
         reduce(into: [:]) { result, method in
             guard let arguments = method.arguments, !arguments.isEmpty else { return }
-            result[method.name] = DefaultArgument.call(method.name, passing: arguments)
+            result[method.name] = "\(method.name)(\(arguments.map(\.typedText).joined(separator: ", ")))"
         }
     }
 }

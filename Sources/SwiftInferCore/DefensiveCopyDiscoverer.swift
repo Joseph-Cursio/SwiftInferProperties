@@ -35,7 +35,9 @@ public enum DefensiveCopyDiscoverer {
                 typeName: decl.name,
                 location: decl.location,
                 copyMethodName: copyMethod,
-                mutationSurface: mutationSurface(of: decl.name, functions: functions),
+                mutationSurface: mutationSurface(
+                    of: decl.name, functions: functions, properties: decl.storedMembers.map(\.name)
+                ),
                 equatability: equatable.classify(typeText: decl.name)
             ))
         }
@@ -78,9 +80,12 @@ public enum DefensiveCopyDiscoverer {
     /// excluded). Sorted by name for deterministic output.
     static func mutationSurface(
         of typeName: String,
-        functions: [FunctionSummary]
+        functions: [FunctionSummary],
+        properties: [String] = []
     ) -> [MutationMethod] {
-        MutationMethod.surface(of: typeName, functions: functions) { returnsVoid($0.returnTypeText) }
+        MutationMethod.surface(of: typeName, functions: functions, properties: properties) {
+            returnsVoid($0.returnTypeText)
+        }
     }
 
     // MARK: - Text helpers

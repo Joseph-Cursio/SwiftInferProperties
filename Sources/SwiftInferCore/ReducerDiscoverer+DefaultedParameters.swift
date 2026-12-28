@@ -2,7 +2,7 @@ import SwiftSyntax
 
 /// Reducers that declare more than a State and an Action, where the rest have defaults:
 /// `func reduce(_ state: State, _ action: Action, log: Bool = false) -> State` is called as
-/// `reduce(_:_:log:)(state, action, false)`.
+/// `reduce(state, action, log: false)`.
 extension ReducerDiscoverer {
 
     /// The two parameters every reducer has, and the arguments for the others.

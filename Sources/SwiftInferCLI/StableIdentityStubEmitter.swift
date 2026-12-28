@@ -18,7 +18,7 @@ public enum StableIdentityStubEmitter {
         public let mutationMethods: [String]
         public let moduleName: String
         public let testable: Bool
-        /// The calls of the methods that take arguments, by name (`trim(to:)(0)`): each passes its defaults.
+        /// The calls of the methods that take arguments, by name (`trim(to: 0)`): each passes its defaults.
         public let defaultedCalls: [String: String]
 
         public init(

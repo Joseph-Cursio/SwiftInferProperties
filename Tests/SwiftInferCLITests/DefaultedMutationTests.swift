@@ -19,27 +19,28 @@ struct DefaultedMutationTests {
         let corpus = FunctionScanner.scanCorpus(source: source, file: "Buffer.swift")
         let candidates = ValueSemanticDiscoverer.discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
         return try #require(candidates.first).mutationSurface.calls(passingDefaults: true)
-            .map { DefaultArgument.call($0.name, passing: $0.arguments ?? []) }
+            .map { "\($0.name)(\(($0.arguments ?? []).map(\.typedText).joined(separator: ", ")))" }
     }
 
     @Test(arguments: [
-        ("strict: Bool = false, times: Int = -2", "strict:times:)(false, -2"),
+        ("strict: Bool = false, times: Int = -2", "strict: false, times: -2"),
         // Alone, the literal would have another type, or none, and could pick an inherited overload.
-        ("to name: String = \"b\", _ more: [Int] = []", "to:_:)(\"b\", [] as [Int]"),
-        ("limit: Any? = nil, map: [String: Int] = [:]", "limit:map:)(nil as Any?, [:] as [String: Int]"),
-        ("by: Double = 1", "by:)(1 as Double"),
-        ("by: CGFloat = -0.5", "by:)(-0.5 as CGFloat"),
-        ("tag: Tag = \"a\"", "tag:)(\"a\" as Tag"),
-        ("name: String! = nil", "name:)(nil as String?"),
+        ("to name: String = \"b\", _ more: [Int] = []", "to: \"b\", [] as [Int]"),
+        ("limit: Any? = nil, map: [String: Int] = [:]", "limit: nil as Any?, map: [:] as [String: Int]"),
+        ("by: Double = 1", "by: 1 as Double"),
+        ("by: CGFloat = -0.5", "by: -0.5 as CGFloat"),
+        ("tag: Tag = \"a\"", "tag: \"a\" as Tag"),
+        ("name: String! = nil", "name: nil as String?"),
         // Names that only the declaration can leave unqualified.
-        ("mode: Mode? = nil", "mode:)(nil as Buffer.Mode?"),
-        ("modes: [Mode.Kind: Int] = [:]", "modes:)([:] as [Buffer.Mode.Kind: Int]"),
-        ("other: Self? = nil", "other:)(nil as Buffer?"),
+        ("mode: Mode? = nil", "mode: nil as Buffer.Mode?"),
+        ("modes: [Mode.Kind: Int] = [:]", "modes: [:] as [Buffer.Mode.Kind: Int]"),
+        ("other: Self? = nil", "other: nil as Buffer?"),
+        // Not the standard `Bool`.
+        ("on: Bool = false", "on: false"), ("on: Flag = false", "on: false as Buffer.Flag"),
     ])
     func passesLiteralDefaults(parameters: String, call: String) throws {
-        #expect(
-            try calls("enum Mode { enum Kind {} }; mutating func change(\(parameters)) {}") == ["change(\(call))"]
-        )
+        let types = "enum Mode { enum Kind {} }; typealias Flag = Bool"
+        #expect(try calls("\(types); mutating func change(\(parameters)) {}") == ["change(\(call))"])
     }
 
     @Test
@@ -51,7 +52,7 @@ struct DefaultedMutationTests {
         }
         extension Outer.Buffer { typealias Size = Int; func grow(by: Size = 1) {} }
         """, file: "F.swift")
-        let values = corpus.summaries.flatMap(\.parameters).map(\.defaultArgument?.value)
+        let values = corpus.summaries.flatMap(\.parameters).map(\.defaultArgument?.typed)
         #expect(values == [
             "1 as Outer.Step", "nil as Outer.Buffer.Mode?", "nil as Outer.Buffer?", "1 as Outer.Buffer.Size",
         ])
@@ -69,6 +70,9 @@ struct DefaultedMutationTests {
         "mutating func load(force: Bool = false) throws {}",
         "mutating func load(force: Bool = false) async {}",
         "@MainActor mutating func load(force: Bool = false) {}",
+        // `load.callAsFunction(by:)` would take the call.
+        "var load: Loader; mutating func load(by: Int = 1) {}",
+        "var load: Loader { Loader() }; mutating func load(by: Int = 1) {}",
         "mutating func load<T>(item: T? = nil) {}",
         "mutating func load(item: (some Tag)? = nil) {}",
         "mutating func load(item: @autoclosure () -> Bool = false) {}",
@@ -84,7 +88,7 @@ struct DefaultedMutationTests {
 
     @Test
     func everyVerifierPassesTheDefaultUnlessToldNotTo() throws {
-        let strict = DefaultArgument(label: "strict", literal: "false", value: "false")
+        let strict = DefaultArgument(label: "strict", literal: "false")
         let surface = [
             MutationMethod(name: "normalize", isMutating: false, parameterCount: 1, arguments: [strict]),
             MutationMethod(name: "reset", isMutating: false, parameterCount: 0),
@@ -110,7 +114,7 @@ struct DefaultedMutationTests {
             ]
             for emitted in stubs {
                 let stub = try #require(emitted)
-                #expect(stub.contains("case .normalize: target.normalize(strict:)(false)\n") == passing)
+                #expect(stub.contains("case .normalize: target.normalize(strict: false)\n") == passing)
                 #expect(stub.contains("normalize") == passing)
                 #expect(stub.contains("case .reset: target.reset()\n"))
             }
@@ -139,7 +143,7 @@ struct DefaultedMutationTests {
 
     private let append = MutationMethod(
         name: "append", isMutating: true, parameterCount: 1,
-        arguments: [DefaultArgument(label: "more", literal: "[]", value: "[] as [Int]")]
+        arguments: [DefaultArgument(label: "more", literal: "[]", typed: "[] as [Int]")]
     )
     private let reset = MutationMethod(name: "reset", isMutating: true, parameterCount: 0)
 
@@ -196,17 +200,17 @@ struct DefaultedMutationTests {
         let pure = try candidate(
             "enum App { static func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s } }"
         )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(pure) == "({ App.reduce(_:_:log:)($0, $1, false) })")
+        #expect(ActionSequenceStubEmitter.makeReducerCall(pure) == "({ App.reduce($0, $1, log: false) })")
         let mutating = try candidate(
             "func reduce(_ s: inout AppState, _ a: AppAction, log: Bool = false) async {}"
         )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(mutating) == "({ await reduce(_:_:log:)(&$0, $1, false) })")
-        // An overload without the labels isn't this one.
+        #expect(ActionSequenceStubEmitter.makeReducerCall(mutating) == "({ await reduce(&$0, $1, log: false) })")
+        // An overload without the labels isn't this one. The stub may not import what declares `Logger`.
         let labelled = try candidate(
-            "func reduce(state: AppState, action: AppAction, by: Double = 1) -> AppState { state }"
+            "func reduce(state: AppState, action: AppAction, by: Double = 1, to: Logger? = nil) -> AppState { state }"
         )
         #expect(ActionSequenceStubEmitter.makeReducerCall(labelled)
-            == "({ reduce(state:action:by:)($0, $1, 1 as Double) })")
+            == "({ reduce(state: $0, action: $1, by: 1 as Double, to: nil) })")
         let plain = try candidate("func reduce(_ s: AppState, _ a: AppAction) -> AppState { s }")
         #expect(ActionSequenceStubEmitter.makeReducerCall(plain) == "reduce")
 
@@ -214,7 +218,7 @@ struct DefaultedMutationTests {
             .init(candidate: pure, userModuleName: "M")
         )
         #expect(stub.contains("// Signature: state-action-returns-state, called with `log: false`"))
-        #expect(stub.contains("state = ({ App.reduce(_:_:log:)($0, $1, false) })(state, action)"))
+        #expect(stub.contains("state = ({ App.reduce($0, $1, log: false) })(state, action)"))
     }
 
     /// Finding more functions must not make a pin ambiguous, or needed, that wasn't.
@@ -234,6 +238,26 @@ struct DefaultedMutationTests {
         for pin in ["reduce", "Sub.step"] {
             let chosen = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: pin)
             #expect(chosen.qualifiedName == pin)
+            #expect(try ReducerPin.select(pin, from: candidates) == [chosen])
+        }
+    }
+
+    @Test
+    func aDefaultedReducerNeverMakesAPinAmbiguous() throws {
+        let candidates = ReducerDiscoverer.discover(source: """
+        enum One { static func reduce(_ s: OneState, _ a: OneAction) -> OneState { s } }
+        enum Two { static func reduce(_ s: TwoState, _ a: TwoAction, log: Bool = false) -> TwoState { s } }
+        """, file: "F.swift")
+        #expect(try ReducerPin.select("reduce", from: candidates).map(\.qualifiedName) == ["One.reduce"])
+        #expect(try ReducerPin.select("Two.reduce", from: candidates).map(\.qualifiedName) == ["Two.reduce"])
+        #expect(try ReducerPin.select("Three.reduce", from: candidates).isEmpty)
+        // With no usable pin, every reducer one could name is listed.
+        let more = candidates + ReducerDiscoverer.discover(
+            source: "enum Three { static func reduce(_ s: ThreeState, _ a: ThreeAction) -> ThreeState { s } }",
+            file: "G.swift"
+        )
+        #expect(throws: VerifyInteractionError.requiresPin(candidates: ["One.reduce", "Two.reduce", "Three.reduce"])) {
+            try VerifyInteractionPipeline.resolveCandidate(candidates: more, pinRaw: nil)
         }
     }
 }

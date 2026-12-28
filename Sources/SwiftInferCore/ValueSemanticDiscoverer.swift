@@ -48,7 +48,9 @@ public enum ValueSemanticDiscoverer {
             }
             guard !refMembers.isEmpty else { continue }        // pure value struct → excluded
 
-            let surface = mutationSurface(of: decl.name, functions: functions)
+            let surface = mutationSurface(
+                of: decl.name, functions: functions, properties: decl.storedMembers.map(\.name)
+            )
             guard !surface.isEmpty else { continue }           // nothing to test
 
             candidates.append(ValueSemanticCandidate(
@@ -107,9 +109,10 @@ public enum ValueSemanticDiscoverer {
     /// excluded. Sorted by name for deterministic output.
     static func mutationSurface(
         of typeName: String,
-        functions: [FunctionSummary]
+        functions: [FunctionSummary],
+        properties: [String] = []
     ) -> [MutationMethod] {
-        MutationMethod.surface(of: typeName, functions: functions) { summary in
+        MutationMethod.surface(of: typeName, functions: functions, properties: properties) { summary in
             summary.isMutating || returnsVoid(summary.returnTypeText)
         }
     }

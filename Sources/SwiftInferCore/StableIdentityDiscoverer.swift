@@ -23,7 +23,9 @@ public enum StableIdentityDiscoverer {
             guard !seen.contains(decl.name), hashableClasses.contains(decl.name) else { continue }
             seen.insert(decl.name)
 
-            let surface = mutationSurface(of: decl.name, functions: functions)
+            let surface = mutationSurface(
+                of: decl.name, functions: functions, properties: decl.storedMembers.map(\.name)
+            )
             guard !surface.isEmpty else { continue }   // immutable identity → can't drift
 
             candidates.append(StableIdentityCandidate(
@@ -72,9 +74,12 @@ public enum StableIdentityDiscoverer {
     /// signal). Sorted by name.
     static func mutationSurface(
         of typeName: String,
-        functions: [FunctionSummary]
+        functions: [FunctionSummary],
+        properties: [String] = []
     ) -> [MutationMethod] {
-        MutationMethod.surface(of: typeName, functions: functions) { returnsVoid($0.returnTypeText) }
+        MutationMethod.surface(of: typeName, functions: functions, properties: properties) {
+            returnsVoid($0.returnTypeText)
+        }
     }
 
     private static func returnsVoid(_ returnTypeText: String?) -> Bool {

@@ -334,16 +334,14 @@ public enum ActionSequenceStubEmitter {
     /// dispatch (`<Type>().<functionName>(...)`) is deferred.
     ///
     /// A reducer with defaulted parameters becomes a closure over the two values every call site
-    /// passes: `({ App.reduce(_:_:log:)(&$0, $1, false) })`.
+    /// passes: `({ App.reduce(&$0, $1, log: false) })`.
     static func makeReducerCall(_ candidate: ReducerCandidate) -> String {
         let function = candidate.enclosingTypeName.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
         guard !candidate.defaultedArguments.isEmpty else { return function }
         let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
-        let call = DefaultArgument.call(
-            function, passing: candidate.defaultedArguments,
-            labels: candidate.leadingLabels, values: [isInout ? "&$0" : "$0", "$1"]
-        )
-        return "({ \(candidate.isAsync ? "await " : "")\(call) })"
+        let values = zip([isInout ? "&$0" : "$0", "$1"], candidate.leadingLabels).map(DefaultArgument.argument)
+        let arguments = (values + candidate.defaultedArguments.map(\.nameableText)).joined(separator: ", ")
+        return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
     }
 
     /// The action-generator + (for TCA) reducer-instance setup lines,

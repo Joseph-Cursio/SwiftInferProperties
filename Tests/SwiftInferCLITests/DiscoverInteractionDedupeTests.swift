@@ -138,7 +138,7 @@ struct DiscoverInteractionDedupeTests {
 
     @Test func aReducerCalledWithDefaultsNeverDisplacesATwoParameterOne() {
         var defaulted = candidate(location: "/tmp/a.swift:1", functionName: "handle")
-        defaulted.defaultedArguments = [DefaultArgument(label: "log", literal: "false", value: "false")]
+        defaulted.defaultedArguments = [DefaultArgument(label: "log", literal: "false")]
         let exact = candidate(location: "/tmp/b.swift:1", functionName: "reduce")
 
         #expect(Command.dedupedByStateAndAction([defaulted, exact]).map(\.functionName) == ["reduce"])

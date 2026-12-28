@@ -150,8 +150,7 @@ public extension SwiftInferCommand {
                     + "\n" + renderStableIdentitySummary(shapes.stableIdentities)
                     + "\n" + renderConventionRoleSummary(conventionRoles)
             }
-            let pin = try ReducerPin.parse(pinRaw)
-            let matched = candidates.filter { pin.matches($0) }
+            let matched = try ReducerPin.select(pinRaw, from: candidates)
             switch matched.count {
             case 0:
                 throw DiscoverReducersError.pinNoMatch(raw: pinRaw)
