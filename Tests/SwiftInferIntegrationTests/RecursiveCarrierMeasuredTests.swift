@@ -1,4 +1,5 @@
 import Foundation
+import PropertyLawCore
 @testable import SwiftInferCLI
 import SwiftInferCore
 import Testing
@@ -104,5 +105,118 @@ struct RecursiveCarrierMeasuredTests {
         if case .error(let reason) = outcome {
             Issue.record("verify reported an error outcome: \(reason)")
         }
+        // The boundary pass draws from a copy of the helper. It used to be left out.
+        #expect(run.stdout.contains("VERIFY_EDGE_TRIALS: 100"))
+    }
+
+    // MARK: - The boundary pass
+
+    /// `tidy` and `tidyTeams` are idempotent except for a node, or a team, whose size is `Int.min`.
+    /// That value is out of reach of Pass 1. Pass 2 reaches it only through the copies of the
+    /// helpers, because neither function changes the outermost value's own number.
+    private static let subjects = """
+        struct Node: Sendable, Equatable {
+            var size: Int
+            var kids: [Node]
+        }
+
+        struct Person: Sendable, Equatable {
+            var age: Int
+            var teams: [Team]
+        }
+
+        struct Team: Sendable, Equatable {
+            var size: Int
+            var members: [Person]
+        }
+
+        func raised(_ size: Int) -> Int { size < Int.min + 2 ? size + 1 : size }
+
+        func tidy(_ node: Node) -> Node {
+            Node(size: node.size, kids: node.kids.map { Node(size: raised($0.size), kids: $0.kids) })
+        }
+
+        func tidyTeams(_ person: Person) -> Person {
+            Person(age: person.age, teams: person.teams.map { Team(size: raised($0.size), members: $0.members) })
+        }
+
+        func hasLargerKid(_ limit: Int, _ node: Node) -> Bool {
+            node.kids.contains { $0.size > limit }
+        }
+        """
+
+    private static let shapes: [String: IndexedTypeShape] = {
+        let types = [
+            ("Node", "size", "kids", "[Node]"),
+            ("Person", "age", "teams", "[Team]"),
+            ("Team", "size", "members", "[Person]"),
+        ]
+        return Dictionary(uniqueKeysWithValues: types.map { name, number, list, element in
+            (name, IndexedTypeShape(
+                name: name, kind: .struct, inheritedTypes: ["Sendable", "Equatable"], hasUserGen: false,
+                storedMembers: [
+                    IndexedTypeShape.StoredMember(name: number, typeName: "Int"),
+                    IndexedTypeShape.StoredMember(name: list, typeName: element),
+                ]
+            ))
+        })
+    }()
+
+    private static func run(
+        carrier: String,
+        template: String,
+        call: String,
+        parameters: [String] = []
+    ) throws -> String {
+        let stub = try StrategistDispatchEmitter.emit(StrategistDispatchEmitter.Inputs(
+            carrier: carrier, typeShape: shapes[carrier], template: template, functionCalls: [call],
+            seedHex: .init(stateA: 1, stateB: 2, stateC: 3, stateD: 4), trialBudget: .small,
+            preamble: subjects, allShapes: shapes,
+            parameterCount: parameters.count, parameterTypeNames: parameters
+        ))
+        let workdir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recursive-carrier-measured/\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: workdir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workdir) }
+        _ = try VerifierWorkdir.synthesize(
+            VerifierWorkdir.Inputs(workdir: workdir, userPackage: nil, stubSource: stub)
+        )
+        let build = try VerifierSubprocess.runSwiftBuild(workdir: workdir)
+        try #require(build.exitCode == 0, "the stub did not compile: \(build.stderr.suffix(2_000))")
+        return try VerifierSubprocess.runVerifierBinary(workdir: workdir).stdout
+    }
+
+    @Test("the boundary pass reaches a value inside a recursive one")
+    func boundaryPassReachesInside() throws {
+        let output = try Self.run(carrier: "Node", template: "idempotence", call: "tidy")
+        #expect(output.contains("VERIFY_DEFAULT_RESULT: PASS"))
+        #expect(output.contains("VERIFY_EDGE_RESULT: FAIL"))
+    }
+
+    @Test("a law whose second parameter is recursive builds and runs both passes")
+    func recursiveSecondParameter() throws {
+        let output = try Self.run(
+            carrier: "Int", template: "predicate", call: "hasLargerKid", parameters: ["Int", "Node"]
+        )
+        #expect(output.contains("VERIFY_DEFAULT_TRIALS: 100"))
+        #expect(output.contains("VERIFY_EDGE_TRIALS: 100"))
+    }
+
+    /// Through SwiftPropertyLaws 4.16.0 one `Person` could hold a million others, and Pass 1 did
+    /// not finish. The next release writes a function for each type, with shorter lists.
+    private static var groupsAreSmall: Bool {
+        let resolver = GeneratorResolver(types: shapes.values.map { $0.toKitShape() })
+        _ = resolver.customTypeGenerator(forTypeName: "Person")
+        return resolver.isRecursive("Person") && resolver.isRecursive("Team")
+    }
+
+    @Test(
+        "types that contain each other: the boundary pass reaches one inside the other",
+        .enabled(if: groupsAreSmall, "SwiftPropertyLaws 4.16.0 makes values too large to check in time")
+    )
+    func boundaryPassReachesAcrossAGroup() throws {
+        let output = try Self.run(carrier: "Person", template: "idempotence", call: "tidyTeams")
+        #expect(output.contains("VERIFY_DEFAULT_RESULT: PASS"))
+        #expect(output.contains("VERIFY_EDGE_RESULT: FAIL"))
     }
 }

@@ -53,6 +53,12 @@ public enum StrategistDispatchEmitter: SeededStubEmitter {
             resolve: syntaxAwareResolve(resolver?.customTypeGenerator ?? { _ in nil })
         )
         recipe = withRecursiveHelpers(recipe, resolver: resolver, carrier: inputs.carrier)
+        if drawsPerParameter(inputs) {
+            // The carrier is one parameter. The others may be recursive too, or need other modules.
+            let operands = try totalityOperands(inputs: inputs, recipe: recipe)
+            recipe.declarations = operands.helpers
+            recipe.imports += operands.imports
+        }
         let trials = inputs.trialBudget.count
         let header = headerSection(inputs: inputs, recipe: recipe)
         let importsBlock = mergedImports(base: recipe.imports, extra: inputs.extraImports)
@@ -87,7 +93,7 @@ public enum StrategistDispatchEmitter: SeededStubEmitter {
     struct GeneratorRecipe: Equatable {
         let expression: String
         let carrierTypeName: String
-        let imports: [String]
+        var imports: [String]
         /// Helper `func`s `expression` calls, emitted above the check.
         /// Recursive carriers only — see `StrategistDispatchEmitter+Recursion`.
         var declarations: [String] = []

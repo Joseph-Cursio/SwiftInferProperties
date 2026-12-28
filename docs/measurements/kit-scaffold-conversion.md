@@ -99,6 +99,11 @@ not 20**: the 20 missing-symbol errors plus 20 `Shrinker` generic-inference fail
 of an unresolved call, plus 40 of the `.strict`/`.passed` pairs. **The suite still does not
 compile** — 160 errors remain, and they are separate defects (§3.1).
 
+**Extended 2026-12-27: a helper that only another helper calls is declared too.** After
+SwiftPropertyLaws 4.16.0, types that contain each other get a function each, and the functions call
+each other. The filter kept only what a suite calls itself. `RecursiveHelpers.needed(by:from:)` follows
+the calls, and the verify stub uses it as well.
+
 **The sharpest is `__genMesh`.** The emitter writes
 
 ```swift

@@ -27,6 +27,23 @@ extension StrategistDispatchEmitter {
         /// How many parameter recipes `leafRecipe` replaced; 0 on the single-carrier path, where
         /// the caller's own recipe is used verbatim.
         var substitutedLeafCount = 0
+        /// The recursive helpers the generators above call, for the caller to declare. Empty on
+        /// the single-carrier path, where the recipe carries them.
+        var helpers: [String] = []
+        /// The modules the generators above need, for the caller to import. Empty on the
+        /// single-carrier path, as `helpers` is.
+        var imports: [String] = []
+        /// The type to print as `VERIFY_TRIAL_CARRIER`, or `nil` on the single-carrier path. A crash
+        /// refutes totality only when every value was one its type admits, so a parameter whose type
+        /// is not in `domainCompleteScalars` is named before one whose type is.
+        var trialCarrier: String?
+    }
+
+    /// Whether the law's composer goes through `totalityOperands` with one generator per
+    /// parameter, so that the carrier's own recipe is never read.
+    static func drawsPerParameter(_ inputs: Inputs) -> Bool {
+        let totalityLaws = [TemplateName.predicate.rawValue, TemplateName.documentedRange.rawValue]
+        return totalityLaws.contains(inputs.template) && usesPerParameterOperands(inputs)
     }
 
     /// The types a totality call actually needs a value for — **including the receiver**.
@@ -89,7 +106,6 @@ extension StrategistDispatchEmitter {
         let resolver = inputs.allShapes.isEmpty
             ? nil
             : GeneratorResolver(types: inputs.allShapes.values.map { $0.toKitShape() })
-        let resolve = syntaxAwareResolve(resolver?.customTypeGenerator ?? { _ in nil })
         guard usesPerParameterOperands(inputs) else {
             return TotalityOperands(
                 declarations: """
@@ -105,39 +121,18 @@ extension StrategistDispatchEmitter {
         var declarations: [String] = []
         var draws: [String] = []
         var names: [String] = []
+        var helpers: [String] = []
+        var imports: [String] = []
         var substituted = 0
         for (offset, typeText) in types.enumerated() {
-            // Each parameter is resolved on its own, through the same path the carrier took.
-            // A parameter the strategist cannot derive throws here and the whole entry declines —
-            // which is right: a law that can only generate half its arguments is not a law.
-            // A PARAMETER type needs the same nested-carrier qualification the generator
-            // carrier gets. `e5731a9` fixed the carrier and stopped there, and the gap was
-            // invisible until a nested type turned up in the parameter position rather than
-            // the carrier position: the strategist qualifies the VALUES it composes
-            // (`Gen.always(RefutedExpectation.Coverage.notApplicable)`) from the shape it was
-            // handed, while the type ANNOTATION is written from `carrierTypeName` — so the
-            // stub read `Generator<Coverage, …>` and failed with *cannot find type 'Coverage'
-            // in scope*. Measured as 1 of the 3 `build-failed` picks in
-            // `roadtest-self-dogfood-2026-08-08.md` §9.2.
-            let qualifiedTypeText = SwiftInferCommand.Verify.qualifyingNestedCarrier(
-                typeText,
-                in: inputs.allShapes
-            )
-            // Prefer the qualified key: `TypeShapeBuilder` groups `allShapes` by
-            // `TypeDecl.qualifiedName`, so a bare lookup MISSES every nested type and the
-            // strategist then derives without a shape. The bare fallback keeps the previous
-            // behaviour for everything the qualifier leaves alone.
-            let resolvedRecipe = try resolveRecipe(
-                carrier: qualifiedTypeText,
-                typeShape: inputs.allShapes[qualifiedTypeText]
-                    ?? inputs.allShapes[RoundTripPairResolver.bareTypeName(from: typeText)],
-                resolve: resolve
-            )
+            let resolvedRecipe = try parameterRecipe(for: typeText, inputs: inputs, resolver: resolver)
             let replacement = leafRecipe(resolvedRecipe)
             if replacement != nil { substituted += 1 }
             let parameterRecipe = replacement ?? resolvedRecipe
             let name = "candidate\(offset)"
             names.append(name)
+            helpers += parameterRecipe.declarations.filter { !helpers.contains($0) }
+            imports += parameterRecipe.imports
             declarations.append("""
             let generator\(offset): Generator<\(parameterRecipe.carrierTypeName), some SendableSequenceType> =
                 \(parameterRecipe.expression)
@@ -151,7 +146,48 @@ extension StrategistDispatchEmitter {
             // reads one `VERIFY_TRIAL_INPUT` line and must not have to know the arity.
             inputExpression: "(\(names.joined(separator: ", ")))",
             argumentList: names.joined(separator: ", "),
-            substitutedLeafCount: substituted
+            substitutedLeafCount: substituted,
+            helpers: helpers,
+            imports: imports,
+            trialCarrier: types.first { !FixedWidthIntegerNames.domainCompleteScalars.contains($0) } ?? types.first
+        )
+    }
+
+    /// One parameter's recipe, with the recursive helpers it calls.
+    private static func parameterRecipe(
+        for typeText: String,
+        inputs: Inputs,
+        resolver: GeneratorResolver?
+    ) throws -> GeneratorRecipe {
+        // Each parameter is resolved on its own, through the same path the carrier took.
+        // A parameter the strategist cannot derive throws here and the whole entry declines —
+        // which is right: a law that can only generate half its arguments is not a law.
+        // A PARAMETER type needs the same nested-carrier qualification the generator
+        // carrier gets. `e5731a9` fixed the carrier and stopped there, and the gap was
+        // invisible until a nested type turned up in the parameter position rather than
+        // the carrier position: the strategist qualifies the VALUES it composes
+        // (`Gen.always(RefutedExpectation.Coverage.notApplicable)`) from the shape it was
+        // handed, while the type ANNOTATION is written from `carrierTypeName` — so the
+        // stub read `Generator<Coverage, …>` and failed with *cannot find type 'Coverage'
+        // in scope*. Measured as 1 of the 3 `build-failed` picks in
+        // `roadtest-self-dogfood-2026-08-08.md` §9.2.
+        let qualifiedTypeText = SwiftInferCommand.Verify.qualifyingNestedCarrier(
+            typeText,
+            in: inputs.allShapes
+        )
+        // Prefer the qualified key: `TypeShapeBuilder` groups `allShapes` by
+        // `TypeDecl.qualifiedName`, so a bare lookup MISSES every nested type and the
+        // strategist then derives without a shape. The bare fallback keeps the previous
+        // behaviour for everything the qualifier leaves alone.
+        return withRecursiveHelpers(
+            try resolveRecipe(
+                carrier: qualifiedTypeText,
+                typeShape: inputs.allShapes[qualifiedTypeText]
+                    ?? inputs.allShapes[RoundTripPairResolver.bareTypeName(from: typeText)],
+                resolve: syntaxAwareResolve(resolver?.customTypeGenerator ?? { _ in nil })
+            ),
+            resolver: resolver,
+            carrier: qualifiedTypeText
         )
     }
 }
