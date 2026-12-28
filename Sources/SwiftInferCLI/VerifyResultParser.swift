@@ -49,6 +49,8 @@ public struct EdgeCaseDetail: Equatable, Sendable {
 ///   - `.edgePassTrapped(defaultTrials:trap:)` — default pass clean, then
 ///     the run crashed inside the edge pass. The default pass's verdict
 ///     stands; the crash is reported beside it.
+///   - `.edgePassTimedOut(defaultTrials:timeout:)` — the same, for a run
+///     that reached its time limit after the default pass was clean.
 ///   - `.defaultFails(trial:input:forwardResult:inverseResult:)` —
 ///     default pass surfaced a counterexample; edge pass was skipped
 ///     by the runner per the proposal §2.2 row 3 short-circuit.
@@ -126,37 +128,6 @@ public struct DefaultFailDetail: Equatable, Sendable {
     }
 }
 
-public enum VerifyOutcome: Equatable, Sendable {
-    case bothPass(defaultTrials: Int, edgeTrials: Int, edgeSampled: Int)
-    case edgeCaseAdvisory(defaultTrials: Int, edge: EdgeCaseDetail)
-    /// Persisted as a pass, like `.bothPass`: the edge pass can't retract the default pass's verdict.
-    case edgePassTrapped(defaultTrials: Int, trap: EdgePassTrap)
-    case defaultFails(DefaultFailDetail)
-    case error(reason: String)
-
-    /// Flat convenience constructor — keeps call sites ergonomic while the
-    /// case itself carries a single bundled `DefaultFailDetail`. `shrink`
-    /// defaults to none, so pre-v1.141 / non-shrinking emitters construct
-    /// unchanged.
-    public static func defaultFails(
-        trial: Int,
-        input: String,
-        forwardResult: String,
-        inverseResult: String,
-        shrink: ShrinkTrace? = nil
-    ) -> Self {
-        .defaultFails(
-            DefaultFailDetail(
-                trial: trial,
-                input: input,
-                forwardResult: forwardResult,
-                inverseResult: inverseResult,
-                shrink: shrink
-            )
-        )
-    }
-}
-
 /// Turns a verifier subprocess's `VERIFY_*` markers and exit code into a `VerifyOutcome`.
 public enum VerifyResultParser {
 
@@ -168,11 +139,14 @@ public enum VerifyResultParser {
     ///   2. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: FAIL`
     ///      → `.edgeCaseAdvisory`, on the same terms.
     ///   3. `VERIFY_DEFAULT_RESULT: PASS` + `VERIFY_EDGE_RESULT: PASS`
-    ///      + exit 0 → `.bothPass`.
+    ///      + exit 0 → `.bothPass`. So is a run that printed both and was then
+    ///      stopped at its time limit.
     ///   4. `VERIFY_DEFAULT_RESULT: PASS`, no edge result, and a signal →
     ///      `.edgePassTrapped`, or `.bothPass` with no edge trials when a
     ///      companion law is what crashed.
-    ///   5. Otherwise → `.error` with a load-bearing reason including
+    ///   5. `VERIFY_DEFAULT_RESULT: PASS`, no edge result, and the time limit →
+    ///      `.edgePassTimedOut`.
+    ///   6. Otherwise → `.error` with a load-bearing reason including
     ///      the exit code and a short stdout snippet.
     public static func parse(_ output: VerifierSubprocess.Output) -> VerifyOutcome {
         let lines = markerLines(output.stdout)
@@ -209,7 +183,7 @@ public enum VerifyResultParser {
             )
         }
 
-        if defaultPass, edgePass, output.exitCode == 0 {
+        if defaultPass, edgePass, output.exitCode == 0 || output.timedOutAfter != nil {
             let defaultTrials = Int(value(forMarker: "VERIFY_DEFAULT_TRIALS:", in: lines) ?? "") ?? 0
             let edgeTrials = Int(value(forMarker: "VERIFY_EDGE_TRIALS:", in: lines) ?? "") ?? 0
             let edgeSampled = Int(value(forMarker: "VERIFY_EDGE_SAMPLED:", in: lines) ?? "") ?? 0
@@ -224,7 +198,8 @@ public enum VerifyResultParser {
         if let survived = verdictSurvivingTrappedCompanion(output, lines: lines)
             ?? verdictSurvivingTrappedEdgePass(
                 defaultPass: defaultPass, edgePass: edgePass, output: output, lines: lines
-            ) {
+            )
+            ?? verdictOutlastingTheLimit(output, lines: lines) {
             return survived
         }
 

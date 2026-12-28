@@ -117,6 +117,34 @@ one printed is the one that crashed. A crash after a `DRAW` with no `INPUT` came
 building the value, so no input is blamed. Every other law reports the crash without an
 input.
 
+### A timeout in Pass 2 does not discard Pass 1's verdict either
+
+A run is stopped after 300 seconds, a limit for both passes together. Until 2026-12-28
+that was `measured-error` whatever the run had printed. So a function that loops for
+ever on `Int.max` lost the pass it had earned on ordinary values. Now what the run printed
+is read first (`VerifierSubprocess.runVerifierBinary`):
+
+| printed before the limit | outcome |
+|---|---|
+| a counterexample, from either pass | the counterexample stands, as after a crash |
+| Pass 1's PASS, no Pass 2 result | `edgePassTimedOut`, saved as `measured-bothPass` with `edgePass=timed-out` |
+| Pass 1's PASS, inside a dedupe's count law | the same, with `edgePass=not-reached timedOutIn=C2` |
+| no verdict | an error that starts with `timed-out:`, as before |
+
+**The report doesn't say that the function hangs.** A slow run is stopped in the same
+way. The input it names, for `predicate`, is the one the run was on, and two slow runs
+stop on different ones. So `SurveyRunDiff` ignores it, as it does for a crash.
+
+**A count law that was stopped is not a failed one, but the row isn't `Verified`.** The
+accepted test runs that law too, and might never end. So `discover` says that the law
+wasn't checked and leaves the pass out of the score, `suggest-refactors --speculative`
+doesn't recommend the patch, and `accept-check` reports the law as not checked if the
+user had accepted it.
+
+**A call that never returns may also print without end.** Splitting that output into
+lines took five minutes in a test, so a stopped run's output is cut 64 KB after its last
+marker, and stderr to its last 64 KB.
+
 ## Measured
 
 `fixtures/verify-refutability`, all 44 entries:
@@ -198,11 +226,10 @@ recursive one now draws boundary values inside that one as well. Pass 1 draws th
 same values as before. A law that breaks or crashes at a boundary value inside a
 recursive type, which nothing tried before, now says so in Pass 2's report.
 
-**A timeout in Pass 2 still loses Pass 1's verdict**, for every carrier. A crash
-does not (`verdictSurvivingTrappedEdgePass`), but a run that is stopped after 300
-seconds is reported as `measured-error` whatever it printed. Recursive carriers
-can now meet this, because they run a second pass. With SwiftPropertyLaws 4.16.0 a
-type with two lists of itself comes near the limit at 1,000 trials.
+This makes a timeout in Pass 2 more likely, because these carriers now run a second
+pass. With SwiftPropertyLaws 4.16.0 a type with two lists of itself comes near the
+limit at 1,000 trials. Pass 1's verdict survives that: see "A timeout in Pass 2 does
+not discard Pass 1's verdict either".
 
 ### Measured (A/B, two release binaries, same afternoon, same index)
 

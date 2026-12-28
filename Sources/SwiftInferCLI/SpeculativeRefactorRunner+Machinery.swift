@@ -204,9 +204,7 @@ extension SpeculativeRefactorRunner {
                 )
 
             case .measuredBothPass, .measuredEdgeCaseAdvisory:
-                // #711: a companion law the accepted stub also checks failed, so applying the
-                // patch would not give a passing test. Not refuted either: the primary law held.
-                guard (record.companionLaws ?? []).refutation == nil else { continue }
+                guard record.companionLawsHeld else { continue }
                 if firstHeld == nil {
                     firstHeld = SpeculativeProposal(
                         path: path, diff: diff, sourceDigest: digest, lawDescription: law,
@@ -288,5 +286,17 @@ extension SpeculativeRefactorRunner {
             )
             return nil
         }
+    }
+}
+
+extension SwiftInferCommand.Verify.SurveyRecord {
+    /// Whether the accepted stub, which checks the companion laws too, would pass on them.
+    ///
+    /// #711: with one that failed, applying the patch would not give a passing test. The law isn't
+    /// refuted either, because the primary one held. One that was stopped at the time limit may
+    /// never end in the accepted test.
+    var companionLawsHeld: Bool {
+        (companionLaws ?? []).refutation == nil
+            && outcomeDetail?.contains(VerifyEvidenceScoring.edgePassNotReached) != true
     }
 }

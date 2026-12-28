@@ -34,7 +34,7 @@ public enum ViewModelVerifyEvidence {
         /// the rule `InteractionVerifyEvidenceScoring` applies.
         var leavesPinInPlace: Bool {
             switch outcome {
-            case .bothPass, .edgePassTrapped: break
+            case .bothPass, .edgePassTrapped, .edgePassTimedOut: break
             case .edgeCaseAdvisory, .defaultFails, .error: return false
             }
             return suggestion.family.swiftProjectLintDeferral != nil && coverage.notFullyTried > 0
@@ -58,7 +58,7 @@ public enum ViewModelVerifyEvidence {
         let mapped: VerifyEvidenceOutcome
         var disclosure = coverage.disclosure
         switch outcome {
-        case .bothPass, .edgePassTrapped:
+        case .bothPass, .edgePassTrapped, .edgePassTimedOut:
             mapped = .measuredBothPass
 
         case .defaultFails:

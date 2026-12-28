@@ -28,11 +28,15 @@ public enum VerifierSubprocess {
         public let exitCode: Int32
         public let stdout: String
         public let stderr: String
+        /// The time limit in seconds, when the run reached it and was killed; `nil` for a run that
+        /// ended by itself.
+        public let timedOutAfter: Int?
 
-        public init(exitCode: Int32, stdout: String, stderr: String) {
+        public init(exitCode: Int32, stdout: String, stderr: String, timedOutAfter: Int? = nil) {
             self.exitCode = exitCode
             self.stdout = stdout
             self.stderr = stderr
+            self.timedOutAfter = timedOutAfter
         }
     }
 
@@ -69,18 +73,20 @@ public enum VerifierSubprocess {
         if let product {
             arguments.append(contentsOf: ["--product", product])
         }
-        return try runProcess(
+        let result = try runProcess(
             executable: URL(fileURLWithPath: "/usr/bin/env"),
             arguments: arguments,
             workingDirectory: workdir,
             environment: environment,
             timeout: timeout
-        ) { limit, stdout, stderr in
-            // Fetching a dependency is reported on stderr, before anything reaches stdout.
-            let output = stdout.isEmpty ? stderr : stdout
-            return "timed-out: `swift build` ran longer than \(limit)s and was killed, so the law was never "
+        )
+        guard let limit = result.timedOutAfter else { return result }
+        // Fetching a dependency is reported on stderr, before anything reaches stdout.
+        let output = result.stdout.isEmpty ? result.stderr : result.stdout
+        throw VerifyError.runnerCrashed(
+            reason: "timed-out: `swift build` ran longer than \(limit)s and was killed, so the law was never "
                 + "checked." + (output.isEmpty ? "" : " Last output: \(output.suffix(400))")
-        }
+        )
     }
 
     /// Wall-clock limit for one `swift build` (#749). Until then a build that hung stopped the survey
@@ -121,7 +127,8 @@ public enum VerifierSubprocess {
     /// stub that fails to build is loud and lands as `measured-error`; a stub
     /// that compiles, runs, and never terminates produces no verdict, no error,
     /// and no output — the survey simply stops. A bounded wait converts it into
-    /// an honest `measured-error: timed-out`.
+    /// an honest `measured-error: timed-out`, or into the default pass's verdict
+    /// when the run had printed that before it hung (`keepingVerdict`).
     ///
     /// 300s is deliberately generous: the slowest legitimate run measured in
     /// this repo (a full TCA corpus verify) is well under a minute, so anything
@@ -156,13 +163,23 @@ public enum VerifierSubprocess {
         for (key, value) in extraEnvironment {
             env[key] = value
         }
-        return try runProcess(
+        return try keepingVerdict(runProcess(
             executable: binaryPath,
             arguments: [],
             workingDirectory: workdir,
             environment: env,
-            timeout: timeout
-        )
+            timeout: timeout,
+            printsMarkers: true
+        ))
+    }
+
+    /// `output`, unless the run was stopped at its limit before it had a verdict, which throws.
+    ///
+    /// The stub prints the default pass's verdict before it starts the companion laws and the edge
+    /// pass, so a run stopped in those has answered the question it was started for.
+    private static func keepingVerdict(_ output: Output) throws -> Output {
+        guard let limit = output.timedOutAfter, !VerifyResultParser.hasVerdict(output) else { return output }
+        throw VerifyError.runnerCrashed(reason: hungRunReason(limit: limit, stdout: output.stdout))
     }
 
     // MARK: - Process helper
@@ -192,21 +209,24 @@ public enum VerifierSubprocess {
         workingDirectory: URL,
         timeout: TimeInterval?
     ) throws -> Output {
-        try runProcess(
+        try keepingVerdict(runProcess(
             executable: executable,
             arguments: arguments,
             workingDirectory: workingDirectory,
-            timeout: timeout
-        )
+            timeout: timeout,
+            printsMarkers: true
+        ))
     }
 
+    /// - Parameter printsMarkers: for a verifier, whose output is cut around its markers when it was
+    ///   stopped (`withoutTheFlood`). A build's output is kept whole: its end is what is reported.
     private static func runProcess(
         executable: URL,
         arguments: [String],
         workingDirectory: URL,
         environment: [String: String]? = nil,
         timeout: TimeInterval? = nil,
-        timedOutReason: (_ limit: Int, _ stdout: String, _ stderr: String) -> String = hungRunReason
+        printsMarkers: Bool = false
     ) throws -> Output {
         let process = Process()
         process.executableURL = executable
@@ -234,7 +254,9 @@ public enum VerifierSubprocess {
             (stderrPipe.fileHandleForReading, stderrBox),
         ] {
             DispatchQueue.global(qos: .userInitiated).async(group: drained) {
-                box.append(handle.readDataToEndOfFile())
+                // As it arrives. A process that outlives this one can hold the pipe open, and then
+                // the end of the file never comes and nothing of what was printed would be here.
+                while case let data = handle.availableData, !data.isEmpty { box.append(data) }
             }
         }
 
@@ -243,15 +265,30 @@ public enum VerifierSubprocess {
         // Bounded: both handles hit EOF once the child is gone.
         _ = drained.wait(timeout: .now() + 30)
 
-        let stdout = String(data: stdoutBox.value, encoding: .utf8) ?? ""
-        let stderr = String(data: stderrBox.value, encoding: .utf8) ?? ""
-        if timedOut {
-            throw VerifyError.runnerCrashed(reason: timedOutReason(Int(timeout ?? 0), stdout, stderr))
+        // Repaired, not refused: a killed run can stop inside a character, and one bad byte would
+        // otherwise lose everything it had printed.
+        // swiftlint:disable optional_data_string_conversion
+        let cutsFlood = timedOut && printsMarkers
+        let stdout = String(decoding: cutsFlood ? withoutTheFlood(stdoutBox.value) : stdoutBox.value, as: UTF8.self)
+        let stderr = String(decoding: cutsFlood ? stderrBox.value.suffix(65_536) : stderrBox.value, as: UTF8.self)
+        // swiftlint:enable optional_data_string_conversion
+        guard timedOut else {
+            return Output(exitCode: process.terminationStatus, stdout: stdout, stderr: stderr)
         }
-        return Output(exitCode: process.terminationStatus, stdout: stdout, stderr: stderr)
+        // Not `terminationStatus`, which stops the program while the process hasn't been reaped.
+        return Output(exitCode: SIGKILL, stdout: stdout, stderr: stderr, timedOutAfter: Int(timeout ?? 0))
     }
 
-    private static func hungRunReason(limit: Int, stdout: String, stderr _: String) -> String {
+    /// What a stopped run printed, cut 64 KB after its last marker.
+    ///
+    /// A call that never returns may print all the while: gigabytes, which took minutes to split into
+    /// lines. Nothing after the last marker is read but the end of that marker's own value.
+    private static func withoutTheFlood(_ printed: Data) -> Data {
+        let lastMarker = printed.range(of: Data("VERIFY_".utf8), options: .backwards)
+        return printed.prefix(upTo: min((lastMarker?.lowerBound ?? 0) + 65_536, printed.endIndex))
+    }
+
+    private static func hungRunReason(limit: Int, stdout: String) -> String {
         "timed-out: the verifier ran longer than \(limit)s and was killed. The generated property did not "
             + "terminate — most often a filtering generator (`.compactMap { T(rawValue:) }` over random "
             + "strings) that can essentially never produce a value."

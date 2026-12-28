@@ -49,6 +49,9 @@ enum VerifyEvidenceRecorder {
         case let .edgePassTrapped(defaultTrials, trap):
             return (.measuredBothPass, trappedEdgePassDetail(defaultTrials: defaultTrials, trap: trap))
 
+        case let .edgePassTimedOut(defaultTrials, timeout):
+            return (.measuredBothPass, timedOutEdgePassDetail(defaultTrials: defaultTrials, timeout: timeout))
+
         case .edgeCaseAdvisory:
             return (.measuredEdgeCaseAdvisory, nil)
 
@@ -60,16 +63,31 @@ enum VerifyEvidenceRecorder {
         }
     }
 
-    /// What comes before the input, always last, in `trappedEdgePassDetail`.
+    /// What comes before the input, always last, in `edgeInputDetail`.
     static let edgeInputLabel = " edgeInput="
 
     /// The persisted detail of `.edgePassTrapped`, one line and bounded: `discover` prints it beside
     /// the suggestion.
     static func trappedEdgePassDetail(defaultTrials: Int, trap: EdgePassTrap) -> String {
-        let prefix = "defaultTrials=\(defaultTrials) \(VerifyEvidenceScoring.edgePassTrapped)"
-        guard case let .calling(_, input) = trap.site else { return prefix }
+        "defaultTrials=\(defaultTrials) \(VerifyEvidenceScoring.edgePassTrapped)" + edgeInputDetail(trap.site)
+    }
+
+    /// The persisted detail of `.edgePassTimedOut`, on the same terms.
+    static func timedOutEdgePassDetail(defaultTrials: Int, timeout: EdgePassTimeout) -> String {
+        let prefix = "defaultTrials=\(defaultTrials) "
+        switch timeout.site {
+        case let .edgePass(site):
+            return prefix + VerifyEvidenceScoring.edgePassTimedOut + edgeInputDetail(site)
+
+        case let .companionLaw(law):
+            return prefix + VerifyEvidenceScoring.edgePassNotReached + " timedOutIn=\(law)"
+        }
+    }
+
+    private static func edgeInputDetail(_ site: EdgePassTrap.Site) -> String {
+        guard case let .calling(_, input) = site else { return "" }
         let shown = VerifyResultRenderer.displayValue(input)
-        return "\(prefix)\(edgeInputLabel)\(shown.count > 200 ? shown.prefix(200) + "…" : shown)"
+        return "\(edgeInputLabel)\(shown.count > 200 ? shown.prefix(200) + "…" : shown)"
     }
 
     /// Map a survey `SurveyOutcome` to the persisted
