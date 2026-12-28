@@ -10,115 +10,6 @@ import SwiftInferCore
 /// discover each run. PRD §20.1 mentions incremental as a future
 /// optimization; deferred until profiling shows it's needed.
 
-/// Diff between a freshly-discovered entry set and the prior on-disk
-/// index. At file scope (rather than nested under `Index`) to keep
-/// the type hierarchy within SwiftLint's `nesting` rule.
-private struct IndexDiff {
-    let priorCount: Int
-    let newCount: Int
-    let updatedCount: Int
-}
-
-/// V1.141 — freshly-discovered row counts for the run summary, bundled so
-/// `indexSummaryLine` stays within SwiftLint's `function_parameter_count`
-/// cap. `algebraic` = `Suggestion` rows, `interaction` = reducer / MVVM
-/// invariant rows.
-private struct IndexFreshCounts {
-    let algebraic: Int
-    let interaction: Int
-}
-
-/// V1.42.C.5 — inputs to `Index.performIndex`. Bundled into one struct
-/// (rather than a 7-parameter function) so the static reindex entry
-/// point stays under SwiftLint's `function_parameter_count` cap. At
-/// file scope, mirroring `IndexDiff`, for the `nesting`-rule reason.
-struct IndexInputs {
-    /// Discover root: `Sources/<target>` for `swift-infer index`, the
-    /// whole `<packageRoot>/Sources` for verify's reindex-on-demand.
-    let scanDirectory: URL
-    let includePossible: Bool
-    let explicitVocabularyPath: URL?
-    let explicitConfigPath: URL?
-    let explicitTestDirPath: URL?
-    let packsOverride: String?
-    let dryRun: Bool
-    /// V1.141 — the bare `--target` name, present only on the single-target
-    /// `index --target` path. `nil` on verify's whole-`Sources` reindex,
-    /// where interaction-surface indexing is skipped (the interaction
-    /// discoverer takes a target name + working directory, not a raw
-    /// directory).
-    let targetName: String?
-    /// V1.149 — path to a `.pbt/seeds.json`. When present the index is FILTERED to what
-    /// the seeds point at and written to `IndexStore.seedFocusedPath`, never the
-    /// conventional one.
-    let seedManifestPath: URL?
-    /// V1.141 — working directory the interaction discoverer resolves
-    /// `Sources/<target>` against. `nil` alongside `targetName`.
-    let workingDirectory: URL?
-    /// #118 — also record shapes for types declared in resolved dependencies.
-    ///
-    /// **Off by default, and the default is the decision.** Recording them takes this
-    /// package's `typeShapes` from 283 to 2,313 and the index to 3.4 MB, and the index keys
-    /// on the BARE type name, so a wider population is exactly how a name collision starts
-    /// mattering. The issue that asked for this left "whether recording dependency-module
-    /// shapes is even wanted" explicitly undecided; opting in per run answers it per run.
-    ///
-    /// The cost of leaving it off is stated rather than hidden: the 32 `FunctionSummary`
-    /// carrier declines it removes stay declined without the flag.
-    let scanDependencies: Bool
-
-    init(
-        scanDirectory: URL,
-        includePossible: Bool,
-        explicitVocabularyPath: URL?,
-        explicitConfigPath: URL?,
-        explicitTestDirPath: URL?,
-        packsOverride: String?,
-        dryRun: Bool,
-        targetName: String? = nil,
-        workingDirectory: URL? = nil,
-        seedManifestPath: URL? = nil,
-        scanDependencies: Bool = false
-    ) {
-        self.scanDirectory = scanDirectory
-        self.includePossible = includePossible
-        self.explicitVocabularyPath = explicitVocabularyPath
-        self.explicitConfigPath = explicitConfigPath
-        self.explicitTestDirPath = explicitTestDirPath
-        self.packsOverride = packsOverride
-        self.dryRun = dryRun
-        self.seedManifestPath = seedManifestPath
-        self.targetName = targetName
-        self.workingDirectory = workingDirectory
-        self.scanDependencies = scanDependencies
-    }
-}
-
-/// Build the human-readable index-run summary. V1.42.C.5 split this out
-/// of the old `reportAndPersist` (which also did the write + `print`):
-/// `Index.performIndex` now owns the write and returns this string, so
-/// the caller picks the sink (`index` → stdout, `verify` → stderr). At
-/// file scope, mirroring `IndexDiff` / `IndexInputs`.
-private func indexSummaryLine(
-    merged: IndexStore.Index,
-    indexPath: URL,
-    counts: IndexFreshCounts,
-    diff: IndexDiff,
-    dryRun: Bool
-) -> String {
-    let interactionClause = counts.interaction > 0
-        ? " + \(counts.interaction) interaction invariant(s)"
-        : ""
-    if dryRun {
-        return "Indexed \(counts.algebraic) suggestion(s)\(interactionClause) "
-            + "(\(diff.newCount) new, \(diff.updatedCount) updated; "
-            + "prior index had \(diff.priorCount); --dry-run, no write)"
-    }
-    return "Indexed \(counts.algebraic) suggestion(s)\(interactionClause) → \(indexPath.path) "
-        + "(\(diff.newCount) new, \(diff.updatedCount) updated; "
-        + "total entries \(merged.entries.count))"
-}
-
 public extension SwiftInferCommand {
 
     struct Index: ParsableCommand {
@@ -228,6 +119,20 @@ public extension SwiftInferCommand {
         )
         public var scanDependencies: Bool = false
 
+        @Flag(
+            name: .long,
+            help: """
+            Drop the target's rows that this run didn't find. Without it they are \
+            kept as history, and only an older `lastSeenAt` tells a deleted \
+            function's row from a current one. Rows of other targets stay, unless \
+            their file is gone. A law that also needs a function of another target \
+            is dropped too: only verify's scan of all of Sources/ finds those. So is a \
+            law whose test is gone from this target, though another target's test \
+            states it: indexing that target brings it back.
+            """
+        )
+        public var fresh: Bool = false
+
         public init() { /* no-op */ }
 
         public func run() throws {
@@ -254,7 +159,8 @@ public extension SwiftInferCommand {
                     targetName: target,
                     workingDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
                     seedManifestPath: seeds.map { URL(fileURLWithPath: $0) },
-                    scanDependencies: scanDependencies
+                    scanDependencies: scanDependencies,
+                    fresh: fresh
                 ),
                 diagnostics: PrintDiagnosticOutput()
             )
@@ -299,38 +205,38 @@ public extension SwiftInferCommand {
             let indexLoad = IndexStore.load(from: indexPath, nowTimestamp: now)
             let decisionsLoad = DecisionsLoader.load(startingFrom: inputs.scanDirectory)
             replayWarnings(indexLoad.warnings + decisionsLoad.warnings, to: diagnostics)
-            let decisionsByHash = decisionsByHash(from: decisionsLoad.decisions)
+            let context = SurfaceContext(
+                inputs,
+                packageRoot: packageRoot,
+                testDirectories: pipeline.testDirectories,
+                diagnostics: diagnostics
+            )
             let algebraic = mergedAlgebraicSurface(
                 pipeline: focused,
                 into: indexLoad.index,
-                decisionsByHash: decisionsByHash,
+                decisionsByHash: decisionsByHash(from: decisionsLoad.decisions),
                 now: now,
-                context: SurfaceContext(inputs, packageRoot: packageRoot, diagnostics: diagnostics)
+                context: context
             )
-            let freshEntries = algebraic.freshEntries
-            let diff = computeDiff(priorIndex: indexLoad.index, freshEntries: freshEntries)
-            var merged = algebraic.index
-            // V1.141 — also index the interaction surface (reducer / MVVM
-            // invariant families) on the single-target `index --target` path.
-            // No-op on verify's whole-Sources reindex (no targetName).
-            let freshInteraction = interactionEntries(for: inputs, now: now, diagnostics: diagnostics)
-            merged = IndexStore.upsertInteraction(freshInteraction, into: merged, at: now)
+            let merged = mergedInteractionSurface(algebraic, inputs: inputs, now: now, context: context)
             if !inputs.dryRun {
-                try IndexStore.save(merged, to: indexPath)
+                try IndexStore.save(merged.index, to: indexPath)
             }
-            return (
-                merged,
-                indexSummaryLine(
-                    merged: merged,
-                    indexPath: indexPath,
-                    counts: IndexFreshCounts(
-                        algebraic: freshEntries.count,
-                        interaction: freshInteraction.count
-                    ),
-                    diff: diff,
-                    dryRun: inputs.dryRun
-                )
+            let summary = indexSummaryLine(
+                merged: merged.index,
+                indexPath: indexPath,
+                counts: IndexFreshCounts(
+                    algebraic: algebraic.freshEntries.count, interaction: merged.interactionCount
+                ),
+                diff: IndexRunDiff(
+                    prior: indexLoad.index,
+                    merged: algebraic.index,
+                    found: algebraic.freshEntries,
+                    dropped: merged.dropped
+                ),
+                dryRun: inputs.dryRun
             )
+            return (merged.index, summary)
         }
 
         // MARK: - V1.43 cleanup helpers — split out of `run()` to
@@ -351,19 +257,6 @@ public extension SwiftInferCommand {
         private static func decisionsByHash(from decisions: Decisions) -> [String: DecisionRecord] {
             Dictionary(
                 uniqueKeysWithValues: decisions.records.map { ($0.identityHash, $0) }
-            )
-        }
-
-        private static func computeDiff(
-            priorIndex: IndexStore.Index,
-            freshEntries: [SemanticIndexEntry]
-        ) -> IndexDiff {
-            let priorHashes = Set(priorIndex.entries.map(\SemanticIndexEntry.identityHash))
-            let freshHashes = Set(freshEntries.map(\SemanticIndexEntry.identityHash))
-            return IndexDiff(
-                priorCount: priorIndex.entries.count,
-                newCount: freshHashes.subtracting(priorHashes).count,
-                updatedCount: freshHashes.intersection(priorHashes).count
             )
         }
 

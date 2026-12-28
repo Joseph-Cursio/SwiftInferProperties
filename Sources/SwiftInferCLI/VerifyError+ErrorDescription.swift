@@ -25,6 +25,12 @@ public extension VerifyError {
                 + "matches \(matches.count) entries: \(matches.joined(separator: ", ")). "
                 + "Lengthen the prefix to disambiguate."
 
+        case let .notInTarget(hash, target, others, toIndex):
+            return "swift-infer verify: the index has no row for \(hash) in target '\(target)', only in "
+                + "\(others.joined(separator: ", ")). "
+                + (toIndex.map { "It states this law too: run `swift-infer index --target \($0) --include-possible`." }
+                    ?? "It doesn't state this law, or re-export the module of just one of those. Name one of those.")
+
         case let .indexMissing(path):
             return "swift-infer verify: SemanticIndex not found at \(path.path). "
                 + "An explicit --index-path is used as-is. Run `swift-infer index "

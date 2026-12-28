@@ -27,8 +27,8 @@
 ///   - `firstSeenAt` / `lastSeenAt` enable "what appeared since" queries.
 ///
 /// `identityHash` is the suggestion identity hex (the PRD §7.5
-/// canonical-input hash, `family::reducerQualifiedName::predicate`) and
-/// serves as the upsert key. Two runs of `swift-infer index` against the
+/// canonical-input hash, `family::reducerQualifiedName::predicate`) and,
+/// with `moduleName`, serves as the upsert key. Two runs of `swift-infer index` against the
 /// same corpus produce stable identityHashes; upsert preserves
 /// `firstSeenAt` while updating the rest.
 ///
@@ -40,8 +40,8 @@
 ///   bug in this type.
 public struct InteractionIndexEntry: Codable, Sendable, Equatable {
 
-    /// Suggestion identity hex (the PRD §7.5 canonical-input hash). The
-    /// upsert key. Format: 16-char uppercase hex with `0x` prefix, e.g.
+    /// Suggestion identity hex (the PRD §7.5 canonical-input hash). Half of
+    /// the upsert key, with ``moduleName``. Format: 16-char uppercase hex with `0x` prefix, e.g.
     /// `"0xBC43359C0574816B"` — the `SuggestionIdentity.display` form, so
     /// it matches ``SemanticIndexEntry/identityHash``'s convention.
     public let identityHash: String
@@ -73,8 +73,8 @@ public struct InteractionIndexEntry: Codable, Sendable, Equatable {
     /// SwiftLint-friendly format the renderer uses.
     public let location: String
 
-    /// Owning module in a multi-target run, or `nil` for single-target
-    /// discovery (which leaves candidates untagged).
+    /// The target the reducer is in: the other half of the upsert key (#747), since the identity
+    /// hash doesn't say. `nil` in an index written before `swift-infer index` recorded it.
     public let moduleName: String?
 
     /// The suggestion's score (signal sum). Useful for `--min-score`
@@ -199,7 +199,7 @@ public struct InteractionIndexEntry: Codable, Sendable, Equatable {
             actionTypeName: actionTypeName,
             predicate: predicate,
             location: other.location,
-            moduleName: other.moduleName,
+            moduleName: other.moduleName ?? moduleName,
             score: other.score,
             tier: other.tier,
             decision: other.decision,

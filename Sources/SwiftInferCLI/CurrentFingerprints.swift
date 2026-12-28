@@ -16,14 +16,17 @@ enum CurrentFingerprints {
         diagnostics: any DiagnosticOutput
     ) throws -> [String: String] {
         var result: [String: String] = [:]
-        for entry in index.interactionEntries {
+        // Evidence is kept per law, so of two targets' rows for one it is about the `current` one.
+        for entry in IndexStore.onePerLaw(index.interactionEntries) {
             let identity = VerifyEvidenceRecorder.normalizedIdentityHash(entry.identityHash)
             guard identities.contains(identity),
                   let file = currentFile(for: entry.location, packageRoot: packageRoot) else { continue }
             result[identity] = InteractionSubjectFingerprint.of(location: file)
         }
         let entries = Dictionary(
-            index.entries.map { (VerifyEvidenceRecorder.normalizedIdentityHash($0.identityHash), $0) }
+            IndexStore.onePerLaw(index.entries).map {
+                (VerifyEvidenceRecorder.normalizedIdentityHash($0.identityHash), $0)
+            }
         ) { first, _ in first }.filter { identities.contains($0.key) }
         guard !entries.isEmpty else { return result }
         let files = entries.compactMapValues { entry in

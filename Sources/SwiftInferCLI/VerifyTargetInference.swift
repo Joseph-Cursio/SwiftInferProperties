@@ -58,6 +58,17 @@ enum VerifyTargetInference {
         return manifestModule(forPath: path, packageRoot: packageRoot)
     }
 
+    /// The same answer for a row being indexed, without the last resort: a scan has rows in no
+    /// target at all, such as laws read from tests, and each would have SwiftPM run to learn that.
+    static func moduleForIndexing(location: String, packageRoot: URL) -> String? {
+        let path = sourcePath(from: location)
+        if manifestMayRelocateTargets(packageRoot: packageRoot),
+           let declared = manifestModule(forPath: path, packageRoot: packageRoot) {
+            return declared
+        }
+        return conventionalModule(forPath: path, packageRoot: packageRoot)
+    }
+
     /// Could this package's manifest put a target somewhere the path convention would misread?
     ///
     /// **A text scan of `Package.swift`, deliberately — not the dump.** The dump is
@@ -85,7 +96,7 @@ enum VerifyTargetInference {
     /// carrier gap and was a module-resolution bug. GRDB (`path: "GRDB"`, outside `Sources/`)
     /// was already handled, because there the convention *fails* and falls through; swift-system
     /// is the harder case, where the convention **succeeds and is wrong**.
-    private static func manifestMayRelocateTargets(packageRoot: URL) -> Bool {
+    static func manifestMayRelocateTargets(packageRoot: URL) -> Bool {
         let key = packageRoot.standardizedFileURL.path
         return relocationGateCache.value(forKey: key) {
             let manifest = packageRoot.appendingPathComponent("Package.swift")
@@ -93,7 +104,7 @@ enum VerifyTargetInference {
             return text.components(separatedBy: "\n").contains { line in
                 guard !line.contains(".package(") else { return false }
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                return trimmed.hasPrefix("path:") || trimmed.contains(", path:")
+                return trimmed.range(of: #"(^|,)\s*path\s*:"#, options: .regularExpression) != nil
             }
         }
     }

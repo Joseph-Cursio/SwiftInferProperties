@@ -29,7 +29,8 @@ extension SwiftInferCommand.Verify {
             outcomeDetail: detail,
             tier: context.tier,
             subjectFingerprint: context.subjectFingerprint,
-            lawDataFingerprint: context.lawDataFingerprint
+            lawDataFingerprint: context.lawDataFingerprint,
+            target: context.target
         )
     }
 
@@ -97,7 +98,8 @@ extension SwiftInferCommand.Verify {
                 outcomeDetail: detail,
                 tier: context.tier,
                 subjectFingerprint: context.subjectFingerprint,
-                lawDataFingerprint: context.lawDataFingerprint
+                lawDataFingerprint: context.lawDataFingerprint,
+                target: context.target
             )
         }
         return SurveyRecord(
@@ -109,7 +111,8 @@ extension SwiftInferCommand.Verify {
             outcomeDetail: BuildDiagnostics.surveyDetail(from: buildOutput),
             tier: context.tier,
             subjectFingerprint: context.subjectFingerprint,
-            lawDataFingerprint: context.lawDataFingerprint
+            lawDataFingerprint: context.lawDataFingerprint,
+            target: context.target
         )
     }
 
@@ -176,7 +179,8 @@ extension SwiftInferCommand.Verify {
             counterexample: counterexample,
             shrunkCounterexample: shrunkCounterexample,
             subjectFingerprint: context.subjectFingerprint,
-            lawDataFingerprint: context.lawDataFingerprint
+            lawDataFingerprint: context.lawDataFingerprint,
+            target: context.target
         )
     }
 
@@ -236,6 +240,8 @@ extension SwiftInferCommand.Verify {
         /// The body fingerprint folded with a `documented-range` row's bounds, or `nil` on every
         /// row whose law has no data outside its bodies. See `SurveyRecord.lawDataFingerprint`.
         let lawDataFingerprint: String?
+        /// See `SurveyRecord.target`.
+        let target: String?
     }
 
     static func recordContext(for entry: SemanticIndexEntry) -> RecordContext {
@@ -246,7 +252,8 @@ extension SwiftInferCommand.Verify {
             carrier: entry.typeName,
             tier: entry.tier,
             subjectFingerprint: entry.subjectFingerprint,
-            lawDataFingerprint: entry.carriesLawData ? entry.evidenceFingerprint : nil
+            lawDataFingerprint: entry.carriesLawData ? entry.evidenceFingerprint : nil,
+            target: entry.target
         )
     }
 

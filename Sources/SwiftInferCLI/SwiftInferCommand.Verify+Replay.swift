@@ -19,6 +19,8 @@ struct ReplayReport {
         let template: String
         let status: Status
         let detail: String?
+        /// The target whose code was run. Each target that states the law has a line.
+        var target: String?
     }
 
     let lines: [Line]
@@ -41,14 +43,17 @@ struct ReplayReport {
     var hasRegressions: Bool { count(.stillFailing) > 0 }
 
     func render() -> String {
+        let copies = Dictionary(grouping: lines, by: \.identityHash)
         var out = [
-            "verify --replay-only: \(lines.count) recorded counterexample(s)",
+            "verify --replay-only: \(copies.count) recorded counterexample(s)",
             "  ✓ now holds: \(count(.nowHolds))   ✗ still failing: \(count(.stillFailing))"
                 + "   ? inconclusive: \(count(.inconclusive))   – skipped: \(count(.skipped))",
         ]
         for line in lines.sorted(by: { $0.identityHash < $1.identityHash }) {
             let suffix = line.detail.map { " — \($0)" } ?? ""
-            out.append("    \(Self.glyph(line.status)) \(line.identityHash) [\(line.template)]\(suffix)")
+            let isAlone = copies[line.identityHash]?.count == 1
+            let target = isAlone ? "" : line.target.map { " (\($0))" } ?? ""
+            out.append("    \(Self.glyph(line.status)) \(line.identityHash) [\(line.template)]\(target)\(suffix)")
         }
         return out.joined(separator: "\n")
     }
@@ -109,7 +114,8 @@ extension SwiftInferCommand.Verify {
                     identityHash: normalized,
                     template: entry.templateName,
                     status: ReplayReport.status(for: record.outcome),
-                    detail: record.outcomeDetail
+                    detail: record.outcomeDetail,
+                    target: entry.target
                 )
             )
         }

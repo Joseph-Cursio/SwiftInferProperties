@@ -55,11 +55,14 @@ public enum IndexStore {
     /// Every bump is backward-compatible (`decodeIfPresent`), so v1–v4
     /// files decode cleanly into v5 — the version bump on the wrapping
     /// `Index` is informational only.
+    ///
+    /// Since #747 a hash can appear once for each target. A `swift-infer` from before that reads such
+    /// a file, but its `index` crashes on it: delete the file before going back to one.
     public static let currentSchemaVersion: Int = 5
 
     /// The on-disk index value. Encoded as JSON with stable key
     /// ordering (alphabetical) + pretty-printing so diffs are clean
-    /// across runs. Entries are sorted by `identityHash` to make
+    /// across runs. Entries are sorted by `identityHash`, then target, to make
     /// version-control diffs minimal.
     private enum IndexCodingKeys: String, CodingKey {
         case schemaVersion, updatedAt, entries, typeShapes, interactionEntries
@@ -216,98 +219,6 @@ public enum IndexStore {
             withIntermediateDirectories: true
         )
         try data.write(to: path, options: .atomic)
-    }
-
-    // MARK: - Upsert
-
-    /// Merge `freshEntries` into `existing` at `runTimestamp`. For each
-    /// fresh entry:
-    ///   - If `existing.entries` already has a row with the same
-    ///     `identityHash`, the row is updated via
-    ///     `SemanticIndexEntry.updated(from:)` — preserving
-    ///     `firstSeenAt` from the old row while taking the rest from
-    ///     `freshEntries`.
-    ///   - Otherwise the new entry joins `existing.entries` with
-    ///     `firstSeenAt = lastSeenAt = runTimestamp` (the caller has
-    ///     already populated those fields in `freshEntries`).
-    ///
-    /// Entries in `existing` that no longer appear in `freshEntries`
-    /// are **kept** — historical entries are valuable for "what
-    /// disappeared since last index" queries (v1.34+ feature).
-    /// `updatedAt` on the returned `Index` is set to `runTimestamp`.
-    ///
-    /// Entries are sorted by `identityHash` in the returned index so
-    /// the JSON output is stable across runs.
-    public static func upsert(
-        _ freshEntries: [SemanticIndexEntry],
-        into existing: Index,
-        at runTimestamp: String,
-        typeShapes freshShapes: [String: IndexedTypeShape] = [:],
-        sourceFiles freshSourceFiles: [String: String] = [:]
-    ) -> Index {
-        var byHash = Dictionary(
-            uniqueKeysWithValues: existing.entries.map { ($0.identityHash, $0) }
-        )
-        for fresh in freshEntries {
-            if let previous = byHash[fresh.identityHash] {
-                byHash[fresh.identityHash] = previous.updated(from: fresh)
-            } else {
-                byHash[fresh.identityHash] = fresh
-            }
-        }
-        let merged = byHash.values.sorted { $0.identityHash < $1.identityHash }
-        // WS-6 Slice 2 — the current scan is authoritative for shapes it
-        // rediscovered; keep any prior shapes it didn't (mirrors the
-        // keep-historical-entries policy). Default empty map → shapes unchanged,
-        // so existing callers/tests that don't pass shapes lose nothing.
-        var mergedShapes = existing.typeShapes
-        mergedShapes.merge(freshShapes) { _, fresh in fresh }
-        // Same policy for declaration sites, and it matters more here than for shapes: indexing
-        // is per-target, so a law in target A over a type declared in target B can only resolve
-        // if B's rows SURVIVE A's run. Replacing rather than merging would make the import fix
-        // work only for whichever target was indexed last.
-        var mergedSourceFiles = existing.sourceFileByTypeName
-        mergedSourceFiles.merge(freshSourceFiles) { _, fresh in fresh }
-        return Index(
-            updatedAt: runTimestamp,
-            entries: Array(merged),
-            schemaVersion: existing.schemaVersion,
-            typeShapes: mergedShapes,
-            interactionEntries: existing.interactionEntries,
-            sourceFileByTypeName: mergedSourceFiles
-        )
-    }
-
-    /// V1.141 — merge `freshEntries` (interaction-surface rows) into
-    /// `existing.interactionEntries` at `runTimestamp`. Same semantics as
-    /// ``upsert(_:into:at:typeShapes:)`` on the algebraic surface: match on
-    /// `identityHash`, refresh via `InteractionIndexEntry.updated(from:)`
-    /// (preserving `firstSeenAt`), keep historical entries that no longer
-    /// appear, and sort by `identityHash` for stable diffs. The algebraic
-    /// `entries` / `typeShapes` are carried through unchanged, so this
-    /// composes after `upsert` in the same index-build pass.
-    public static func upsertInteraction(
-        _ freshEntries: [InteractionIndexEntry],
-        into existing: Index,
-        at runTimestamp: String
-    ) -> Index {
-        var byHash = Dictionary(
-            uniqueKeysWithValues: existing.interactionEntries.map { ($0.identityHash, $0) }
-        )
-        for fresh in freshEntries {
-            if let priorEntry = byHash[fresh.identityHash] {
-                byHash[fresh.identityHash] = priorEntry.updated(from: fresh)
-            } else {
-                byHash[fresh.identityHash] = fresh
-            }
-        }
-        let merged = byHash.values.sorted { $0.identityHash < $1.identityHash }
-        // Mutate a copy; never rebuild field-by-field. A field added to `Index` later would be
-        // silently dropped here — its initialiser has defaults, so the omission compiles.
-        var updated = existing
-        updated.updatedAt = runTimestamp
-        updated.interactionEntries = Array(merged)
-        return updated
     }
 
     // MARK: - Encoders

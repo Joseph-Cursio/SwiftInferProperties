@@ -26,7 +26,10 @@ store bumped to **schema v5** — the new `interactionEntries` key is
 Both share `identityHash` (the `0x` display form; decisions join on the
 normalized no-`0x` form), `score`, `tier`, `decision`/`decisionAt`,
 `firstSeenAt`/`lastSeenAt`, with the same upsert semantics (preserve
-`firstSeenAt`, refresh the rest, keep historical rows).
+`firstSeenAt`, refresh the rest, keep historical rows). The upsert key is the hash
+and the target (`target` on an algebraic row, `moduleName` on an interaction row),
+since the hash doesn't name the target and two targets can state one law.
+`index --fresh` drops the target's rows that the run didn't find.
 
 ## CLI
 
@@ -58,12 +61,15 @@ would be its own epic.
 ## Files / tests
 
 - Core: `InteractionIndexEntry.swift`.
-- Store: `IndexStore.swift` (`interactionEntries`, `upsertInteraction`, schema v5).
+- Store: `IndexStore.swift` (`interactionEntries`, schema v5), `IndexStore+Upsert.swift`
+  (`upsertInteraction`).
 - CLI: `SwiftInferCommand.Index+Projection.swift` (`buildInteractionEntry`,
   `interactionEntries`), `SwiftInferCommand.Index.swift` (wiring),
+  `SwiftInferCommand.Index+Fresh.swift` (`--fresh`),
   `SwiftInferCommand.Query+Interaction.swift` (`QuerySurface`, `applyInteractionFilters`,
   interaction render), `SwiftInferCommand.Query.swift` (`renderCombined`, surface gating).
 - Tests: `InteractionIndexEntryTests`, `IndexStoreInteractionTests`,
   `IndexCommandInteractionEntryTests`, `QueryCommandInteractionTests`,
+  `IndexTargetRowsTests` (a row for each target, `--fresh`),
   `IndexQueryInteractionIntegrationTests` (end-to-end: index → query on a real
   in-process reducer package).

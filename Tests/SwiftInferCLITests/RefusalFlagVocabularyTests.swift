@@ -71,6 +71,7 @@ struct RefusalFlagVocabularyTests {
     static let verifyRefusals: [VerifyError] = [
         .suggestionNotFound(prefix: "AB", closest: ["CD"]),
         .ambiguousPrefix(prefix: "AB", matches: ["CD", "EF"]),
+        .notInTarget(hash: "0xAB", target: "A", others: ["B"], toIndex: "A"),
         .indexMissing(expectedPath: URL(fileURLWithPath: "/tmp/index.json")),
         .indexEmpty(path: nil),
         .unsupportedCarrier(carrier: "Widget", expected: ["Int"]),

@@ -152,7 +152,7 @@ public extension SwiftInferCommand {
                 if FileManager.default.fileExists(atPath: indexURL.path) {
                     let indexLoad = IndexStore.load(from: indexURL, nowTimestamp: nowTimestamp())
                     warnings.append(contentsOf: indexLoad.warnings)
-                    indexEntries.append(contentsOf: indexLoad.index.entries)
+                    indexEntries.append(contentsOf: IndexStore.firstSightings(indexLoad.index.entries))
                 }
                 let outcomesURL = corpusDirectory.appendingPathComponent("post-acceptance-outcomes.json")
                 if FileManager.default.fileExists(atPath: outcomesURL.path) {
@@ -197,7 +197,7 @@ public extension SwiftInferCommand {
                     from: IndexStore.defaultPath(for: root),
                     nowTimestamp: nowTimestamp()
                 )
-                indexEntries = indexLoad.index.entries
+                indexEntries = IndexStore.firstSightings(indexLoad.index.entries)
                 indexWarnings = indexLoad.warnings
             }
             // V1.72.C — join the post-acceptance outcomes from the same

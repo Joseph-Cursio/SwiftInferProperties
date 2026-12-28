@@ -7,6 +7,16 @@ import SwiftInferCore
 // + the replay corpus.
 extension SwiftInferCommand.Verify {
 
+    /// `records` with the ones that share a law in `entries`' order, as the evidence keeps the last
+    /// (`IndexStore.surveyOrder`). A row that declines is recorded before any row runs.
+    static func inOrder(of entries: [SemanticIndexEntry], _ records: [SurveyRecord]) -> [SurveyRecord] {
+        let positions = Dictionary(
+            entries.enumerated().map { ([$0.element.identityHash, $0.element.target], $0.offset) }
+        ) { first, _ in first }
+        func position(_ record: SurveyRecord) -> Int { positions[[record.identityHash, record.target]] ?? 0 }
+        return records.sorted { position($0) < position($1) }
+    }
+
     /// Persist a completed survey: verify-evidence (one upsert per record) and
     /// the v1.143 replay corpus (accumulate the default-fail counterexamples).
     /// One batch timestamp — the survey is one logical measurement run. Both

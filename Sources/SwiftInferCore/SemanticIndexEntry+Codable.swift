@@ -40,6 +40,7 @@ extension SemanticIndexEntry {
         case qualifiedTypeName
         case structuralBlocker
         case subjectFingerprint
+        case target
     }
 
     /// Decodes an entry, tolerating files written before the fields added after v1.33.
@@ -95,6 +96,9 @@ extension SemanticIndexEntry {
         // `VerifyEvidenceScoring`.
         self.subjectFingerprint =
             try container.decodeIfPresent(String.self, forKey: .subjectFingerprint)
+        // Added for #747. Absent on any earlier index → `nil`, and the next run works it out from
+        // the row's location.
+        self.target = try container.decodeIfPresent(String.self, forKey: .target)
     }
 
     /// Encodes every stored property, omitting optional fields that are `nil`.
@@ -141,5 +145,6 @@ extension SemanticIndexEntry {
         try container.encode(secondaryMemberShape, forKey: .secondaryMemberShape)
         try container.encode(documentedRange, forKey: .documentedRange)
         try container.encode(dedupeBody, forKey: .dedupeBody)
+        try container.encode(target, forKey: .target)
     }
 }

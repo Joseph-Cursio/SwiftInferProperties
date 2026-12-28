@@ -25,6 +25,9 @@ import Foundation
 public enum VerifyError: Error, CustomStringConvertible {
     case suggestionNotFound(prefix: String, closest: [String])
     case ambiguousPrefix(prefix: String, matches: [String])
+    /// The index has this law for `others`, but not for the target `--target` names.
+    /// `toIndex` is the target to index when it does state the law.
+    case notInTarget(hash: String, target: String, others: [String], toIndex: String?)
     case indexMissing(expectedPath: URL)
     case indexEmpty(path: URL?)
     case unsupportedCarrier(carrier: String, expected: [String])
@@ -197,7 +200,8 @@ public extension SwiftInferCommand {
             functions you defined. When omitted, it is derived from the \
             entry's own source path (Sources/<target>/…). Pass it \
             explicitly for a layout that derivation declines — a module \
-            inside a nested package, or sources outside Sources/.
+            inside a nested package, or sources outside Sources/. It \
+            also picks the row when more than one target states the law.
             """
         )
         public var target: String?

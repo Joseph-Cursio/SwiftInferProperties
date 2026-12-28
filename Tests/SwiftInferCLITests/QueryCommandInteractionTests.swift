@@ -10,22 +10,26 @@ struct QueryCommandInteractionTests {
 
     // MARK: - Fixtures
 
-    private static let idem = InteractionIndexEntry(
-        identityHash: "0x00000000000000A1",
-        family: "idempotence",
-        reducerQualifiedName: "NavFeature.reduce",
-        stateTypeName: "State",
-        actionTypeName: "Action",
-        predicate: "reduce(reduce(s, .dismiss), .dismiss) == reduce(s, .dismiss)",
-        location: "/nav.swift:10",
-        score: 40,
-        tier: "Likely",
-        firstSeenAt: "2026-06-13T00:00:00Z",
-        lastSeenAt: "2026-06-13T12:00:00Z",
-        moduleName: "Nav",
-        decision: nil,
-        decisionAt: nil
-    )
+    private static let idem = idempotence(in: "Nav")
+
+    private static func idempotence(in module: String) -> InteractionIndexEntry {
+        InteractionIndexEntry(
+            identityHash: "0x00000000000000A1",
+            family: "idempotence",
+            reducerQualifiedName: "NavFeature.reduce",
+            stateTypeName: "State",
+            actionTypeName: "Action",
+            predicate: "reduce(reduce(s, .dismiss), .dismiss) == reduce(s, .dismiss)",
+            location: "/nav.swift:10",
+            score: 40,
+            tier: "Likely",
+            firstSeenAt: "2026-06-13T00:00:00Z",
+            lastSeenAt: "2026-06-13T12:00:00Z",
+            moduleName: module,
+            decision: nil,
+            decisionAt: nil
+        )
+    }
 
     private static let refint = InteractionIndexEntry(
         identityHash: "0x00000000000000A2",
@@ -135,7 +139,16 @@ struct QueryCommandInteractionTests {
         #expect(rendered.contains("round-trip | Codec"))
         #expect(rendered.contains("Interaction invariants:"))
         #expect(rendered.contains("[Likely 40]"))
+        #expect(rendered.contains("idempotence | NavFeature.reduce"))
+    }
+
+    @Test("a law that two targets state is shown with each one's name")
+    func renderNamesTheTargetOfARepeatedLaw() {
+        let rendered = SwiftInferCommand.Query.renderCombined(
+            algebraic: [], interaction: [Self.idem, Self.idempotence(in: "Settings")], totalMatched: 2
+        )
         #expect(rendered.contains("idempotence | Nav.NavFeature.reduce"))
+        #expect(rendered.contains("idempotence | Settings.NavFeature.reduce"))
     }
 
     @Test("V1.141 — renderCombined with only interaction rows omits nothing, no leading blank section")

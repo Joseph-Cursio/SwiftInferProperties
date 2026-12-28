@@ -24,9 +24,9 @@ enum SurveyRunDiffRenderer {
         if let mismatch = result.targetMismatch {
             lines.append(
                 "  ⚠ these runs surveyed DIFFERENT targets — '\(mismatch.before)' then "
-                    + "'\(mismatch.after)'. Rows are keyed on suggestion identity, which is "
-                    + "target-independent, so this comparison is almost certainly not the one "
-                    + "you meant."
+                    + "'\(mismatch.after)'. A law is matched by its identity, and by its target where "
+                    + "both runs have that one, so unless a target was renamed this comparison is "
+                    + "almost certainly not the one you meant."
             )
             lines.append("")
         }
@@ -43,14 +43,20 @@ enum SurveyRunDiffRenderer {
             return lines.joined(separator: "\n") + "\n"
         }
 
-        lines += changedSection(result.changed)
+        // A law that several targets state has a row for each, so its lines name the target.
+        let repeated = Set([before, after].flatMap { run in
+            Dictionary(grouping: run.records, by: \.identityHash).filter { $0.value.count > 1 }.keys
+        })
+        lines += changedSection(result.changed, naming: repeated)
         lines += rowListSection(
             "ADDED — picks this run tested that the earlier one did not",
-            result.added
+            result.added,
+            naming: repeated
         )
         lines += rowListSection(
             "REMOVED — picks the earlier run tested that this one did not",
-            result.removed
+            result.removed,
+            naming: repeated
         )
         return lines.joined(separator: "\n") + "\n"
     }
@@ -70,7 +76,7 @@ enum SurveyRunDiffRenderer {
         return lines
     }
 
-    private static func changedSection(_ rows: [SurveyRunDiff.ChangedRow]) -> [String] {
+    private static func changedSection(_ rows: [SurveyRunDiff.ChangedRow], naming repeated: Set<String>) -> [String] {
         guard !rows.isEmpty else { return [] }
         let causeOnly = rows.filter(\.isCauseOnly).count
         var lines = [
@@ -83,7 +89,8 @@ enum SurveyRunDiffRenderer {
             let transition = row.isCauseOnly
                 ? "\(row.beforeBucket.rawValue) (cause changed)"
                 : "\(row.beforeBucket.rawValue) → \(row.afterBucket.rawValue)"
-            lines.append("  \(row.subject)  \(row.template)  [\(transition)]")
+            let target = suffix(row.target, isRepeated: repeated.contains(row.identityHash))
+            lines.append("  \(row.subject)  \(row.template)\(target)  [\(transition)]")
             lines.append("      was: \(row.beforeDetail ?? "(no detail)")")
             lines.append("      now: \(row.afterDetail ?? "(no detail)")")
             lines.append("      \(row.movement.rawValue)")
@@ -94,16 +101,22 @@ enum SurveyRunDiffRenderer {
 
     private static func rowListSection(
         _ heading: String,
-        _ records: [SwiftInferCommand.Verify.SurveyRecord]
+        _ records: [SwiftInferCommand.Verify.SurveyRecord],
+        naming repeated: Set<String>
     ) -> [String] {
         guard !records.isEmpty else { return [] }
         var lines = ["\(heading) — \(records.count)"]
         for record in records {
             let bucket = SurveyRunDiff.Bucket.of(record.outcome).rawValue
-            lines.append("  \(record.primaryFunctionName)  \(record.templateName)  [\(bucket)]")
+            let target = suffix(record.target, isRepeated: repeated.contains(record.identityHash))
+            lines.append("  \(record.primaryFunctionName)  \(record.templateName)\(target)  [\(bucket)]")
         }
         lines.append("")
         return lines
+    }
+
+    private static func suffix(_ target: String?, isRepeated: Bool) -> String {
+        isRepeated ? target.map { "  (\($0))" } ?? "" : ""
     }
 
     private static func pad(_ value: Int, _ width: Int) -> String {

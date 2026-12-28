@@ -316,7 +316,11 @@ public extension SwiftInferCommand {
             if !interaction.isEmpty {
                 if !algebraic.isEmpty { lines.append("") }
                 lines.append("Interaction invariants:")
-                for entry in interaction { lines += interactionEntryLines(entry) }
+                let copies = Dictionary(grouping: interaction, by: \.identityHash)
+                for entry in interaction {
+                    let isAlone = copies[entry.identityHash]?.count == 1
+                    lines += interactionEntryLines(entry, namesModule: !isAlone)
+                }
             }
             return lines.joined(separator: "\n") + "\n"
         }

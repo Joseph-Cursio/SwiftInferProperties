@@ -14,18 +14,22 @@ extension SwiftInferCommand.Index {
     // MARK: - Interaction surface (V1.141)
 
     /// Discover + project the interaction surface for the single-target
-    /// `index --target` path. Returns `[]` (no-op) when
+    /// `index --target` path. Returns `nil` when
     /// `targetName`/`workingDirectory` are absent (verify's reindex) or
     /// when interaction discovery throws — a failure here must not sink
     /// the algebraic index, so it is caught and surfaced as a warning.
+    /// `nil` and not `[]`: `--fresh` must not take a scan that wasn't made for one that found nothing.
     static func interactionEntries(
         for inputs: IndexInputs,
         now: String,
+        targets: RowTargets,
         diagnostics: any DiagnosticOutput
-    ) -> [InteractionIndexEntry] {
+    ) -> [InteractionIndexEntry]? {
         guard let targetName = inputs.targetName,
-              let workingDirectory = inputs.workingDirectory else {
-            return []
+              let workingDirectory = inputs.workingDirectory,
+              // The only place this discovery looks. For a target elsewhere it finds nothing and doesn't say so.
+              TargetDirectory.isDirectory(workingDirectory.appendingPathComponent("Sources/\(targetName)")) else {
+            return nil
         }
         do {
             let suggestions = try SwiftInferCommand.DiscoverInteraction.collectSuggestions(
@@ -38,14 +42,14 @@ extension SwiftInferCommand.Index {
             replayWarnings(decisionsLoad.warnings, to: diagnostics)
             let decisionsByHash = interactionDecisionsByHash(from: decisionsLoad.decisions)
             return suggestions.map {
-                buildInteractionEntry(from: $0, decisionsByHash: decisionsByHash, now: now)
+                buildInteractionEntry(from: $0, decisionsByHash: decisionsByHash, now: now, targets: targets)
             }
         } catch {
             diagnostics.writeDiagnostic(
                 "warning: interaction-surface indexing skipped for target "
                     + "\(targetName): \(error.localizedDescription)"
             )
-            return []
+            return nil
         }
     }
 
@@ -66,7 +70,8 @@ extension SwiftInferCommand.Index {
     static func buildInteractionEntry(
         from suggestion: InteractionInvariantSuggestion,
         decisionsByHash: [String: InteractionDecisionRecord],
-        now: String
+        now: String,
+        targets: RowTargets? = nil
     ) -> InteractionIndexEntry {
         let decisionRecord = decisionsByHash[suggestion.identity.normalized]
         return InteractionIndexEntry(
@@ -81,7 +86,7 @@ extension SwiftInferCommand.Index {
             tier: suggestion.tier.label,
             firstSeenAt: now,
             lastSeenAt: now,
-            moduleName: suggestion.moduleName,
+            moduleName: suggestion.moduleName ?? targets?.target(of: suggestion.reducerLocation),
             decision: decisionRecord?.decision.rawValue,
             decisionAt: decisionRecord.map { isoTimestamp(from: $0.timestamp) }
         )
