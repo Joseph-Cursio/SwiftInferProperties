@@ -23,15 +23,17 @@ struct DeclaredNames {
 
     init(_ declarations: [Declaration] = [], aliases: Set<String> = []) {
         otherMeanings = aliases
+        // A name the sources declare may be a class's.
+        let protocols = Self.standardProtocols.subtracting(aliases)
+            .subtracting(declarations.filter { $0.kind != .extension }.compactMap(\.type))
         for declaration in declarations {
             for (name, count) in declaration.counts { byName[name, default: []].append((declaration, count)) }
             guard let type = declaration.type.map(Self.lastComponent) else {
                 otherMeanings.formUnion(declaration.counts.keys)
                 continue
             }
-            // A scanned protocol's name may be a class's too, so only the standard ones are ruled out.
             if declaration.kind == .class,
-               !Self.standardProtocols.isSuperset(of: declaration.inheritedTypes.flatMap(Self.components)) {
+               !protocols.isSuperset(of: declaration.inheritedTypes.flatMap(Self.components)) {
                 subclasses.insert(type)
             }
         }

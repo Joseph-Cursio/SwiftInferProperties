@@ -307,7 +307,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             // ViewModelAction) — the claim under which the pipeline admits
             // an async candidate instead of rejecting `.asyncReducer`.
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
-            isPublic: node.isDeclaredPublic,
+            isPublicWithoutInstance: node.isPublicWithoutInstance,
             defaultedArguments: defaulted?.rest.compactMap { DefaultArgument($0, in: enclosingTypes) } ?? [],
             leadingLabels: defaulted.map { [$0.first.firstName.text, $0.second.firstName.text] } ?? []
         )

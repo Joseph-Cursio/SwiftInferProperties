@@ -8,9 +8,11 @@ import SwiftSyntax
 extension FunctionDeclSyntax {
 
     /// No `private`, `@available`, `@_spi` or other underscored attribute, `#if` or body, on this function
-    /// or around it.
+    /// or around it, and at most one type. The program writes a nested type's bare name, which can only
+    /// mean another type.
     var isPlainlyDeclared: Bool {
-        sequence(first: Syntax(self), next: \.parent).allSatisfy { node in
+        let around = Array(sequence(first: Syntax(self), next: \.parent))
+        return around.count { $0.isProtocol(DeclGroupSyntax.self) } <= 1 && around.allSatisfy { node in
             switch node.kind {
             case .functionDecl:
                 node.id == id && !Self.isHidden(node)
@@ -27,17 +29,21 @@ extension FunctionDeclSyntax {
         }
     }
 
-    /// Whether a file that imports the module without `@testable` sees the function. The types around it
-    /// must be public too, or the call doesn't compile.
-    var isDeclaredPublic: Bool {
+    /// Whether a file that imports the module without `@testable` can write `Type.name(…)` and mean this
+    /// function: it is public, as is the type around it, and it is free or static.
+    var isPublicWithoutInstance: Bool {
         let access = modifiers.map(\.name.tokenKind)
-        if access.contains(.keyword(.public)) || access.contains(.keyword(.open)) { return true }
-        // An extension's access is its members' default.
-        let enclosing = sequence(first: Syntax(self), next: \.parent).dropFirst().lazy
+        let isPublic = access.contains(.keyword(.public)) || access.contains(.keyword(.open))
+        let enclosing = sequence(first: Syntax(self), next: \.parent).lazy
             .compactMap { $0.asProtocol(DeclGroupSyntax.self) }.first
-        return !access.contains(.keyword(.internal)) && !access.contains(.keyword(.package))
-            && enclosing?.is(ExtensionDeclSyntax.self) == true
-            && enclosing?.modifiers.contains { $0.name.tokenKind == .keyword(.public) } == true
+        guard let enclosing else { return isPublic }
+        guard access.contains(.keyword(.static)) || access.contains(.keyword(.class)) else { return false }
+        let enclosingAccess = enclosing.modifiers.map(\.name.tokenKind)
+        let isEnclosingPublic = enclosingAccess.contains(.keyword(.public)) || enclosingAccess.contains(.keyword(.open))
+        // An extension's access is only its members' default.
+        guard enclosing.is(ExtensionDeclSyntax.self) else { return isPublic && isEnclosingPublic }
+        let isNarrowed = access.contains(.keyword(.internal)) || access.contains(.keyword(.package))
+        return isPublic || (isEnclosingPublic && !isNarrowed)
     }
 
     private static func isHidden(_ node: Syntax) -> Bool {

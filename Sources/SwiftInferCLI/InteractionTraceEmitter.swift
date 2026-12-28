@@ -102,6 +102,8 @@ public enum InteractionTraceEmitter {
         lines.append("// DO NOT EDIT — regenerated on each verify-interaction "
             + "`.measuredDefaultFails` outcome.")
         lines.append("")
+        // A default's type can be Foundation's.
+        if !inputs.candidate.defaultedArguments.isEmpty { lines.append("import Foundation") }
         lines.append("import Testing")
         lines.append("import \(inputs.userModuleName)")
         lines.append("import PropertyBased")

@@ -58,20 +58,50 @@ struct DefaultedReducerCallTests {
         #expect(ActionCoverage(of: candidate, family: .unknownActionIsNoOp, alphabet: alphabet).notFullyTried == 1)
     }
 
-    /// The generated program imports the module without `@testable`.
+    /// The generated program imports the module without `@testable`, and writes `App.reduce(…)`.
     @Test(arguments: [
-        ("enum App { static func", false), ("enum App { public static func", true),
-        ("extension App { static func", false), ("public extension App { static func", true),
-        ("public extension App { internal static func", false), ("public enum App { static func", false),
+        ("public enum App { public static func", true), ("open class App { open class func", true),
+        ("public extension App { static func", true), ("extension App { public static func", true),
+        ("public func", true),
+        ("public enum App { static func", false), ("enum App { public static func", false),
+        ("extension App { static func", false), ("public extension App { internal static func", false),
+        ("public struct App { public func", false), ("func", false),
     ])
-    func onlyAPublicReducerIsCalledWithDefaults(declaration: String, isPublic: Bool) throws {
+    func onlyAReachableReducerIsCalledWithDefaults(declaration: String, isReachable: Bool) throws {
         func candidate(_ rest: String) throws -> ReducerCandidate {
-            let source = "\(declaration) reduce(_ s: AppState, _ a: AppAction\(rest)) -> AppState { s } }"
+            let source = "\(declaration) reduce(_ s: AppState, _ a: AppAction\(rest)) -> AppState { s }"
+                + (declaration.contains("{") ? " }" : "")
             return try #require(ReducerDiscoverer.discover(source: source, file: "F.swift").first)
         }
-        let decline = VerifyInteractionPipeline.hiddenDefaultedReducer(try candidate(", log: Bool = false"))
-        #expect(decline?.outcome == (isPublic ? nil : .architecturalCoveragePending))
-        #expect(VerifyInteractionPipeline.hiddenDefaultedReducer(try candidate("")) == nil)
+        func isDeclined(_ candidate: ReducerCandidate, in module: String) -> Bool {
+            VerifyInteractionPipeline.unreachableDefaultedReducer(candidate, moduleName: module) != nil
+        }
+        let defaulted = try candidate(", log: Bool = false")
+        #expect(isDeclined(defaulted, in: "Core") == !isReachable)
+        // There, `App.reduce` can be the module's own function.
+        #expect(isDeclined(defaulted, in: "App") == (!isReachable || defaulted.enclosingTypeName != nil))
+        #expect(try !isDeclined(candidate(""), in: "App"))
+    }
+
+    @Test
+    func aReSwiftStateKeepsItsOptionalType() throws {
+        let candidate = try #require(ReducerDiscoverer.discover(
+            source: "func reduce(action: AppAction, state: AppState?, log: Bool = false) -> AppState { state! }",
+            file: "F.swift"
+        ).first)
+        #expect(ActionSequenceStubEmitter.makeReducerCall(candidate)
+            == "({ reduce(action: $0, state: $1 as AppState?, log: false) })")
+    }
+
+    @Test
+    func theRegressionTestImportsWhatADefaultNeeds() throws {
+        func trace(_ rest: String) throws -> String {
+            let source = "func reduce(_ s: AppState, _ a: AppAction\(rest)) -> AppState { s }"
+            let candidate = try #require(ReducerDiscoverer.discover(source: source, file: "F.swift").first)
+            return InteractionTraceEmitter.emit(.init(candidate: candidate, userModuleName: "Core"))
+        }
+        #expect(try trace(", now: TimeInterval = 0").contains("import Foundation\n"))
+        #expect(try !trace("").contains("import Foundation"))
     }
 
     /// Finding more functions must not make a pin ambiguous, or needed, that wasn't.

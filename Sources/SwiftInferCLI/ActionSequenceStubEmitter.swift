@@ -339,7 +339,9 @@ public enum ActionSequenceStubEmitter {
         let function = candidate.enclosingTypeName.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
         guard !candidate.defaultedArguments.isEmpty else { return function }
         let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
-        let values = zip([isInout ? "&$0" : "$0", "$1"], candidate.leadingLabels).map(DefaultArgument.argument)
+        // Without its type, a ReSwift State would rather go to an overload that takes a non-optional one.
+        let second = candidate.carrierKind == .reSwift ? "$1 as \(candidate.stateTypeName)?" : "$1"
+        let values = zip([isInout ? "&$0" : "$0", second], candidate.leadingLabels).map(DefaultArgument.argument)
         let arguments = (values + candidate.defaultedArguments.map(\.typedText)).joined(separator: ", ")
         return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
     }

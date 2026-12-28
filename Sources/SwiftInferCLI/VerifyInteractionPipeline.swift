@@ -236,7 +236,7 @@ public enum VerifyInteractionPipeline {
         corpusSourceDirectory: URL? = nil,
         seedTraceCount: Int = 0
     ) throws -> InteractionVerifyOutcomeParser.Result {
-        if let decline = hiddenDefaultedReducer(candidate) { return decline }
+        if let decline = unreachableDefaultedReducer(candidate, moduleName: userModuleName) { return decline }
         let packageRoot = findPackageRoot(startingFrom: workingDirectory) ?? workingDirectory
         let (workdir, workdirInputs) = makeWorkdirInputs(WorkdirRequest(
             candidate: candidate,

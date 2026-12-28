@@ -133,13 +133,17 @@ extension VerifyInteractionPipeline {
     }
 
     /// The generated program imports the module without `@testable`. A call that passes defaults to a
-    /// reducer it can't see may run an overload it can, where a two-argument call has always been built.
-    static func hiddenDefaultedReducer(_ candidate: ReducerCandidate) -> InteractionVerifyOutcomeParser.Result? {
-        guard !candidate.defaultedArguments.isEmpty, !candidate.isPublic else { return nil }
+    /// reducer it can't reach may run something it can, so none is built. `App.reduce` in a module `App`
+    /// may be the module's free function.
+    static func unreachableDefaultedReducer(
+        _ candidate: ReducerCandidate, moduleName: String
+    ) -> InteractionVerifyOutcomeParser.Result? {
+        guard !candidate.defaultedArguments.isEmpty,
+              !candidate.isPublicWithoutInstance || candidate.enclosingTypeName == moduleName else { return nil }
         return InteractionVerifyOutcomeParser.Result(
             outcome: .architecturalCoveragePending,
-            detail: "`\(candidate.qualifiedName)` takes parameters with defaults and isn't public, so the call "
-                + "could reach another function"
+            detail: "`\(candidate.qualifiedName)` has parameters with defaults, and such a reducer is only called "
+                + "when it is a public static or free function, in a public type not named like its module"
         )
     }
 }

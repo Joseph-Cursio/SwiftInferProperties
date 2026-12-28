@@ -45,19 +45,15 @@ struct DefaultedMutationTests {
         #expect(try calls("\(types); mutating func change(\(parameters)) {}") == ["change(\(call))"])
     }
 
+    /// The verifier writes the bare name of a type, so nothing inside a nested one is called with defaults.
     @Test
-    func aNestedTypeIsSpelledFromTheTopLevel() throws {
+    func aTypeIsSpelledFromTheTopLevel() throws {
         let corpus = FunctionScanner.scanCorpus(source: """
-        enum Outer {
-            typealias Step = Double
-            struct Buffer { enum Mode {}; func trim(by: Step = 1, mode: Mode? = nil, other: Buffer? = nil) {} }
-        }
-        extension Outer.Buffer { typealias Size = Int; func grow(by: Size = 1) {} }
+        enum Outer { struct Buffer { func trim(by: Int = 1) {} } }
+        extension Outer.Buffer { typealias Size = Int; func grow(by: Size = 1, other: Self? = nil) {} }
         """, file: "F.swift")
         let values = corpus.summaries.flatMap(\.parameters).map(\.defaultArgument?.typed)
-        #expect(values == [
-            "1 as Outer.Step", "nil as Outer.Buffer.Mode?", "nil as Outer.Buffer?", "1 as Outer.Buffer.Size",
-        ])
+        #expect(values == [nil, "1 as Outer.Buffer.Size", "nil as Outer.Buffer?"])
     }
 
     @Test(arguments: [
@@ -132,12 +128,15 @@ struct DefaultedMutationTests {
         ("", true), (": Hashable, @unchecked Sendable", true), (": Base", false), (": Alias & P", false),
         // A scanned protocol has the same last name.
         (": Net.Client", false),
+        // The sources give the standard name to a class.
+        (": ObservableObject", false),
     ])
     func aSuperclassesNamesCount(inheriting: String, isCalled: Bool) throws {
         let source = """
         class Base { func rename(to: String?) {} }
         protocol Client {}
         enum Net { typealias Client = Base }
+        typealias ObservableObject = Base
         final class Node\(inheriting) { func rename(to: String = "b") {} }
         """
         let functions = FunctionScanner.scanCorpus(source: source, file: "Node.swift").summaries
