@@ -790,8 +790,8 @@ improved the tool's *reach* and its *honesty about failure*. None of it has impr
 1. ~~The confident green (§9.1)~~ — **fixed, see §13.**
 2. ~~The kit's `.rawRepresentable` recipe generates a non-terminating filter~~ — **fixed kit-side in
    v3.19.0, and unreachable through the index. See §11.3.**
-3. **`build` is still unbounded.** Only the run is capped; a wedged `swift build` would still hang a
-   survey.
+3. ~~`build` is still unbounded.~~ — **fixed 2026-12-27 (#749).** A `swift build` is killed after 1,800
+   seconds, with the compilers it started, and its entry reports `timed-out`.
 
 ---
 
@@ -1110,7 +1110,7 @@ slipped straight through. The assertion had to be about what the code *does*, no
    possibly §3's prediction scoring; per the freeze rule the original numbers stay as recorded and a
    re-run belongs in a new section.
 2. ~~The sweep covers binary and ternary laws only~~ — **closed, see §13.6.**
-3. **`swift build` in the verifier is still unbounded** (§11.2.4 item 3).
+3. ~~`swift build` in the verifier is still unbounded~~ (§11.2.4 item 3) — **fixed, #749.**
 4. ~~The `SeedFocus` idempotence SIGTRAP~~ — **closed, see §16.**
 
 ---

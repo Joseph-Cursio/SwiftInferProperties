@@ -296,8 +296,8 @@ public extension SwiftInferCommand {
                 return (.error, "unsupported pair forward '\(forward)'")
             } catch let VerifyError.buildFailed(exitCode, _) {
                 return (.error, "build failed (exit \(exitCode))")
-            } catch VerifyError.runnerCrashed {
-                return (.error, "verifier runner crashed")
+            } catch let VerifyError.runnerCrashed(reason) {
+                return (.error, "verifier did not finish: \(reason)")
             } catch VerifyError.indexMissing, VerifyError.indexEmpty {
                 return (.error, "SemanticIndex missing or empty")
             } catch VerifyError.ambiguousPrefix {
