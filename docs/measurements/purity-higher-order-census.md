@@ -1,6 +1,18 @@
 # Does purity propagate through a higher-order call?
 
-> **Status:** `measured` · **As of:** 2026-10-06
+> **Status:** `measured` · **As of:** 2026-12-27
+
+> ⚠ **Re-taken 2026-12-27 at SEI `6062c13`** (before = `main` at `6cbd63d3`, SEI `ba3624d`; same sources). **The
+> decline stands; the closure oracle sees more.** Of 2,277 closure literals it refutes 69, up from 33,
+> and 33 of those are passed to a function named like one of the population, up from 16.
+>
+> - **Why more are refuted:** over every closure in `Sources/`, passed at a call or not, 38 flip from
+>   pure to refuted and none the other way. 25 write to a capture through a call such as
+>   `seen.insert($0)`, 12 let a `try` out and 1 awaits. Each was read, and each is a true refutation.
+> - **The 17 new matches are not 17 victims.** The census matches a callee by name. 16 of the 17 are the
+>   standard library's `filter`, which shares its name with four functions here. The other is
+>   `GuardDomainRebinding`'s `scan`, which is one of the population.
+> - The population is 83 functions in both runs.
 
 > ⚠ **Re-taken 2026-10-06 with construction facts wired in.** (head `c432f691` · SEI `f2ea8d6` · before = main `67f77e54`, same pin) **The decline stands; the table moved
 > nothing here.** 0 of 1,625 closure literals flip, and the probe's ten shapes answer as before
