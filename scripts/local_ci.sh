@@ -81,7 +81,7 @@ linux_main() {
     git config --global --replace-all safe.directory '*' || exit 1
     local repo
     for repo in $SUBJECT $SIBLINGS; do
-        [ -d "/work/$repo/.git" ] || git init --quiet "/work/$repo" || exit 1
+        git init --quiet "/work/$repo" || exit 1
         git -C "/work/$repo" fetch --quiet --no-tags "/src/$repo" HEAD &&
             checkout_clean "/work/$repo" FETCH_HEAD || exit 1
     done
@@ -114,8 +114,10 @@ if [ "${1:-}" = --in-container ]; then
 fi
 
 # ---------------------------------------------------------------------------------------------
-# On the host.
+# On the host. In braces so that bash reads all of it before running any: it reads a script as it
+# goes, and one edited in place during a run went on from the wrong line and exited 0 on a failure.
 # ---------------------------------------------------------------------------------------------
+{
 RUN_MACOS=1
 RUN_LINUX=1
 case "${1:-all}" in
@@ -136,22 +138,35 @@ IMAGE="${LOCAL_CI_IMAGE:-swift:6.4-noble}"
 LIMIT="${LOCAL_CI_TIMEOUT:-60m}"
 CONTAINER=swift-infer-local-ci
 VOLUME=swift-infer-local-ci
-mkdir -p "$CI_DIR/work" "$CI_DIR/logs" && CI_DIR="$(cd "$CI_DIR" && pwd)" || die "cannot create $CI_DIR"
+mkdir -p "$CI_DIR/work" "$CI_DIR/logs" && CI_DIR="$(cd "$CI_DIR" && pwd -P)" || die "cannot create $CI_DIR"
 WORK="$CI_DIR/work"
 LOGS="$CI_DIR/logs"
+# If a checkout's .git is damaged, git must fail rather than use a repository around CI_DIR.
+export GIT_CEILING_DIRECTORIES="$WORK"
 # Read before waiting for the lock: the caller means the commit that is current now.
 HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)" || die "cannot read HEAD of $REPO"
 
 # One run at a time: every run shares the container and the volume, and two at once would only slow
 # each other down. The lock is on a descriptor that everything started
 # here inherits, so it lasts until the last process of the run is gone, however the run ended.
-exec 9>"$HOME/Library/Caches/swift-infer-ci.lock" || die "cannot open the lock file"
+LOCK="$HOME/Library/Caches/swift-infer-ci.lock"
+
+# Kill the test processes of a run, which `swift test` puts in a process group of their own, where
+# `timeout` does not reach them. They hold the lock's descriptor and have the checkout's build
+# directory in their command; other people's processes don't have both. With `orphans`, only those
+# whose run is dead, which would otherwise hold the lock for ever.
+kill_test_processes() {
+    local pid
+    for pid in $(lsof -t "$LOCK" 2>/dev/null); do
+        ps -o ppid=,command= -p "$pid" |
+            grep -F "/work/$SUBJECT/.build/" | grep -qE "^ *${1:+1 }" && kill -KILL "$pid"
+    done
+}
+
+exec 9>"$LOCK" || die "cannot open the lock file"
 if ! lockf -s -t 0 9; then
     echo "local-ci: waiting for another run to finish"
-    trap 'kill $! 2>/dev/null; exit 130' INT TERM HUP
-    lockf 9 &
-    wait $! || die "cannot take the lock"
-    trap - INT TERM HUP
+    until lockf -s -t 10 9; do kill_test_processes orphans; done
 fi
 
 if [ "$RUN_LINUX" = 1 ]; then
@@ -172,7 +187,7 @@ fi
 
 # Fetch $2's main into the checkout for $1, as refs/remotes/origin/main.
 fetch_main() {
-    [ -d "$WORK/$1/.git" ] || git init --quiet "$WORK/$1" || die "cannot create $WORK/$1"
+    git init --quiet "$WORK/$1" || die "cannot create $WORK/$1"
     if [ "${LOCAL_CI_OFFLINE:-}" != 1 ]; then
         git -C "$WORK/$1" fetch --quiet --no-tags "$2" +main:refs/remotes/origin/main ||
             die "cannot fetch main from $2. LOCAL_CI_OFFLINE=1 uses the last one fetched."
@@ -206,10 +221,8 @@ else
     DIRTY=""
 fi
 
-# `swift test` runs the tests in a process group of their own, which `timeout` does not reach: a
-# hung test would outlive the run. Only this script's checkout has this path in it.
 kill_leftovers() {
-    pkill -KILL -f "$(printf '%s' "$TREE/.build/" | sed 's/[][\\.*^$+?(){}|]/\\&/g')"
+    kill_test_processes
     [ "$RUN_LINUX" = 0 ] || docker rm -f "$CONTAINER" >/dev/null 2>&1
 }
 
@@ -301,3 +314,4 @@ echo
 echo "local-ci: $WHAT$DIRTY"
 echo "          macOS $MACOS; Linux $LINUX"
 exit $FAILED
+}
