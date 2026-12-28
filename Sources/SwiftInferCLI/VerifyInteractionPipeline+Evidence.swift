@@ -138,8 +138,10 @@ extension VerifyInteractionPipeline {
     static func unreachableDefaultedReducer(
         _ candidate: ReducerCandidate, moduleName: String
     ) -> InteractionVerifyOutcomeParser.Result? {
+        // The path starts the call, as `App.Router.reduce`.
+        let start = candidate.enclosingTypeName?.filter { $0 != "`" }.prefix { $0 != "." }.description
         guard !candidate.defaultedArguments.isEmpty,
-              !candidate.isPublicWithoutInstance || candidate.enclosingTypeName == moduleName else { return nil }
+              !candidate.isPublicWithoutInstance || start == moduleName else { return nil }
         return InteractionVerifyOutcomeParser.Result(
             outcome: .architecturalCoveragePending,
             detail: "`\(candidate.qualifiedName)` has parameters with defaults, and such a reducer is only called "

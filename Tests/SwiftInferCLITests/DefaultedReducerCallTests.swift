@@ -62,7 +62,8 @@ struct DefaultedReducerCallTests {
     @Test(arguments: [
         ("public enum App { public static func", true), ("open class App { open class func", true),
         ("public extension App { static func", true), ("extension App { public static func", true),
-        ("public func", true),
+        ("public func", true), ("extension App.Router { public static func", true),
+        ("public enum `App` { public static func", true),
         ("public enum App { static func", false), ("enum App { public static func", false),
         ("extension App { static func", false), ("public extension App { internal static func", false),
         ("public struct App { public func", false), ("func", false),
