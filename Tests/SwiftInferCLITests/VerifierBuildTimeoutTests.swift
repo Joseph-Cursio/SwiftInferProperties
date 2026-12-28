@@ -126,7 +126,7 @@ struct VerifierBuildTimeoutTests {
     func surveyRecordsTheTimeout() {
         let context = SwiftInferCommand.Verify.RecordContext(
             identityHash: "0xA", templateName: "idempotence", primaryFunctionName: "f", carrier: "Int",
-            tier: nil, subjectFingerprint: nil, lawDataFingerprint: nil
+            tier: nil, subjectFingerprint: nil, lawDataFingerprint: nil, target: nil
         )
         let reason = "timed-out: `swift build` ran longer than 1800s"
         let hung = SwiftInferCommand.Verify.errorRecord(for: .runnerCrashed(reason: reason), context: context)

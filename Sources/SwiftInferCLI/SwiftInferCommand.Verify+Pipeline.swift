@@ -29,6 +29,7 @@ extension SwiftInferCommand.Verify {
         let resolved = try resolveEntry(
             suggestionPrefix: suggestionPrefix,
             indexPathOverride: indexPathOverride,
+            target: target,
             packageRoot: packageRoot
         )
         let entry = withAcceptedRoute(resolved.entry, acceptedDedupeBody)
@@ -300,6 +301,7 @@ extension SwiftInferCommand.Verify {
     private static func resolveEntry(
         suggestionPrefix: String,
         indexPathOverride: String?,
+        target: String?,
         packageRoot: URL,
         clockNow: Date = Date()
     ) throws -> ResolvedEntry {
@@ -317,6 +319,8 @@ extension SwiftInferCommand.Verify {
         let lookup = try VerifyHarness.lookupSuggestion(
             hashPrefix: suggestionPrefix,
             in: resolved.index,
+            target: target,
+            locations: IndexedLocations(packageRoot: packageRoot),
             staleWarnings: resolved.warnings,
             indexPath: resolved.path
         )

@@ -20,14 +20,14 @@
 ///   - `firstSeenAt` is new: enables "what appeared since" queries.
 ///
 /// `identityHash` is the suggestion identity hex (the V1.7.5 PRD §7.5
-/// canonical-input hash) and serves as the upsert key. Two runs of
-/// `swift-infer index` against the same corpus produce stable
+/// canonical-input hash) and, with `target`, serves as the upsert key.
+/// Two runs of `swift-infer index` against the same corpus produce stable
 /// identityHashes; upsert preserves `firstSeenAt` while updating the
 /// rest.
 public struct SemanticIndexEntry: Codable, Sendable, Equatable {
 
     /// Suggestion identity hex (the V1.7.5 PRD §7.5 canonical-input
-    /// hash). The upsert key. Format: 16-char uppercase hex with `0x`
+    /// hash). Half of the upsert key, with `target`. Format: 16-char uppercase hex with `0x`
     /// prefix, e.g. `"0xBC43359C0574816B"`.
     public var identityHash: String
 
@@ -200,6 +200,10 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
     /// `nil` for pre-v1.149 indexes and for subjects with no readable body.
     public var subjectFingerprint: String?
 
+    /// The target whose code this row is about: the other half of the upsert key (#747), since the
+    /// identity hash doesn't say. `nil` when it isn't known, as in an index written before the column.
+    public var target: String?
+
     public init(
         identityHash: String,
         templateName: String,
@@ -226,7 +230,8 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         parameterTypeNames: [String] = [],
         qualifiedTypeName: String? = nil,
         structuralBlocker: String? = nil,
-        subjectFingerprint: String? = nil
+        subjectFingerprint: String? = nil,
+        target: String? = nil
     ) {
         // Delegates to the exhaustive initializer, which is the designated one
         // — see `EveryColumn`. The direction matters: the exhaustive init is
@@ -258,24 +263,12 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
             isComputedProperty: isComputedProperty,
             parameterTypeNames: parameterTypeNames,
             subjectFingerprint: subjectFingerprint,
+            target: target,
             qualifiedTypeName: qualifiedTypeName,
             structuralBlocker: structuralBlocker
         )
     }
 
-    /// Returns a copy of `self` with the upsert-mutable columns
-    /// (`score`, `tier`, `primaryFunctionName`, `location`, `decision`,
-    /// `decisionAt`, `lastSeenAt`, `typeShape`) replaced from `other`
-    /// while preserving `firstSeenAt` from `self`. Used by
-    /// `IndexStore.upsert` (V1.33.B). `identityHash`, `templateName`,
-    /// `typeName` are immutable across upserts (the PRD §7.5 identity
-    /// hash is a function of those fields, so they cannot change
-    /// without also changing the hash). `typeShape` is upsert-mutable
-    /// because the type's structural shape can evolve (e.g., a user
-    /// adds a stored property between two indexer runs).
-    /// Uses the **exhaustive** initializer deliberately — see `EveryColumn`. A
-    /// column added to this type and forgotten here is then a compile error
-    /// rather than a silent revert-to-default on the next re-index.
     /// Exhaustive initializer — **every parameter is required, deliberately.**
     /// Converters (`updated(from:)`) use this so that adding a column and
     /// forgetting it is a compile error. See `EveryColumn`.
@@ -314,6 +307,8 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         // and quietly switch the check off, which is the failure mode this field exists to
         // prevent. `qualifiedTypeName` / `structuralBlocker` predate that reading.
         subjectFingerprint: String?,
+        // No default: a forgotten `nil` would let another target's run overwrite the row.
+        target: String?,
         qualifiedTypeName: String? = nil,
         structuralBlocker: String? = nil
     ) {
@@ -343,48 +338,6 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         self.qualifiedTypeName = qualifiedTypeName
         self.structuralBlocker = structuralBlocker
         self.subjectFingerprint = subjectFingerprint
-    }
-
-    public func updated(from other: Self) -> Self {
-        Self(
-            everyColumn: .required,
-            identityHash: identityHash,
-            templateName: templateName,
-            typeName: typeName,
-            score: other.score,
-            tier: other.tier,
-            primaryFunctionName: other.primaryFunctionName,
-            location: other.location,
-            decision: other.decision,
-            decisionAt: other.decisionAt,
-            firstSeenAt: firstSeenAt,
-            lastSeenAt: other.lastSeenAt,
-            typeShape: other.typeShape,
-            secondaryFunctionName: other.secondaryFunctionName,
-            // From `other`, with the name it describes: a member that changed from a property to
-            // a method between scans changes how the law must be spelled.
-            secondaryMemberShape: other.secondaryMemberShape,
-            // From `other`: an edited doc comment is an edited law.
-            documentedRange: other.documentedRange,
-            // From `other`: an edited body is an edited route.
-            dedupeBody: other.dedupeBody,
-            carrierTypeName: carrierTypeName,
-            isInstanceMethod: other.isInstanceMethod,
-            isMutatingMethod: other.isMutatingMethod,
-            isNullary: other.isNullary,
-            returnsSelfType: other.returnsSelfType,
-            isComputedProperty: other.isComputedProperty,
-            // From `other`: a re-scan is authoritative for the signature, exactly as it is for
-            // every other shape column. A parameter list that changed is a law that changed.
-            parameterTypeNames: other.parameterTypeNames,
-            // From `other`, and this one is load-bearing: the fingerprint's entire job is to
-            // record what the body looked like at the LAST scan. Keeping `self`'s would pin
-            // the index to a body that no longer exists and re-validate evidence the edit
-            // should have invalidated — the defect this field closes, reintroduced one layer
-            // down.
-            subjectFingerprint: other.subjectFingerprint,
-            qualifiedTypeName: other.qualifiedTypeName,
-            structuralBlocker: other.structuralBlocker
-        )
+        self.target = target
     }
 }

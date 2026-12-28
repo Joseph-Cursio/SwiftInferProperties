@@ -74,6 +74,7 @@ public enum DoccPageBuilder {
         currentFingerprints: [String: String]
     ) -> Gate {
         let interactions = Set(index.interactionEntries.map { normalizeHash($0.identityHash) })
+        let copies = Dictionary(grouping: index.entries) { normalizeHash($0.identityHash) }
         let dedupes = Set(index.entries.filter { $0.dedupeBody != nil }.map { normalizeHash($0.identityHash) })
         let passes = log.passes(in: index)
         var gate = Gate()
@@ -90,7 +91,8 @@ public enum DoccPageBuilder {
                 if let caveat {
                     let isGone = current == nil && record.subjectFingerprint != nil
                     let gone = isInteraction ? goneFileNote : goneNote
-                    gate.stale[hash] = isGone ? gone : caveat
+                    let other = isGone ? nil : otherCopy(verifiedBy: record, among: copies[hash] ?? [])
+                    gate.stale[hash] = other.map { otherTargetNote($0.target) } ?? (isGone ? gone : caveat)
                 } else if isComplete {
                     gate.verified.insert(hash)
                 } else {
@@ -110,19 +112,34 @@ public enum DoccPageBuilder {
     private static let goneFileNote = "there is no file where the index recorded it: it was moved, renamed "
         + "or removed. Re-run `swift-infer index`"
 
+    /// The row `record` is about when that isn't the `current` one, whose code was compared.
+    private static func otherCopy(
+        verifiedBy record: VerifyEvidence, among copies: [SemanticIndexEntry]
+    ) -> SemanticIndexEntry? {
+        func isVerified(_ row: SemanticIndexEntry) -> Bool { row.evidenceFingerprint == record.subjectFingerprint }
+        guard let current = IndexStore.current(among: copies), !isVerified(current) else { return nil }
+        return copies.first(where: isVerified)
+    }
+
+    /// Evidence is kept once per law (#747), and a page can't say which target it means.
+    private static func otherTargetNote(_ target: String?) -> String {
+        "more than one target states this law, with different code, and the last pass was for "
+            + (target ?? "another one")
+    }
+
     /// The indexed laws `notes` is about, as they would have been published,
     /// each with a line for the author.
     static func withheld(
         in index: IndexStore.Index,
         notes: [String: String]
     ) -> [(property: DoccProperty, line: String)] {
-        let algebraic = index.entries.compactMap { entry in
+        let algebraic = IndexStore.onePerLaw(index.entries).compactMap { entry in
             notes[normalizeHash(entry.identityHash)].map { note in
                 let subject = [entry.typeName, entry.primaryFunctionName].compactMap(\.self).joined(separator: ".")
                 return (algebraicProperty(entry), "\(entry.templateName)  \(subject)  (\(note))")
             }
         }
-        let interaction = index.interactionEntries.compactMap { entry in
+        let interaction = IndexStore.onePerLaw(index.interactionEntries).compactMap { entry in
             notes[normalizeHash(entry.identityHash)].map { note in
                 (interactionProperty(entry), "\(entry.family)  \(entry.reducerQualifiedName)  (\(note))")
             }

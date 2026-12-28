@@ -116,6 +116,9 @@ public extension SwiftInferCommand.Discover {
         /// though two targets can each hold one. Set by the discover path, for `CurrentFingerprints`.
         var everyCopy: [Suggestion] = []
 
+        /// The test directories laws were lifted from. Set by the discover path, for `index --fresh`.
+        var testDirectories: [URL] = []
+
         /// The corpus's type aliases, for the generator resolver. See `ScannedCorpus.typeAliases`.
         public let typeAliases: [String: String]
 

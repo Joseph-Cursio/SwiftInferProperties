@@ -68,6 +68,8 @@ public enum VerifyHarness {
     static func lookupSuggestion(
         hashPrefix rawPrefix: String,
         in index: IndexStore.Index,
+        target: String? = nil,
+        locations: IndexedLocations? = nil,
         staleWarnings: [String] = [],
         indexPath: URL? = nil
     ) throws -> LookupResult {
@@ -78,7 +80,8 @@ public enum VerifyHarness {
         let candidates = index.entries.filter { entry in
             normalize(hash: entry.identityHash).hasPrefix(normalizedPrefix)
         }
-        switch candidates.count {
+        let hashes = Set(candidates.map(\.identityHash))
+        switch hashes.count {
         case 0:
             let closest = nearestEntries(to: normalizedPrefix, in: index.entries, limit: 3)
             throw VerifyError.suggestionNotFound(
@@ -87,12 +90,72 @@ public enum VerifyHarness {
             )
 
         case 1:
-            return LookupResult(entry: candidates[0], warnings: staleWarnings)
+            let found = try copy(for: target, among: candidates, locations: locations)
+            return LookupResult(entry: found.entry, warnings: staleWarnings + found.warnings)
 
         default:
-            let matched = candidates.prefix(5).map(\.identityHash)
+            let matched = hashes.sorted().prefix(5)
             throw VerifyError.ambiguousPrefix(prefix: rawPrefix, matches: Array(matched))
         }
+    }
+
+    /// The row to verify of the ones that state one law (#747): the one in the target `--target`
+    /// names, else the `current` one, saying so.
+    ///
+    /// Never another target's row when the named one states the law too: the stub would
+    /// import the named module, and what it measured would be kept as evidence about the other
+    /// target's code. When it doesn't, it can still be the module to import, such as one that
+    /// re-exports the row's own: of several rows, the one whose module it re-exports.
+    private static func copy(
+        for target: String?,
+        among copies: [SemanticIndexEntry],
+        locations: IndexedLocations?
+    ) throws -> (entry: SemanticIndexEntry, warnings: [String]) {
+        func targetOf(_ row: SemanticIndexEntry) -> String? { row.target ?? locations?.target(of: row.location) }
+        // The stub imports what `--target` names, so it can be a module: `my_core` for `my-core`.
+        func moduleOf(_ row: SemanticIndexEntry) -> String? { targetOf(row).map(IndexedLocations.module) }
+        guard let chosen = IndexStore.current(among: copies) else { return (copies[0], []) }
+        let rows = copies.filter { $0 == chosen || !isHistory($0, since: chosen, in: targetOf($0), locations) }
+        guard let target else {
+            let others = rows.filter { $0 != chosen }.map { moduleOf($0) ?? $0.location }
+            guard !others.isEmpty else { return (chosen, []) }
+            return (chosen, [
+                "\(chosen.identityHash) is a law in more than one target. Using the one in "
+                    + "\(targetOf(chosen) ?? chosen.location). To check another, run `swift-infer verify "
+                    + "--suggestion \(chosen.identityHash) --target \(others[0])`"
+                    + (others.count > 1 ? " (or \(others.dropFirst().joined(separator: ", ")))." : "."),
+            ])
+        }
+        let name = locations?.targetName(target) ?? target
+        let own = rows.first { targetOf($0) == target }
+            ?? rows.first { moduleOf($0) == IndexedLocations.module(target) }
+            ?? rows.first { targetOf($0) == nil }
+            ?? rows.first { locations?.owns(name, $0.location) == true }
+        if let own { return (own, []) }
+        let exported = rows.count > 1 ? locations?.exportedModules(of: name) ?? [] : []
+        let imported = rows.count > 1 ? rows.filter { moduleOf($0).map(exported.contains) ?? false } : rows
+        let isStated = locations?.states(chosen.identityHash, in: name) ?? true
+        guard imported.count == 1, !isStated else {
+            throw VerifyError.notInTarget(
+                hash: chosen.identityHash, target: target, others: rows.compactMap(moduleOf),
+                toIndex: isStated ? name : nil
+            )
+        }
+        return (imported[0], [
+            "\(target) has no row for \(chosen.identityHash). Using the one in "
+                + "\(targetOf(imported[0]) ?? imported[0].location), imported through \(target).",
+        ])
+    }
+
+    /// Whether a row is kept only as history: its target no longer states the law. A row that a
+    /// later run didn't update may just not have been looked for, so the code is read again.
+    private static func isHistory(
+        _ row: SemanticIndexEntry, since current: SemanticIndexEntry, in target: String?, _ locations: IndexedLocations?
+    ) -> Bool {
+        guard let locations else { return false }
+        if locations.isGone(row.location) { return true }
+        guard row.lastSeenAt < current.lastSeenAt, let target else { return false }
+        return !locations.states(row.identityHash, in: target)
     }
 
     /// Resolve the on-disk index from an explicit path or the

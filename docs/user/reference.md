@@ -179,7 +179,7 @@ Emit the PropertyLawKit conformance-law tests your types already owe.
 
 ### `index`
 
-Build or update the SemanticIndex at `.swiftinfer/index.json` (PRD §20.1). Joins discover output with the recorded decisions.
+Build or update the SemanticIndex at `.swiftinfer/index.json` (PRD §20.1). Joins discover output with the recorded decisions. Index one target at a time: each run updates the rows of its own target, so a law that two targets each state has a row for each. A row that a later run doesn't find is kept as history unless you pass `--fresh`.
 
 | Flag | Description |
 |---|---|
@@ -192,6 +192,7 @@ Build or update the SemanticIndex at `.swiftinfer/index.json` (PRD §20.1). Join
 | `--test-dir <test-dir>` | Path to the directory TestLifter scans for tests. When omitted, swift-infer walks up from the --target directory to find Package.swift, then scans <package-root>/Tests/ if it exists. |
 | `--dry-run` | Report counts without writing the index. Useful for CI dashboards that summarize "what would the index update do" without mutating the persisted state. |
 | `--scan-dependencies` | Also record type shapes for types declared in resolved dependencies (.build/checkouts). Off by default: it takes this package's typeShapes from 283 to 2,313 and the index to 3.4 MB, and the index keys on the BARE type name, so a wider population is where a name collision starts to matter. Turn it on when a law's carrier is declared in a dependency — it is what unblocks those declines. |
+| `--fresh` | Drop the target's rows that this run didn't find. Without it they are kept as history, and only an older `lastSeenAt` tells a deleted function's row from a current one. Rows of other targets stay, unless their file is gone. A law that also needs a function of another target is dropped too: only `verify`'s scan of all of Sources/ finds those. So is a law whose test is gone from this target, though another target's test states it: indexing that target brings it back. |
 
 ### `query`
 
@@ -327,7 +328,7 @@ Compile and run a candidate property test (PRD §20.2 follow-up). Opt-in; nothin
 | `--all-from-index` | Survey mode: load the SemanticIndex (default path or via --index-path) and run verify against every entry, emitting one JSON record per entry to stdout. Mutually exclusive with --suggestion. Parallelism controlled via --max-parallel. |
 | `--max-parallel <max-parallel>` | Maximum concurrent verify subprocesses in --all-from-index survey mode. Each subprocess runs a fresh `swift build` + verifier-binary invocation; high parallelism saturates disk + file descriptors. Default 4. (default: 4) |
 | `--template <template>` | Optional template-name filter for --all-from-index. Entries whose `templateName` doesn't match are skipped silently. Examples: round-trip, idempotence, commutativity, associativity, idempotence-lifted, dual-style-consistency, monotonicity. |
-| `--target <target>` | SwiftPM target containing the suggestion's source. The verifier path-depends on that package and @testable-imports the module, which is what lets a law reach carriers and functions you defined. When omitted, it is derived from the entry's own source path (Sources/<target>/…). Pass it explicitly for a layout that derivation declines — a module inside a nested package, or sources outside Sources/. |
+| `--target <target>` | SwiftPM target containing the suggestion's source. The verifier path-depends on that package and @testable-imports the module, which is what lets a law reach carriers and functions you defined. When omitted, it is derived from the entry's own source path (Sources/<target>/…). Pass it explicitly for a layout that derivation declines — a module inside a nested package, or sources outside Sources/. It also picks the row when more than one target states the law. |
 | `--budget <budget>` | Trial budget for the property check. `standard` (N=1000) is the default since 2026-08-22. `small` (N=100) was, and was measured to miss real defects: it let a false law pass (`removingLastComponent` idempotence, which fails at 250) and let a planted defect through (a NUL-guard mutant, killed at 500). Raising it is close to free — a stub costs ~3.56s to BUILD and ~0.022s to run 100 trials, so N=1000 adds ~5ms, about 0.14% of the per-row cost. `small` remains available for a deliberately cheap sweep. Unknown values warn and fall back to `standard`. (default: standard) |
 | `--index-path <index-path>` | Path to a specific index file. When omitted, swift-infer walks up to find Package.swift and reads `<package-root>/.swiftinfer/index.json` — reindexing it on demand from a whole-`Sources/` discover pass if it's missing or stale (V1.42.C.5). An explicit `--index-path` is used as-is and never auto-rebuilt. |
 | `--corpus-module <corpus-module>` | For `--all-from-index` over a CURATED corpus: the corpus's module name — the verifier path-depends on the working-dir package + imports it so the corpus's own types resolve as carriers. Omit for library-carrier surveys (e.g. cycle27-surface). |

@@ -102,6 +102,7 @@ enum SurveyRunDiff {
         let identityHash: String
         let subject: String
         let template: String
+        let target: String?
         let beforeBucket: Bucket
         let afterBucket: Bucket
         let beforeDetail: String?
@@ -113,7 +114,7 @@ enum SurveyRunDiff {
         var isCauseOnly: Bool { beforeBucket == afterBucket }
 
         static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.identityHash == rhs.identityHash
+            lhs.identityHash == rhs.identityHash && lhs.target == rhs.target
                 && lhs.beforeBucket == rhs.beforeBucket && lhs.afterBucket == rhs.afterBucket
                 && lhs.beforeDetail == rhs.beforeDetail && lhs.afterDetail == rhs.afterDetail
         }
@@ -132,17 +133,14 @@ enum SurveyRunDiff {
         var isEmpty: Bool { changed.isEmpty && added.isEmpty && removed.isEmpty }
     }
 
-    /// Compare two runs, keyed on `identityHash`.
+    /// Compare two runs, row by row: a law and the target that states it (#747).
     ///
-    /// Duplicate identities within one run keep the LAST record, matching `IndexStore.upsert`'s
-    /// behaviour so the diff cannot disagree with the index about which row is current.
+    /// See `paired` for a law whose target one run doesn't have.
     static func compare(before: RetainedSurveyRun, after: RetainedSurveyRun) -> Result {
-        let beforeByIdentity = indexed(before.records)
-        let afterByIdentity = indexed(after.records)
+        let rows = paired(before.records, after.records)
 
         var changed: [ChangedRow] = []
-        for (identity, afterRecord) in afterByIdentity {
-            guard let beforeRecord = beforeByIdentity[identity] else { continue }
+        for (beforeRecord, afterRecord) in rows.matched {
             let beforeBucket = Bucket.of(beforeRecord.outcome)
             let afterBucket = Bucket.of(afterRecord.outcome)
             // Cause-only moves are IN, deliberately — see the type doc. Compared through
@@ -153,9 +151,10 @@ enum SurveyRunDiff {
             else { continue }
             changed.append(
                 ChangedRow(
-                    identityHash: identity,
+                    identityHash: afterRecord.identityHash,
                     subject: afterRecord.primaryFunctionName,
                     template: afterRecord.templateName,
+                    target: afterRecord.target ?? beforeRecord.target,
                     beforeBucket: beforeBucket,
                     afterBucket: afterBucket,
                     beforeDetail: beforeRecord.outcomeDetail,
@@ -170,17 +169,10 @@ enum SurveyRunDiff {
             )
         }
 
-        let added = afterByIdentity
-            .filter { beforeByIdentity[$0.key] == nil }
-            .map(\.value)
-        let removed = beforeByIdentity
-            .filter { afterByIdentity[$0.key] == nil }
-            .map(\.value)
-
         return Result(
             changed: changed.sorted(by: bySubjectThenTemplate),
-            added: added.sorted { $0.primaryFunctionName < $1.primaryFunctionName },
-            removed: removed.sorted { $0.primaryFunctionName < $1.primaryFunctionName },
+            added: rows.added.sorted(by: byNameThenTarget),
+            removed: rows.removed.sorted(by: byNameThenTarget),
             beforeCounts: counts(before.records),
             afterCounts: counts(after.records),
             targetMismatch: before.target == after.target
@@ -277,12 +269,54 @@ enum SurveyRunDiff {
         )
     }
 
-    private static func indexed(
+    private static func byNameThenTarget(
+        _ lhs: SwiftInferCommand.Verify.SurveyRecord, _ rhs: SwiftInferCommand.Verify.SurveyRecord
+    ) -> Bool {
+        (lhs.primaryFunctionName, lhs.target ?? "") < (rhs.primaryFunctionName, rhs.target ?? "")
+    }
+
+    private struct PairedRows {
+        var matched: [(SwiftInferCommand.Verify.SurveyRecord, SwiftInferCommand.Verify.SurveyRecord)] = []
+        var added: [SwiftInferCommand.Verify.SurveyRecord] = []
+        var removed: [SwiftInferCommand.Verify.SurveyRecord] = []
+    }
+
+    /// Which rows of two runs are the same one. A law is matched by its target where both runs have
+    /// that one. Of what is left, the last row of each run is one pair if there is only that one in
+    /// each, as when the target was renamed, or if a row names no target, as in a run from before
+    /// records did. The last is the one the evidence keeps.
+    private static func paired(
+        _ before: [SwiftInferCommand.Verify.SurveyRecord],
+        _ after: [SwiftInferCommand.Verify.SurveyRecord]
+    ) -> PairedRows {
+        let old = Dictionary(grouping: before, by: \.identityHash)
+        let new = Dictionary(grouping: after, by: \.identityHash)
+        var rows = PairedRows()
+        for identity in Set(old.keys).union(new.keys) {
+            var olds = lastPerTarget(old[identity] ?? [])
+            var news = lastPerTarget(new[identity] ?? [])
+            for record in news {
+                guard let index = olds.firstIndex(where: { $0.target == record.target }) else { continue }
+                rows.matched.append((olds.remove(at: index), record))
+                news.removeAll { $0.target == record.target }
+            }
+            let isUnnamed = (olds + news).contains { $0.target == nil }
+            if olds.count == 1 && news.count == 1 || isUnnamed, let last = olds.last, let latest = news.last {
+                rows.matched.append((last, latest))
+                olds.removeLast()
+                news.removeLast()
+            }
+            rows.removed += olds
+            rows.added += news
+        }
+        return rows
+    }
+
+    private static func lastPerTarget(
         _ records: [SwiftInferCommand.Verify.SurveyRecord]
-    ) -> [String: SwiftInferCommand.Verify.SurveyRecord] {
-        var byIdentity: [String: SwiftInferCommand.Verify.SurveyRecord] = [:]
-        for record in records { byIdentity[record.identityHash] = record }
-        return byIdentity
+    ) -> [SwiftInferCommand.Verify.SurveyRecord] {
+        let last = Dictionary(records.enumerated().map { ($0.element.target, $0.offset) }) { _, later in later }
+        return last.values.sorted().map { records[$0] }
     }
 
     private static func counts(

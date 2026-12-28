@@ -35,10 +35,10 @@ enum ProveThenShowRenderer {
 
     // MARK: - Algebraic surface
 
-    /// `tiers` maps a record's identity hash to its **pre-verify** tier. Optional so
-    /// every existing caller keeps compiling; without it no row can reach
-    /// EXPECTED TO HOLD, which is the conservative direction — a refutation stays in
-    /// DISPROVEN rather than being promoted on missing information.
+    /// `tiers` maps a record's identity hash to its **pre-verify** tier, for a record that
+    /// doesn't carry its own. Optional so every existing caller keeps compiling; without
+    /// either, a row can't reach EXPECTED TO HOLD, which is the conservative direction — a
+    /// refutation stays in DISPROVEN rather than being promoted on missing information.
     static func render(
         _ records: [SwiftInferCommand.Verify.SurveyRecord],
         tiers: [String: Tier] = [:]
@@ -47,17 +47,25 @@ enum ProveThenShowRenderer {
             return "No picks to verify — the index is empty. "
                 + "Run `swift-infer index --target <X>` first.\n"
         }
-        return renderRows(records.map { algebraicRow($0, tier: tiers[$0.identityHash]) })
+        let copies = Dictionary(grouping: records, by: \.identityHash)
+        return renderRows(records.map { record in
+            // The record's own first: `tiers` has one tier for a law that two targets can each state.
+            let tier = record.tier.flatMap { Tier(rawValue: $0.lowercased()) } ?? tiers[record.identityHash]
+            let isAlone = copies[record.identityHash]?.count == 1
+            return algebraicRow(record, tier: tier, target: isAlone ? nil : record.target)
+        })
     }
 
     private static func algebraicRow(
         _ record: SwiftInferCommand.Verify.SurveyRecord,
-        tier: Tier? = nil
+        tier: Tier?,
+        target: String?
     ) -> Row {
         Row(
             outcome: VerifyEvidenceRecorder.evidenceOutcome(for: record.outcome),
             sortKey: "\(record.carrier ?? "")\u{1}\(record.primaryFunctionName)\u{1}\(record.templateName)",
-            label: "\(record.carrier ?? "(free)")  \(record.templateName)  \(record.primaryFunctionName)",
+            label: "\(record.carrier ?? "(free)")  \(record.templateName)  \(record.primaryFunctionName)"
+                + (target.map { "  (\($0))" } ?? ""),
             counterexample: record.shrunkCounterexample ?? record.counterexample,
             detail: oneLine(record.outcomeDetail),
             tier: tier,

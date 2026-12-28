@@ -230,7 +230,7 @@ public extension SwiftInferCommand {
                 return [:]
             }
             var tiers: [String: Tier] = [:]
-            for entry in index.entries {
+            for entry in IndexStore.onePerLaw(index.entries) {
                 tiers[entry.identityHash] = Tier(rawValue: entry.tier.lowercased())
             }
             return tiers

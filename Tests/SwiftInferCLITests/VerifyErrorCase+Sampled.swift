@@ -6,6 +6,7 @@
 enum VerifyErrorCase: String, CaseIterable {
     case suggestionNotFound
     case ambiguousPrefix
+    case notInTarget
     case indexMissing
     case indexEmpty
     case unsupportedCarrier
@@ -39,6 +40,7 @@ extension VerifyError {
         switch self {
         case .suggestionNotFound: .suggestionNotFound
         case .ambiguousPrefix: .ambiguousPrefix
+        case .notInTarget: .notInTarget
         case .indexMissing: .indexMissing
         case .indexEmpty: .indexEmpty
         case .unsupportedCarrier: .unsupportedCarrier

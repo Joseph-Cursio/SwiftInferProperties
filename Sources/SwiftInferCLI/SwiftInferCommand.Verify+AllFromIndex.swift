@@ -129,8 +129,7 @@ extension SwiftInferCommand.Verify {
         entries: [SemanticIndexEntry],
         templateFilter: String?
     ) -> [SemanticIndexEntry] {
-        guard let templateFilter else { return entries }
-        return entries.filter { $0.templateName == templateFilter }
+        IndexStore.surveyOrder(entries.filter { templateFilter == nil || $0.templateName == templateFilter })
     }
 
     /// Bounded-parallel survey loop. Uses a `TaskGroup` with a
@@ -171,7 +170,8 @@ extension SwiftInferCommand.Verify {
                 if !quiet { emit(record) }
                 collected.append(record)
 
-            case .member(let member):
+            case .member(var member):
+                member.copy = members.count { $0.entry.identityHash == entry.identityHash }
                 members.append(member)
             }
         }
@@ -215,13 +215,13 @@ extension SwiftInferCommand.Verify {
                 }
             }
         }
+        let ordered = inOrder(of: entries, collected)
         persistSurveyBatch(
-            collected,
+            ordered,
             packageRoot: packageRoot,
-            corpusProvenance: provenance,
-            persistEvidence: persistEvidence
+            corpusProvenance: provenance, persistEvidence: persistEvidence
         )
-        return collected
+        return ordered
     }
 
     /// Where the one survey package lives. Under the same gitignored root the

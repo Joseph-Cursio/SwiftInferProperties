@@ -67,7 +67,13 @@ enum SharedVerifierPackage {
         /// SwiftPM target name must be an identifier and a hash starts with a digit;
         /// keeping the hash makes each binary traceable to its entry without a side
         /// table.
-        var targetName: String { "V" + entry.identityHash.replacingOccurrences(of: "0x", with: "") }
+        var targetName: String {
+            "V" + entry.identityHash.replacingOccurrences(of: "0x", with: "") + (copy == 0 ? "" : "_\(copy)")
+        }
+
+        /// How many members before this one state the same law, for another of the user's targets
+        /// (#747). One name used twice would stop the whole package from loading.
+        var copy = 0
     }
 
     /// Write the package. Returns its root.

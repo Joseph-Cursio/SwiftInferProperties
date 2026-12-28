@@ -153,7 +153,7 @@ struct EdgePassTrapTests {
         #expect(single.detail == expected)
         let surveyed = SwiftInferCommand.Verify.surveyRecord(from: outcome, context: .init(
             identityHash: "0x0", templateName: "predicate", primaryFunctionName: "isFine", carrier: "String",
-            tier: nil, subjectFingerprint: nil, lawDataFingerprint: nil
+            tier: nil, subjectFingerprint: nil, lawDataFingerprint: nil, target: nil
         ))
         #expect(surveyed.outcome == .measuredBothPass)
         #expect(surveyed.outcomeDetail == expected)

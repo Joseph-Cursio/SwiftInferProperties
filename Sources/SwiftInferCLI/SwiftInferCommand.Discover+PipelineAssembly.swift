@@ -127,6 +127,7 @@ extension SwiftInferCommand.Discover {
         )
         result.isolatedConstructionFacts = IsolatedConstructionGate.facts(from: artifacts.typeDecls)
         result.everyCopy = cut.everyCopy
+        result.testDirectories = setup.testDirectories
         return result
     }
 }

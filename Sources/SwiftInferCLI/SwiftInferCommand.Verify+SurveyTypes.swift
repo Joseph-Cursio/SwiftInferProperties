@@ -73,6 +73,10 @@ public extension SwiftInferCommand.Verify {
         /// `SemanticIndexEntry.evidenceFingerprint` for the entry this record came from.
         public var evidenceFingerprint: String? { lawDataFingerprint ?? subjectFingerprint }
 
+        /// The target of the row this record is about (#747): two targets can state one law, and each
+        /// has a record. `nil` for a law in no target, and in a stream written before the field.
+        public let target: String?
+
         /// #711 — the companion laws the stub ran beside the primary law (`CompanionLawOutcome`),
         /// or `nil` when it ran none. Synthesized `Codable` skips a `nil` and decodes an absent
         /// key as `nil`, so every stream without companions is unchanged. `outcome` stays the
@@ -90,7 +94,8 @@ public extension SwiftInferCommand.Verify {
             counterexample: String? = nil,
             shrunkCounterexample: String? = nil,
             subjectFingerprint: String? = nil,
-            lawDataFingerprint: String? = nil
+            lawDataFingerprint: String? = nil,
+            target: String? = nil
         ) {
             self.identityHash = identityHash
             self.templateName = templateName
@@ -103,6 +108,7 @@ public extension SwiftInferCommand.Verify {
             self.shrunkCounterexample = shrunkCounterexample
             self.subjectFingerprint = subjectFingerprint
             self.lawDataFingerprint = lawDataFingerprint
+            self.target = target
         }
     }
 }

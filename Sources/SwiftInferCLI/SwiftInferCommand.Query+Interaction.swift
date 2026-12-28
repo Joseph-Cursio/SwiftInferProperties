@@ -58,9 +58,10 @@ extension SwiftInferCommand.Query {
 
     /// The two rendered lines for one interaction row. Internal (not
     /// private) because `renderCombined` in `SwiftInferCommand.Query.swift` calls it
-    /// across the file boundary.
-    static func interactionEntryLines(_ entry: InteractionIndexEntry) -> [String] {
-        let moduleDisplay = entry.moduleName.map { "\($0)." } ?? ""
+    /// across the file boundary. `namesModule` is for a law that several targets state: elsewhere
+    /// the bare name is what `--reducer` takes.
+    static func interactionEntryLines(_ entry: InteractionIndexEntry, namesModule: Bool) -> [String] {
+        let moduleDisplay = namesModule ? entry.moduleName.map { "\($0)." } ?? "" : ""
         let decisionDisplay = entry.decision ?? "untriaged"
         return [
             "[\(entry.tier) \(entry.score)] "
