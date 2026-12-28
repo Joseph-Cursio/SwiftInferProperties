@@ -1,6 +1,6 @@
 import Foundation
 @testable import SwiftInferCLI
-import SwiftInferCore
+@testable import SwiftInferCore
 import Testing
 
 /// What `prove-then-show --surface interaction` does with a real run, before the renderer sees it.
@@ -51,6 +51,22 @@ struct ProveThenShowInteractionEvidenceTests {
             firstSeenAt: Date(timeIntervalSince1970: 1_770_000_000)
         )
         return ProveThenShowRenderer.render(interactionEntries: [.init(suggestion: suggestion, result: folded)])
+    }
+
+    /// Nothing was left out of such a run, so the failure is real, for a call the reader is shown.
+    @Test("a reducer called with its defaults fails like any other")
+    func failureAtTheDefaultsIsExpectedToHold() {
+        var defaulted = ReducerCandidate(
+            location: "R.swift:1", enclosingTypeName: "Router", functionName: "reduce",
+            signatureShape: .stateActionReturnsState, stateTypeName: "S", actionTypeName: "A"
+        )
+        defaulted.defaultedArguments = [DefaultArgument(label: "by", literal: "1")]
+        let coverage = ActionCoverage(
+            of: defaulted, family: .idempotence, alphabet: [ActionCaseSpec(name: "closeMenu", parameters: [])]
+        )
+        let out = Self.rendered(stderr: ActionSequenceStubEmitter.invariantViolationMarker, coverage: coverage)
+        #expect(out.contains("Expected-to-hold 1 · Disproven 0"), "\(out)")
+        #expect(out.contains("[counterexample: failing action-sequence #7, only called with `by: 1`]"), "\(out)")
     }
 
     @Test("a likely pick whose own check failed lands under EXPECTED TO HOLD")

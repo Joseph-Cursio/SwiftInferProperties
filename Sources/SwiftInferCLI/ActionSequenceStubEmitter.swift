@@ -340,7 +340,7 @@ public enum ActionSequenceStubEmitter {
         guard !candidate.defaultedArguments.isEmpty else { return function }
         let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
         let values = zip([isInout ? "&$0" : "$0", "$1"], candidate.leadingLabels).map(DefaultArgument.argument)
-        let arguments = (values + candidate.defaultedArguments.map(\.nameableText)).joined(separator: ", ")
+        let arguments = (values + candidate.defaultedArguments.map(\.typedText)).joined(separator: ", ")
         return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
     }
 

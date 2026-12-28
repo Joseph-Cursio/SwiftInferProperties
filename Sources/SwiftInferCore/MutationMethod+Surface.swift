@@ -3,24 +3,25 @@ extension MutationMethod {
 
     /// The instance methods of `typeName` that `isMutation` accepts, sorted for deterministic output.
     /// `isMutating` is read off the declaration for a struct; a class's methods never carry it.
-    /// `properties` are the type's stored ones: with `callAsFunction(by:)`, one named `bump` takes the call
-    /// `target.bump(by: 1)` from the method, so the verifier doesn't make it.
+    /// A method that isn't the only one of its name isn't called with its defaults: see `DeclaredNames`.
     static func surface(
         of typeName: String,
         functions: [FunctionSummary],
-        properties: [String],
+        names: @autoclosure () -> DeclaredNames,
         where isMutation: (FunctionSummary) -> Bool
     ) -> [Self] {
-        let members = functions.filter { $0.containingTypeName == typeName && !$0.isStatic }
-        let propertyNames = Set(properties + members.filter(\.isComputedProperty).map(\.name))
-        return members
-            .filter(isMutation)
+        lazy var declarations = names()
+        return functions
+            .filter { $0.containingTypeName == typeName && !$0.isStatic && isMutation($0) }
             .map { summary in
-                Self(
+                let defaults = defaultArguments(of: summary)
+                let isCallable = defaults != nil
+                    && declarations.isUnique(summary.name, of: typeName)
+                return Self(
                     name: summary.name,
                     isMutating: summary.isMutating,
                     parameterCount: summary.parameters.count,
-                    arguments: propertyNames.contains(summary.name) ? nil : defaultArguments(of: summary)
+                    arguments: isCallable ? defaults : nil
                 )
             }
             .sorted(by: MutationMethodOrdering.byNameThenParameterCount)

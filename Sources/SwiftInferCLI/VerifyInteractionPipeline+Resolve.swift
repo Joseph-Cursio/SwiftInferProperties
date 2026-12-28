@@ -144,7 +144,14 @@ extension VerifyInteractionPipeline {
         // the discover path's dedup; the deduped candidate verifies the whole
         // composed body via `T().reduce`.
         let deduped = SwiftInferCommand.DiscoverInteraction.dedupedByStateAndAction(candidates)
-        let resolved = try resolveCandidate(candidates: deduped, pinRaw: pinRaw)
+        // A pin is applied first, as `discover-reducers` does: the reducer it names may share its State and
+        // Action with one seen earlier. When it names several, the survey means the one left in `deduped`.
+        let pinned = try pinRaw.map {
+            SwiftInferCommand.DiscoverInteraction.dedupedByStateAndAction(try ReducerPin.select($0, from: candidates))
+        }
+        let resolved = try resolveCandidate(
+            candidates: pinned.flatMap { $0.count == 1 ? $0 : nil } ?? deduped, pinRaw: pinRaw
+        )
         // Item 2 slices 3/4 — enrich composition-action cases so the relaxed
         // generator can construct them (the enriched candidate is used for emit
         // AND returned, so the evidence coverage fold sees the same cases):

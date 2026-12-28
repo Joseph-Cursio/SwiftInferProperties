@@ -131,4 +131,15 @@ extension VerifyInteractionPipeline {
         folded.detail = result.detail.map { "\($0) | \(note)" } ?? note
         return folded
     }
+
+    /// The generated program imports the module without `@testable`. A call that passes defaults to a
+    /// reducer it can't see may run an overload it can, where a two-argument call has always been built.
+    static func hiddenDefaultedReducer(_ candidate: ReducerCandidate) -> InteractionVerifyOutcomeParser.Result? {
+        guard !candidate.defaultedArguments.isEmpty, !candidate.isPublic else { return nil }
+        return InteractionVerifyOutcomeParser.Result(
+            outcome: .architecturalCoveragePending,
+            detail: "`\(candidate.qualifiedName)` takes parameters with defaults and isn't public, so the call "
+                + "could reach another function"
+        )
+    }
 }

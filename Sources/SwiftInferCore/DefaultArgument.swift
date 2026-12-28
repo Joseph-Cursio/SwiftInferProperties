@@ -15,48 +15,45 @@ public struct DefaultArgument: Codable, Equatable, Sendable {
     public let literal: String
 
     /// The default with its declared type, where the literal alone would read as another one or as none
-    /// (`1 as CGFloat`, `nil as Any?`), so an overload over that other type isn't called instead.
+    /// (`1 as CGFloat`, `nil as Any?`), so an overload over that other type isn't called instead. The caller
+    /// may lack an import the type needs. Then the call doesn't compile, where without the type it could
+    /// run another function.
     public let typed: String
 
-    /// Whether the declared type is one the standard library or an enclosing type declares, so a caller
-    /// can name it. `Logger` may need an import the caller doesn't have.
-    public let isTypeNameable: Bool
-
-    /// `strict: false`, or `false` for an unlabelled parameter.
+    /// The argument as a report shows it: `strict: false`, or `false` for an unlabelled parameter.
     public var text: String { labelled(literal) }
 
-    /// The argument with its type, for a caller that can do without the call when it doesn't compile.
+    /// The argument as a generated call passes it.
     public var typedText: String { labelled(typed) }
 
-    /// The argument with its type if the caller is sure to be able to name it.
-    public var nameableText: String { labelled(isTypeNameable ? typed : literal) }
-
-    init(label: String, literal: String, typed: String? = nil, isTypeNameable: Bool = true) {
+    init(label: String, literal: String, typed: String? = nil) {
         self.label = label
         self.literal = literal
         self.typed = typed ?? literal
-        self.isTypeNameable = isTypeNameable
     }
 
-    /// `parameter`'s default, or `nil` when it has none or the default isn't a literal: any other
+    /// Whether `parameter` has a default that can be written in a call. Only a literal can: any other
     /// expression is read in the declaration's scope, and `Date()` is a different value each time.
-    init?(_ parameter: FunctionParameterSyntax) {
+    static func canWrite(_ parameter: FunctionParameterSyntax) -> Bool {
         // Nothing would fix the generic type behind `some`, and `as` takes no `sending` or `@autoclosure`.
-        guard let expression = parameter.defaultValue?.value, !parameter.type.is(AttributedTypeSyntax.self),
-              !parameter.type.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }),
-              let type = Self.typeOfPlainLiteral(expression) else { return nil }
+        parameter.defaultValue.flatMap { typeOfPlainLiteral($0.value) } != nil
+            && !parameter.type.is(AttributedTypeSyntax.self)
+            && !parameter.type.tokens(viewMode: .sourceAccurate).contains { $0.tokenKind == .keyword(.some) }
+    }
+
+    /// `parameter`'s default, or `nil` when it has none that `canWrite` accepts.
+    init?(_ parameter: FunctionParameterSyntax, in declarations: EnclosingTypes) {
+        guard Self.canWrite(parameter), let expression = parameter.defaultValue?.value else { return nil }
         var declared = parameter.type.trimmed
         if let optional = declared.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
             declared = TypeSyntax(OptionalTypeSyntax(wrappedType: optional.wrappedType))
         }
-        let qualifier = TypeQualifier(for: parameter)
-        let qualified = qualifier.rewrite(declared).description
+        let qualified = TypeQualifier(for: parameter, in: declarations).rewrite(declared).description
         let written = expression.trimmedDescription
         self.init(
             label: parameter.firstName.text,
             literal: written,
-            typed: qualified == type ? written : "\(written) as \(qualified)",
-            isTypeNameable: !qualifier.sawUnknownName
+            typed: qualified == Self.typeOfPlainLiteral(expression) ? written : "\(written) as \(qualified)"
         )
     }
 

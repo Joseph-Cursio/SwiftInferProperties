@@ -164,6 +164,10 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
     /// default so persisted candidates from before this field keep loading.
     public var isClockDeterministic: Bool
 
+    /// Whether the declaration says `public` or `open`. `false` for a TCA closure and records from before
+    /// this field.
+    public var isPublic: Bool
+
     /// The arguments beyond State and Action (`log: false`). Each passes a parameter's default, so a
     /// verdict covers the reducer at those defaults only. Empty for a two-parameter reducer, a TCA
     /// closure and records from before this field.
@@ -195,6 +199,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         isAsync: Bool = false,
         isClockDeterministic: Bool = false,
         actionTypeKind: ActionTypeKind = .unresolved,
+        isPublic: Bool = false,
         defaultedArguments: [DefaultArgument] = [],
         leadingLabels: [String] = []
     ) {
@@ -213,6 +218,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         self.isAsync = isAsync
         self.isClockDeterministic = isClockDeterministic
         self.actionTypeKind = actionTypeKind
+        self.isPublic = isPublic
         self.defaultedArguments = defaultedArguments
         self.leadingLabels = leadingLabels
     }
@@ -287,6 +293,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         case isAsync
         case isClockDeterministic
         case actionTypeKind
+        case isPublic
         case defaultedArguments
         case leadingLabels
     }
@@ -340,6 +347,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
             ActionTypeKind.self,
             forKey: .actionTypeKind
         ) ?? .unresolved
+        self.isPublic = try container.decodeIfPresent(Bool.self, forKey: .isPublic) ?? false
         self.defaultedArguments = try container.decodeIfPresent(
             [DefaultArgument].self,
             forKey: .defaultedArguments

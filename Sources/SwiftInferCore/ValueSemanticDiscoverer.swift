@@ -34,6 +34,17 @@ public enum ValueSemanticDiscoverer {
         typeDecls: [TypeDecl],
         functions: [FunctionSummary]
     ) -> [ValueSemanticCandidate] {
+        discover(typeDecls: typeDecls, functions: functions, names: DeclaredNames())
+    }
+
+    /// `names` are the scanned sources' `DeclaredNames`, read only for a method that has defaults. Without
+    /// them, no method is called with its defaults.
+    static func discover(
+        typeDecls: [TypeDecl],
+        functions: [FunctionSummary],
+        names: @autoclosure () -> DeclaredNames
+    ) -> [ValueSemanticCandidate] {
+        lazy var declarations = names()
         let kindByName = foldKinds(typeDecls)
         let equatable = EquatableResolver(typeDecls: typeDecls)
 
@@ -48,9 +59,7 @@ public enum ValueSemanticDiscoverer {
             }
             guard !refMembers.isEmpty else { continue }        // pure value struct → excluded
 
-            let surface = mutationSurface(
-                of: decl.name, functions: functions, properties: decl.storedMembers.map(\.name)
-            )
+            let surface = mutationSurface(of: decl.name, functions: functions, names: declarations)
             guard !surface.isEmpty else { continue }           // nothing to test
 
             candidates.append(ValueSemanticCandidate(
@@ -68,7 +77,9 @@ public enum ValueSemanticDiscoverer {
     /// the other carrier discoverers' `discover(directory:)` entry.
     public static func discover(directory: URL) throws -> [ValueSemanticCandidate] {
         let corpus = try FunctionScanner.scanCorpus(directory: directory)
-        return discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
+        return discover(
+            typeDecls: corpus.typeDecls, functions: corpus.summaries, names: DeclaredNames(directory: directory)
+        )
     }
 
     /// The same, under a purity the caller already built for this directory's project — so a
@@ -76,7 +87,9 @@ public enum ValueSemanticDiscoverer {
     /// built for another project is rejected (`FunctionScanner.ScanError.foreignPurity`).
     public static func discover(directory: URL, purity: PackagePurity) throws -> [ValueSemanticCandidate] {
         let corpus = try FunctionScanner.scanCorpus(directory: directory, purity: purity)
-        return discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
+        return discover(
+            typeDecls: corpus.typeDecls, functions: corpus.summaries, names: DeclaredNames(directory: directory)
+        )
     }
 
     // MARK: - Reference-backed classification
@@ -110,9 +123,9 @@ public enum ValueSemanticDiscoverer {
     static func mutationSurface(
         of typeName: String,
         functions: [FunctionSummary],
-        properties: [String] = []
+        names: @autoclosure () -> DeclaredNames = DeclaredNames()
     ) -> [MutationMethod] {
-        MutationMethod.surface(of: typeName, functions: functions, properties: properties) { summary in
+        MutationMethod.surface(of: typeName, functions: functions, names: names()) { summary in
             summary.isMutating || returnsVoid(summary.returnTypeText)
         }
     }

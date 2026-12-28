@@ -51,6 +51,10 @@ struct ReducerDefaultedParameterTests {
         "func reduce(_ state: AppState, _ action: AppAction, clock: (some Clock)? = nil) -> AppState { state }",
         // One argument is enough, so it isn't a State and an Action.
         "func reduce(_ state: AppState, a: Int = 0, b: Int = 1) -> AppState { state }",
+        // The caller may see another function instead.
+        "@available(macOS 99, *) func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s }",
+        "@_spi(P) func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s }",
+        "var run: Int { func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s }; return 1 }",
         // The shape of a reducer, and not one.
         "func signURL(_ url: URL, _ expires: TimeAmount, method: String = \"GET\") -> URL { url }",
     ])
@@ -85,6 +89,32 @@ struct ReducerDefaultedParameterTests {
         #expect(defaulted("enum App { \(reducer) }; enum Sub { \(other) }").contains { $0.enclosingTypeName == "App" })
         // The other one is dropped only if it takes defaults too.
         #expect(discover("enum App { \(reducer); \(other) }").count == (other.contains("depth") ? 0 : 1))
+    }
+
+    /// Each of these could take the call `App.reduce(state, action, log: false)`.
+    @Test(arguments: [
+        "static let reduce = Runner()",
+        "static func reduce(_ s: AppState, _ a: AppAction, log: Bool?) -> AppState { s }",
+        "func reduce(_ s: AppState, _ a: AppAction, log: Bool) -> AppState { s }",
+        "private static func reduce<L>(_ s: AppState, _ a: AppAction, log: L) -> AppState { s }",
+        "}\nextension App { static let reduce = Runner()",
+        "}\nstruct Other { static func reduce(_ s: Int, _ a: Int, log: Bool) }\nenum N { typealias App = Other",
+        "}\nextension Reduces { static var reduce: Runner { Runner() }",
+    ])
+    func aDefaultedReducerIsTheOnlyOneOfItsName(other: String) {
+        let method = "static func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s }"
+        #expect(discover("enum App { \(method)\n\(other) }").isEmpty)
+        // A two-parameter reducer is found as it always was.
+        let plain = method.replacingOccurrences(of: ", log: Bool = false", with: "")
+        #expect(!discover("enum App { \(plain)\n\(other) }").isEmpty)
+    }
+
+    @Test
+    func aFreeDefaultedReducerIsTheOnlyFreeOneOfItsName() {
+        let function = "func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s }\n"
+        #expect(discover(function + "let reduce = Runner()").isEmpty)
+        #expect(discover(function + "private func reduce(_ s: AppState, _ a: AppAction, log: Bool?) {}").isEmpty)
+        #expect(discover(function + "enum App { static let reduce = Runner() }").count == 1)
     }
 
     @Test

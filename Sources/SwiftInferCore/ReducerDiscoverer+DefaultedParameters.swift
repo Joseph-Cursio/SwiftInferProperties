@@ -5,24 +5,36 @@ import SwiftSyntax
 /// `reduce(state, action, log: false)`.
 extension ReducerDiscoverer {
 
-    /// The two parameters every reducer has, and the arguments for the others.
+    /// The two parameters every reducer has, and the others, which all have a default a call can pass.
     struct CallParameters {
         let first: FunctionParameterSyntax
         let second: FunctionParameterSyntax
-        let defaults: [DefaultArgument]
+        let rest: [FunctionParameterSyntax]
     }
 
     /// `node`'s parameters as a call, or `nil` when it needs a third value. Two declared parameters are
     /// always the two, defaults or not. Any after them must be labelled and have a literal default, so
-    /// that the call can pass them.
+    /// that the call can pass them, and nothing may hide the function.
     static func callParameters(of node: FunctionDeclSyntax) -> CallParameters? {
         let declared = Array(node.signature.parameterClause.parameters)
         guard declared.count >= 2 else { return nil }
-        let rest = declared.dropFirst(2)
-        let defaults = rest.filter { $0.firstName.text != "_" }.compactMap(DefaultArgument.init)
-        guard defaults.count == rest.count,
-              rest.isEmpty || declared.prefix(2).allSatisfy({ $0.defaultValue == nil }) else { return nil }
-        return CallParameters(first: declared[0], second: declared[1], defaults: defaults)
+        let rest = Array(declared.dropFirst(2))
+        guard rest.isEmpty || (node.isPlainlyDeclared && declared.prefix(2).allSatisfy { $0.defaultValue == nil }),
+              rest.allSatisfy({ $0.firstName.text != "_" && DefaultArgument.canWrite($0) }) else { return nil }
+        return CallParameters(first: declared[0], second: declared[1], rest: rest)
+    }
+
+    /// `candidates` without the defaulted ones that aren't the only declaration of their name: see
+    /// `DeclaredNames`. `sources` are read again for that, and only if there is a defaulted one.
+    static func droppingAmbiguous(
+        _ candidates: [ReducerCandidate], sources: () throws -> [String]
+    ) rethrows -> [ReducerCandidate] {
+        guard candidates.contains(where: { !$0.defaultedArguments.isEmpty }) else { return candidates }
+        let declarations = DeclaredNames(sources: try sources())
+        return candidates.filter { candidate in
+            candidate.defaultedArguments.isEmpty
+                || declarations.isUnique(candidate.functionName, of: candidate.enclosingTypeName)
+        }
     }
 
     /// `candidates` without the defaulted ones that aren't named like a reducer, or that share their type
@@ -32,7 +44,7 @@ extension ReducerDiscoverer {
     public static func admittingDefaulted(_ candidates: [ReducerCandidate]) -> [ReducerCandidate] {
         // An extension spells `Outer.App` where the declaration inside `Outer` spells `App`.
         func name(_ candidate: ReducerCandidate) -> String {
-            let type = candidate.enclosingTypeName?.split(separator: ".").last.map(String.init) ?? ""
+            let type = DeclaredNames.lastComponent(of: candidate.enclosingTypeName ?? "")
             return "\(type).\(candidate.functionName)"
         }
         let counts = Dictionary(grouping: candidates, by: name).mapValues(\.count)

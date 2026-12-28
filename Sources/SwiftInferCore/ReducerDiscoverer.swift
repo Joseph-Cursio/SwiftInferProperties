@@ -19,6 +19,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     var candidates: [ReducerCandidate] = []
     let file: String
     let converter: SourceLocationConverter
+    let enclosingTypes = EnclosingTypes()
     var typeStack: [String] = []
     /// Cycle 109 — parallel to `typeStack`: for each enclosing type
     /// currently on the stack, the set of type names it declares as
@@ -291,7 +292,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
         let enclosingTypeName = typeStack.last
         let purity = ReducerPurityAnalyzer.analyze(node)
         let nested = nestedTypeNamesStack.last ?? []
-        let defaulted = ReducerDiscoverer.callParameters(of: node).flatMap { $0.defaults.isEmpty ? nil : $0 }
+        let defaulted = ReducerDiscoverer.callParameters(of: node).flatMap { $0.rest.isEmpty ? nil : $0 }
         return ReducerCandidate(
             location: "\(file):\(location.line)",
             enclosingTypeName: enclosingTypeName,
@@ -306,7 +307,8 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             // ViewModelAction) — the claim under which the pipeline admits
             // an async candidate instead of rejecting `.asyncReducer`.
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
-            defaultedArguments: defaulted?.defaults ?? [],
+            isPublic: node.isDeclaredPublic,
+            defaultedArguments: defaulted?.rest.compactMap { DefaultArgument($0, in: enclosingTypes) } ?? [],
             leadingLabels: defaulted.map { [$0.first.firstName.text, $0.second.firstName.text] } ?? []
         )
     }
@@ -363,7 +365,7 @@ public enum ReducerDiscoverer {
     /// this source alone.
     public static func discover(source: String, file: String) -> [ReducerCandidate] {
         let scan = scan(source: source, file: file)
-        return admittingDefaulted(scan.resolvingActionTypes(in: scan.declaredTypes))
+        return admittingDefaulted(droppingAmbiguous(scan.resolvingActionTypes(in: scan.declaredTypes)) { [source] })
     }
 
     static func scan(source: String, file: String) -> ReducerFileScan {
@@ -387,10 +389,11 @@ public enum ReducerDiscoverer {
     /// from v1.0). Action types resolve against every file under
     /// `directory`, so an Action enum declared in a sibling file counts.
     public static func discover(directory: URL) throws -> [ReducerCandidate] {
-        let scans = try SwiftSourceFiles.sorted(in: directory).map { fileURL in
-            scan(source: try String(contentsOf: fileURL, encoding: .utf8), file: fileURL.path)
-        }
+        let files = try SwiftSourceFiles.sorted(in: directory)
+        func source(_ file: URL) throws -> String { try String(contentsOf: file, encoding: .utf8) }
+        let scans = try files.map { scan(source: try source($0), file: $0.path) }
         let universe = DeclaredTypeIndex(merging: scans.map(\.declaredTypes))
-        return admittingDefaulted(scans.flatMap { $0.resolvingActionTypes(in: universe) })
+        let found = scans.flatMap { $0.resolvingActionTypes(in: universe) }
+        return admittingDefaulted(try droppingAmbiguous(found) { try files.map(source) })
     }
 }

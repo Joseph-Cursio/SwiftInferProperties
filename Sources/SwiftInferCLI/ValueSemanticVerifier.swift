@@ -90,7 +90,8 @@ public enum ValueSemanticVerifier {
         let reason = candidate.equatability != .equatable
             ? "not Equatable (the copy-mutate-compare law compares instances with ==)" : nil
         return job(
-            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason,
+            passesDefaults: testable
         ) { passingDefaults in
             ValueSemanticStubEmitter.inputs(
                 for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
@@ -107,7 +108,8 @@ public enum ValueSemanticVerifier {
         let reason = candidate.equatability != .equatable
             ? "not Equatable (the defensive-copy law compares instances with ==)" : nil
         return job(
-            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: reason,
+            passesDefaults: testable
         ) { passingDefaults in
             DefensiveCopyStubEmitter.inputs(
                 for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
@@ -122,7 +124,8 @@ public enum ValueSemanticVerifier {
         testable: Bool
     ) -> VerifyJob {
         job(
-            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: nil
+            candidate.typeName, at: candidate.location, surface: candidate.mutationSurface, gateReason: nil,
+            passesDefaults: testable
         ) { passingDefaults in
             StableIdentityStubEmitter.inputs(
                 for: candidate, moduleName: moduleName, testable: testable, passingDefaults: passingDefaults
@@ -132,15 +135,18 @@ public enum ValueSemanticVerifier {
     }
 
     /// The job for one candidate. `emit` writes its stub, with or without the calls that pass defaults.
+    /// `passesDefaults` is `false` where the verifier can't see `internal` methods: a call that passes
+    /// defaults to one could run a `public` overload.
     static func job(
         _ typeName: String,
         at location: SourceLocation,
         surface: [MutationMethod],
         gateReason: String?,
+        passesDefaults: Bool = true,
         emit: (_ passingDefaults: Bool) -> String?
     ) -> VerifyJob {
-        let stub = emit(true)
-        let defaultedCalls = surface.calls(passingDefaults: true)
+        let stub = emit(passesDefaults)
+        let defaultedCalls = surface.calls(passingDefaults: passesDefaults)
             .filter { $0.parameterCount > 0 }
             .map { "\($0.name)(\(($0.arguments ?? []).map(\.text).joined(separator: ", ")))" }
         return VerifyJob(
@@ -148,7 +154,7 @@ public enum ValueSemanticVerifier {
             location: location,
             stub: stub,
             notVerifiableReason: stub == nil
-                ? gateReason ?? "no mutation method the verifier can call without making up an argument" : nil,
+                ? gateReason ?? "no mutation method the verifier can call with no arguments or its defaults" : nil,
             defaultedCalls: defaultedCalls,
             stubWithoutDefaults: defaultedCalls.isEmpty ? nil : emit(false)
         )
@@ -174,7 +180,7 @@ public enum ValueSemanticVerifier {
     /// Measures `job` through `measure`: first without the calls that pass defaults, then, if that finds
     /// nothing, with them. The first keeps every leak and failure the type had without such calls: they
     /// can hide a leak by making the sequence that shows it rarer. The second can only add a leak, since
-    /// a failure there is the calls' own (`private`, `@_spi`, an actor, a trap on an empty value).
+    /// a failure there is the calls' own (an actor, a trap on an empty value).
     static func classify(
         _ job: VerifyJob,
         measure: (String) -> ValueSemanticVerifyResult.Status
@@ -197,7 +203,9 @@ public enum ValueSemanticVerifier {
             guard job.stubWithoutDefaults == nil else {
                 return result(job, .verifiedSafe, note: "left out, because the check failed with them: \(calls)")
             }
-            let reason = "the check failed with its only mutation calls, \(calls): \(detail)"
+            // A failed build's detail can be a whole compiler command.
+            let cause = detail.count > 200 ? "\(detail.prefix(200))…" : detail
+            let reason = "the check failed with its only mutation calls, \(calls): \(cause)"
             return result(job, .notVerifiable(reason: reason))
         }
     }

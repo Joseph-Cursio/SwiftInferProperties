@@ -17,7 +17,9 @@ struct DefaultedMutationTests {
         }
         """
         let corpus = FunctionScanner.scanCorpus(source: source, file: "Buffer.swift")
-        let candidates = ValueSemanticDiscoverer.discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
+        let candidates = ValueSemanticDiscoverer.discover(
+            typeDecls: corpus.typeDecls, functions: corpus.summaries, names: DeclaredNames(sources: [source])
+        )
         return try #require(candidates.first).mutationSurface.calls(passingDefaults: true)
             .map { "\($0.name)(\(($0.arguments ?? []).map(\.typedText).joined(separator: ", ")))" }
     }
@@ -70,15 +72,99 @@ struct DefaultedMutationTests {
         "mutating func load(force: Bool = false) throws {}",
         "mutating func load(force: Bool = false) async {}",
         "@MainActor mutating func load(force: Bool = false) {}",
-        // `load.callAsFunction(by:)` would take the call.
-        "var load: Loader; mutating func load(by: Int = 1) {}",
-        "var load: Loader { Loader() }; mutating func load(by: Int = 1) {}",
         "mutating func load<T>(item: T? = nil) {}",
         "mutating func load(item: (some Tag)? = nil) {}",
         "mutating func load(item: @autoclosure () -> Bool = false) {}",
+        // Where the caller can't see the function, Swift may run what it can see.
+        "private mutating func load(by: Int = 1) {}", "fileprivate mutating func load(by: Int = 1) {}",
+        "@available(macOS 99, *) mutating func load(by: Int = 1) {}", "@_spi(P) mutating func load(by: Int = 1) {}",
+        "@_disfavoredOverload mutating func load(by: Int = 1) {}",
+        "#if FLAG\nmutating func load(by: Int = 1) {}\n#endif",
+        "}\nprivate extension Buffer { mutating func load(by: Int = 1) {}",
+        "}\n@available(*, unavailable) extension Buffer { mutating func load(by: Int = 1) {}",
+        "var other: Int { mutating func load(by: Int = 1) {}; return 1 }",
     ])
     func leavesOutTheRest(method: String) throws {
         #expect(try calls("mutating func reset() {}\n\(method)") == ["reset()"])
+    }
+
+    /// Each of these could take the call `load(by: 1)`, or hide that `load(by:)` can't be called.
+    @Test(arguments: [
+        "var load: Loader", "var load = Loader()", "lazy var load = Loader()", "var (load, other) = (Loader(), 1)",
+        "var load: Loader { get { Loader() } set {} }", "var `load` = Loader()", "static let load = Loader()",
+        "#if DEBUG\nvar load = Loader()\n#endif",
+        "mutating func load(by: Int?) {}", "mutating func load<T>(by: T) {}", "static func load(by: Int) {}",
+        "private func load(by: Any) {}", "func load(_ by: Int) {}",
+        "}\nextension Buffer { var load: Loader { get { Loader() } set {} }",
+        "}\nprotocol Loads {}\nextension Loads { var load: Loader { Loader() }",
+        "}\ntypealias Alias = Buffer\nextension Alias { func load(by: Int?) {}",
+        "}\nenum Outer { struct Buffer {}\n}\nextension Outer.Buffer { func load(by: Int?) {}",
+        // Another type has the last part of the extended protocol's or alias's name.
+        "}\nprotocol Loads {}\nenum Outer { struct Loads {} }\nextension Loads { func load(by: Int?) {}",
+        "}\nenum Outer { typealias State = Buffer }\nstruct State {}\nextension Outer.State { func load(by: Int?) {}",
+        "}\nstruct Pool<T> { typealias Entry = Buffer }\nextension Pool<Int>.Entry { func load(by: Int?) {}",
+        // `Buffer`, as the caller writes it, may be `Other`.
+        "}\nstruct Other { mutating func load(by: Int) {} }\nenum Outer { typealias Buffer = Other",
+        "}\nlet Buffer = Other()\nstruct Other { mutating func load(by: Int) {}",
+        // Backticks don't make another type.
+        "}\nextension `Buffer` { func load(by: Int?) {}",
+        // Compiled or not, on this machine or another.
+        "}\n#if os(OSX)\nextension Buffer { func load(by: Int?) {} }\n#endif\nenum End {",
+        "}\n#if os(Linux)\nextension Buffer { func load(by: Int?) {} }\n#endif\nenum End {",
+    ])
+    func leavesOutAMethodThatIsNotAloneInItsName(other: String) throws {
+        #expect(try calls("mutating func reset() {}\nmutating func load(by: Int = 1) {}\n" + other) == ["reset()"])
+    }
+
+    @Test(arguments: [
+        "struct Inner { var load = Loader() }", "var other: Int { let load = 1; return load }",
+        "}\nstruct Other { func load(by: Int?) {}", "}\nclass Base { func load(by: Int?) {}",
+        "}\nfunc load(by: Int?) { let load = 1",
+        // The method meets the requirement.
+        "}\nprotocol Loads { mutating func load(by: Int)",
+    ])
+    func aNameThatCannotTakeTheCallDoesNotCount(other: String) throws {
+        #expect(try calls("mutating func load(by: Int = 1) { let load = by }\n" + other) == ["load(by: 1)"])
+    }
+
+    /// A subclass's method may be an override or an overload, and a superclass may be named by an alias.
+    @Test(arguments: [
+        ("", true), (": Hashable, @unchecked Sendable", true), (": Base", false), (": Alias & P", false),
+        // A scanned protocol has the same last name.
+        (": Net.Client", false),
+    ])
+    func aSuperclassesNamesCount(inheriting: String, isCalled: Bool) throws {
+        let source = """
+        class Base { func rename(to: String?) {} }
+        protocol Client {}
+        enum Net { typealias Client = Base }
+        final class Node\(inheriting) { func rename(to: String = "b") {} }
+        """
+        let functions = FunctionScanner.scanCorpus(source: source, file: "Node.swift").summaries
+        let surface = StableIdentityDiscoverer.mutationSurface(
+            of: "Node", functions: functions, names: DeclaredNames(sources: [source])
+        )
+        #expect(surface.map { $0.arguments != nil } == [isCalled])
+    }
+
+    /// Without the sources, nothing shows that a method is alone in its name.
+    @Test
+    func noDefaultIsPassedWithoutTheSources() {
+        let functions = FunctionScanner.scanCorpus(
+            source: "final class Node { func rename(to: String = \"b\") {} }", file: "Node.swift"
+        ).summaries
+        let surface = StableIdentityDiscoverer.mutationSurface(of: "Node", functions: functions)
+        #expect(surface.map { $0.arguments == nil } == [true])
+    }
+
+    /// `import` alone doesn't show the verifier an `internal` method.
+    @Test
+    func noDefaultIsPassedWithoutTestableImport() {
+        let job = ValueSemanticVerifier.job(
+            "Log", at: location, surface: [append, reset], gateReason: nil, passesDefaults: false
+        ) { $0 ? "defaults" : "none" }
+        #expect(job.stub == "none")
+        #expect(job.defaultedCalls.isEmpty)
     }
 
     @Test
@@ -172,7 +258,7 @@ struct DefaultedMutationTests {
         #expect(measured == 1)
     }
 
-    /// `private`, `@_spi` or an actor can stop such a call from compiling, and an empty value can make it
+    /// An actor can stop such a call from compiling, and an empty value can make it
     /// trap. The type keeps the verdict it has without the call.
     @Test(arguments: [ValueSemanticVerifyResult.Status.buildFailed(detail: "private"), .error(reason: "trapped")])
     func aFailingCallDoesNotCostTheVerdict(failure: ValueSemanticVerifyResult.Status) {
@@ -187,77 +273,5 @@ struct DefaultedMutationTests {
         #expect(reason.hasPrefix("the check failed with its only mutation calls, `append(more: [])`: "))
         // A type without such calls is measured once.
         #expect(result([reset]) { _ in failure }.measured == 1)
-    }
-
-    // MARK: - Reducers
-
-    /// The stub runs the function that declares `log`, and every report says so.
-    @Test
-    func aReducerIsCalledWithItsDefaults() throws {
-        func candidate(_ source: String) throws -> ReducerCandidate {
-            try #require(ReducerDiscoverer.discover(source: source, file: "F.swift").first)
-        }
-        let pure = try candidate(
-            "enum App { static func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s } }"
-        )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(pure) == "({ App.reduce($0, $1, log: false) })")
-        let mutating = try candidate(
-            "func reduce(_ s: inout AppState, _ a: AppAction, log: Bool = false) async {}"
-        )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(mutating) == "({ await reduce(&$0, $1, log: false) })")
-        // An overload without the labels isn't this one. The stub may not import what declares `Logger`.
-        let labelled = try candidate(
-            "func reduce(state: AppState, action: AppAction, by: Double = 1, to: Logger? = nil) -> AppState { state }"
-        )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(labelled)
-            == "({ reduce(state: $0, action: $1, by: 1 as Double, to: nil) })")
-        let plain = try candidate("func reduce(_ s: AppState, _ a: AppAction) -> AppState { s }")
-        #expect(ActionSequenceStubEmitter.makeReducerCall(plain) == "reduce")
-
-        let stub = try ActionSequenceStubEmitter.emit(
-            .init(candidate: pure, userModuleName: "M")
-        )
-        #expect(stub.contains("// Signature: state-action-returns-state, called with `log: false`"))
-        #expect(stub.contains("state = ({ App.reduce($0, $1, log: false) })(state, action)"))
-    }
-
-    /// Finding more functions must not make a pin ambiguous, or needed, that wasn't.
-    @Test
-    func aTwoParameterReducerIsChosenBeforeADefaultedOne() throws {
-        let candidates = ReducerDiscoverer.discover(source: """
-        enum App { static func reduce(_ s: AppState, _ a: AppAction) -> AppState { s } }
-        func reduce(_ s: SubState, _ a: SubAction, log: Bool = false) -> SubState { s }
-        enum Sub { static func step(_ s: SubState, _ a: SubAction, log: Bool = false) -> SubState { s } }
-        """, file: "F.swift")
-        #expect(candidates.count == 3)
-        for pin in [nil, "App.reduce"] {
-            let chosen = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: pin)
-            #expect(chosen.qualifiedName == "App.reduce")
-        }
-        // The survey pins by exact name: the free function's evidence must not come from `App.reduce`.
-        for pin in ["reduce", "Sub.step"] {
-            let chosen = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: pin)
-            #expect(chosen.qualifiedName == pin)
-            #expect(try ReducerPin.select(pin, from: candidates) == [chosen])
-        }
-    }
-
-    @Test
-    func aDefaultedReducerNeverMakesAPinAmbiguous() throws {
-        let candidates = ReducerDiscoverer.discover(source: """
-        enum One { static func reduce(_ s: OneState, _ a: OneAction) -> OneState { s } }
-        enum Two { static func reduce(_ s: TwoState, _ a: TwoAction, log: Bool = false) -> TwoState { s } }
-        """, file: "F.swift")
-        #expect(try ReducerPin.select("reduce", from: candidates).map(\.qualifiedName) == ["One.reduce"])
-        #expect(try ReducerPin.select("Two.reduce", from: candidates).map(\.qualifiedName) == ["Two.reduce"])
-        #expect(try ReducerPin.select("Three.reduce", from: candidates).isEmpty)
-        // With no usable pin, every reducer one could name is listed.
-        let more = candidates + ReducerDiscoverer.discover(
-            source: "enum Three { static func reduce(_ s: ThreeState, _ a: ThreeAction) -> ThreeState { s } }",
-            file: "G.swift"
-        )
-        #expect(throws: VerifyInteractionError.requiresPin(candidates: ["One.reduce", "Two.reduce", "Three.reduce"])) {
-            try VerifyInteractionPipeline.resolveCandidate(candidates: more, pinRaw: nil)
-        }
     }
 }
