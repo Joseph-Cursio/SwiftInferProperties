@@ -89,6 +89,9 @@ public enum VerifyResultRenderer {
         case let .edgePassTrapped(defaultTrials, trap):
             return renderEdgePassTrapped(defaultTrials: defaultTrials, trap: trap, context: context)
 
+        case let .edgePassTimedOut(defaultTrials, timeout):
+            return renderEdgePassTimedOut(defaultTrials: defaultTrials, timeout: timeout, context: context)
+
         case let .defaultFails(detail):
             return renderDefaultFails(detail: detail, context: context)
 

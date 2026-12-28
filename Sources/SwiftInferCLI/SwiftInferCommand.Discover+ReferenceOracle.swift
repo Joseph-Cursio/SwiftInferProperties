@@ -17,7 +17,7 @@ import SwiftInferTemplates
 /// - `SubjectCallPlan` spells the call — qualified, receiver first, `try?`, `await` — or names why
 ///   it cannot be spelled (mutating, `inout`, a closure parameter, a tuple result with no `==`, …);
 /// - `GenericSubjectGate` and `UnequatableResultGate` decline what no generator or import fixes;
-/// - the accept path's project-type resolver (`projectTypeGenerator` over `presentedShapes`)
+/// - the accept path's project-type resolver (`projectGenerators` over `presentedShapes`)
 ///   draws project types, so `[Item]` and a memberwise receiver derive instead of `.gen()`.
 ///
 /// ## Everything printed compiles, or it says why not
@@ -71,8 +71,10 @@ extension SwiftInferCommand.Discover {
         let hasScan: Bool
 
         /// The accept path's resolver over the scanned shapes, or `nil` with no scan.
-        private(set) lazy var generator: ((String) -> String?)? = hasScan
-            ? InteractiveTriage.projectTypeGenerator(types: presentedShapes, aliases: typeAliases)
+        var generator: ((String) -> String?)? { projectGenerators?.expression }
+
+        private(set) lazy var projectGenerators: InteractiveTriage.ProjectGenerators? = hasScan
+            ? InteractiveTriage.projectGenerators(types: presentedShapes, aliases: typeAliases)
             : nil
 
         /// The resolver's own account of a type it could not derive, or `nil` with no scan.
@@ -178,13 +180,24 @@ extension SwiftInferCommand.Discover {
         case let .failure(decline): return .declined(decline.reason)
         case let .success(drawn): draws = drawn
         }
-        return .scaffold(LiftedTestEmitter.referenceOracle(
+        let scaffold = LiftedTestEmitter.referenceOracle(
             subject: oracleSubject(plan: plan, evidence: evidence, summary: summary, context: context),
             draws: draws,
             equalityKind: plan.equalityKind,
             docComment: docComment,
             seed: SamplingSeed.derive(from: suggestion.identity)
-        ))
+        )
+        return .scaffold(scaffold + oracleHelpers(for: scaffold, context: context))
+    }
+
+    /// The functions `scaffold` calls for types that contain themselves, after it. Pasting two
+    /// scaffolds into one file can bring the same function twice, so the comment says to keep one.
+    private static func oracleHelpers(for scaffold: String, context: ReferenceOracleContext) -> String {
+        let helpers = RecursiveHelpers.fileScope(
+            for: [scaffold], from: context.projectGenerators?.declarations() ?? []
+        )
+        guard !helpers.isEmpty else { return "" }
+        return "\n\n// For types that contain themselves. Keep one copy of each in a file.\n" + helpers
     }
 
     /// The subject as the scaffold declares its reference: the plan's call, and the declared

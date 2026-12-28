@@ -22,7 +22,7 @@ public enum OutputDeterminismVerifyEvidence {
     ) -> VerifyEvidence {
         let mapped: VerifyEvidenceOutcome
         switch outcome {
-        case .bothPass, .edgePassTrapped:
+        case .bothPass, .edgePassTrapped, .edgePassTimedOut:
             mapped = .measuredBothPass
 
         case .defaultFails:

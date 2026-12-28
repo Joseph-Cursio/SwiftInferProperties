@@ -71,6 +71,14 @@ struct VerifierBuildTimeoutTests {
         #expect(!reason.contains("generator"), "no law ran, so no generator is to blame: \(reason)")
     }
 
+    /// A verifier's output is cut when it floods. A build's isn't, because its end is what is shown.
+    @Test("a long build log is reported by its last line")
+    func longLogShowsItsEnd() throws {
+        let fake = try FakeSwift("yes '[1/9]' | head -c 200000; echo '[7/9] Compiling Subject'; exec sleep 60")
+        defer { fake.remove() }
+        #expect(try #require(fake.timeoutReason(after: Self.limit)).contains("[7/9] Compiling Subject"))
+    }
+
     /// SwiftPM starts each compiler in a process group of its own (`set -m` does that here), so
     /// neither the build's exit nor a signal to its group reaches them.
     @Test("the compilers a hung build started are killed with it", arguments: ["", "trap '' TERM"])

@@ -301,7 +301,8 @@ public extension Signal {
         /// #711 — verify's idempotence run held, but a companion law the accepted stub also
         /// checks (#671's dedupe count laws C1 / C2) failed on its default pass. Weight 0 and never
         /// a veto: it is not evidence against idempotence. It withholds `verifyBothPass`'s +50 and
-        /// the `Verified` label, which a row whose accepted test fails must not carry.
+        /// the `Verified` label, which a row whose accepted test fails must not carry. Also used when
+        /// the run was stopped inside such a law, which then has no result.
         case verifyCompanionRefuted
         /// The kit measured this carrier's `==` to be broken, so any law
         /// stated with it cannot be checked. See `docs/design/signal-kind-rationales.md`

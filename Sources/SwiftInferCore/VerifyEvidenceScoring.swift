@@ -90,7 +90,9 @@ public enum VerifyEvidenceScoring {
             guard !contradicted.contains(identity) else { return false }
             // #711: an accepted test that fails must not sit under a `Verified` label. Dropping
             // the record is the only rule every renderer inherits; the score side says why.
-            guard (evidence.companionLaws ?? []).refutation == nil else { return false }
+            guard (evidence.companionLaws ?? []).refutation == nil, !evidence.leftCompanionLawsUnchecked else {
+                return false
+            }
             return stalenessCaveat(
                 evidence: evidence, current: currentFingerprintByIdentity[identity]
             ) == nil
@@ -188,12 +190,21 @@ public enum VerifyEvidenceScoring {
     }
 
     /// #711 — why a measured pass is withheld: a companion law the accepted stub also checks
-    /// failed. Not a veto: the primary law held, and nothing here is evidence against it.
+    /// failed, or the run was stopped before it was done. Not a veto: the primary law held, and
+    /// nothing here is evidence against it.
     static func withheldByCompanion(_ suggestion: Suggestion, _ evidence: VerifyEvidence) -> Suggestion? {
-        guard let refutation = (evidence.companionLaws ?? []).refutation,
-              evidence.outcome != .measuredDefaultFails else { return nil }
+        let detail: String
+        if let refutation = (evidence.companionLaws ?? []).refutation, evidence.outcome != .measuredDefaultFails {
+            detail = companionCaveat(refutation, evidence)
+        } else if evidence.leftCompanionLawsUnchecked {
+            detail = "Verify evidence is NOT being applied: the primary law held on ordinary values, and the "
+                + "run was stopped at its time limit in a companion law. The accepted stub checks that law "
+                + "too, and whether it holds is not known; the row is not `Verified`."
+        } else {
+            return nil
+        }
         return suggestion.appendingScoreSignal(
-            Signal(kind: .verifyCompanionRefuted, weight: 0, detail: companionCaveat(refutation, evidence)),
+            Signal(kind: .verifyCompanionRefuted, weight: 0, detail: detail),
             explainabilityArm: .whyMightBeWrong
         )
     }
@@ -208,6 +219,12 @@ public enum VerifyEvidenceScoring {
         case .measuredBothPass where evidence.detail?.contains(edgePassTrapped) == true:
             "the primary law held on ordinary values, its boundary pass crashed, and"
 
+        case .measuredBothPass where evidence.detail?.contains(edgePassTimedOut) == true:
+            "the primary law held on ordinary values, its boundary pass didn't finish in time, and"
+
+        case .measuredBothPass where evidence.detail?.contains(edgePassNotReached) == true:
+            "the primary law held on ordinary values, the run was stopped before its boundary pass, and"
+
         case .measuredError, .architecturalCoveragePending:
             "the primary law has no verdict, and"
 
@@ -221,6 +238,10 @@ public enum VerifyEvidenceScoring {
 
     /// In a pass's `detail` when the default pass held and the boundary pass crashed.
     public static let edgePassTrapped = "edgePass=trapped"
+    /// The same, when the run reached its time limit in the boundary pass.
+    public static let edgePassTimedOut = "edgePass=timed-out"
+    /// The same, when it reached the limit in a companion law, before the boundary pass.
+    public static let edgePassNotReached = "edgePass=not-reached"
 
     /// Why this evidence may not be used, or `nil` when it is valid for the code in front of
     /// the reader.
@@ -345,5 +366,13 @@ extension Suggestion {
         // `carrierTypeName` and `generatorRecipes` — the omitted arguments have defaults, so the
         // compiler said nothing and the suggestion rendered fine with half of itself missing.
         return withAdditionalSignal(signal, explainability: newExplainability)
+    }
+}
+
+public extension VerifyEvidence {
+    /// The run was stopped inside a companion law, so the accepted stub checks something this run
+    /// has no result for.
+    var leftCompanionLawsUnchecked: Bool {
+        outcome == .measuredBothPass && detail?.contains(VerifyEvidenceScoring.edgePassNotReached) == true
     }
 }

@@ -23,7 +23,7 @@ bucket a floor again: **16 reported as `private`, and at least 18 + 53 more behi
 | 4 | a receiver construction names a **test-support product** the stub's target does not depend on | `MockLSPConnection` |
 | 3 | a **nested type spelled bare** in a receiver construction | `DeclarationShape.Parameter`, `TypeProperties` |
 | 3 | a **test-local type** in a receiver construction (2 of them `private`) | `SkillAuthorMockBackend`, `MockInferenceBackend` |
-| 1 | a generator helper **called but not declared** | `__genSyntaxStructure` |
+| 1 | a generator helper **called but not declared** (fixed 2026-12-28) | `__genSyntaxStructure` |
 
 ## What this means
 
@@ -36,6 +36,10 @@ bucket a floor again: **16 reported as `private`, and at least 18 + 53 more behi
 - **`__genSyntaxStructure` has 4 stubs, 3 of them `private`**, so widening those subjects would expose the
   same missing helper — the render-not-derivation shape `kit-scaffold-conversion.md` recorded for
   `__genMesh`.
+  **Fixed 2026-12-28:** an accepted test now declares the functions it calls, and so do a scaffold and the
+  printed reference oracle. `RecursiveWrittenFilesMeasuredTests` builds all three and runs the accepted
+  tests and the oracle. The census itself was not run again, so the counts above are still those of
+  2026-09-24.
 
 ## Method, and its limit
 

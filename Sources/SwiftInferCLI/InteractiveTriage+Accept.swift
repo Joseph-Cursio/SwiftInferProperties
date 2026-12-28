@@ -52,7 +52,9 @@ extension InteractiveTriage {
             reportNoStub(for: writable, context: context)
             return nil
         }
-        if withdrawsIsolatedConstruction(stub, context: context) { return nil }
+        // What the stub calls runs in the same places as the stub, so the gate and the notes read both.
+        let helpers = drawn.recursiveHelpers(for: stub)
+        if withdrawsIsolatedConstruction(stub, helpers: helpers, context: context) { return nil }
         let path = stubDestination(for: suggestion, context: context)
         let fileName = path.lastPathComponent
         if context.dryRun {
@@ -66,10 +68,11 @@ extension InteractiveTriage {
             fileName: fileName,
             carrierImports: Self.carrierImports(for: context),
             sourceModules: context.sourceModules,
-            packageRoot: context.packageRoot
+            packageRoot: context.packageRoot,
+            recursiveHelpers: helpers
         )
         try writeStubFile(contents, to: path, for: suggestion, context: context)
-        noteKitFloor(for: stub, context: context)
+        noteKitFloor(for: stub + helpers, context: context)
         try writeSendableShims(for: drawn.typeNames, context: context)
         return path
     }
@@ -109,9 +112,9 @@ extension InteractiveTriage {
     ///
     /// Read from the stub rather than the suggestion, unlike the gates before the emitter: which
     /// initializer a generator calls is only known once the generator has been derived.
-    static func withdrawsIsolatedConstruction(_ stub: String, context: Context) -> Bool {
+    static func withdrawsIsolatedConstruction(_ stub: String, helpers: String, context: Context) -> Bool {
         guard let reason = IsolatedConstructionGate.declineReason(
-            stub: stub, facts: context.isolatedConstructionFacts
+            stub: stub, facts: context.isolatedConstructionFacts, helpers: helpers
         ) else { return false }
         context.diagnostics.writeDiagnostic(
             "note: no stub written — \(reason); decision recorded without writing a file"
