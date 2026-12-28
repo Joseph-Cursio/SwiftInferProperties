@@ -92,11 +92,9 @@ reached a batch shows up here as the fast count rising while the batch count sta
 still. **Flake note:** the long measured/calibration suites occasionally drop one issue
 under load — rerun before diagnosing.
 
-**Both repos pin SEI `ba3624d` (bumped 2026-11-13, jointly with SwiftProjectLint), and
+**Both repos pin SEI `6062c13` (bumped 2026-12-27, jointly with SwiftProjectLint), and
 `SEICrossRepoPinTests` is green against SwiftProjectLint's bump that day** — the guard compares this manifest
-against SwiftProjectLint's, so green means the pins agree. **`ba3624d` merges SEI #35 (`cc5b126`, the same
-tree) and brings SEI #31 with it**; the pin before, `5fbee6f`, was `f34cee3` plus SEI's swift-syntax 603
-pin and nothing else. The figures below were taken at `3ea25f2`.
+against SwiftProjectLint's, so green means the pins agree. The pin before was `ba3624d`. The figures below were taken at `3ea25f2`.
 Bumped as a joint act across all four manifests, which is what the guard exists to enforce:
 disjoint pins mean the linter and the inference engine are not consulting one purity
 oracle, and that guard is the only thing that can say so. **⚠ Since construction facts were wired
@@ -174,7 +172,12 @@ swift-foundation 21 → 20 (two rows that were already false, which #31's `d98f8
 table), and every other root unchanged. Every moved row was attributed and then checked adversarially.
 And it closes the hole that opened browser pages: on SwiftLintRuleStudio at `77cc792` with no skip
 marker, `discover` at `ba3624d` withholds `SystemXcodeLauncher.open(_:)` and `MirrorLock.isHeld`,
-which `main` proposed.
+which `main` proposed. **`6062c13` moves the closure oracle, and no verdict in `Sources/`**: a closure
+that writes to a capture through a call (`seen.insert`), or throws or awaits without saying so, is now
+refuted. Nothing in `Sources/` asks about a closure, so only the higher-order census moves here
+(refuted literals 33 → 69), and swift-nio loses two rows. `make batch2` stayed green without
+re-syncing the replica, **so the replica lacks SEI's newest rules** — see the higher-order row of
+`docs/reference/index-annotations.md`.
 
 ## Where to look
 
@@ -466,7 +469,14 @@ it, and `make test` does not run it.
   This is the opposite constraint to SwiftMarkdownWiki, which needs Xcode's toolchain because the
   swift.org one cannot see SwiftUI cross-import overlay types. On Xcode 26 no single toolchain built
   both; Xcode 27's builds this package too, and whether it builds both is unchecked.
-- **Linux builds and verifies.** CI's `test-linux` job runs the fast suite in `swift:6.4-noble`.
+- **CI is local: run `make ci` before merging, and again if `main` moved since**
+  (`scripts/local_ci.sh`; the GitHub workflow was removed 2026-12-27, so a pull request shows no
+  checks). It tests the COMMIT merged with `main`, never the working tree, in its own clean
+  checkouts with dependencies resolved afresh: the fast suite on macOS, then on Linux in Docker. It
+  fails rather than skips when Docker is not running. Past verdicts are in
+  `~/Library/Caches/swift-infer-ci/history.tsv`. The measured batches and perf stay with `make
+  test`.
+- **Linux builds and verifies.** `make ci-linux` runs the fast suite in `swift:6.4-noble`.
   The four SHA-256 sites import swift-crypto's `Crypto` where CryptoKit is absent (a `.linux`-only
   dependency), and `CrossPlatformHashPinTests` pins the hashes, which are keys. Off Darwin the stub
   unbuffers stdout through `dlsym` (`SeededStubEmitter.unbufferStdoutStatement`): Swift 6 rejects
