@@ -44,6 +44,13 @@ struct RecursiveWrittenFilesMeasuredTests {
 
         /// Whether two nodes have the same size.
         public func areEquivalent(_ lhs: Node, _ rhs: Node) -> Bool { lhs.size == rhs.size }
+
+        public struct Outer {
+            public struct Item: Equatable, Codable { let size: Int }
+
+            /// Returns the item itself.
+            public static func normalized(_ item: Item) -> Item { item }
+        }
         """
 
     /// Two test targets hold the same files. In the second everything is on the main actor unless it
@@ -75,6 +82,7 @@ struct RecursiveWrittenFilesMeasuredTests {
     /// The accepted tests share a target, so three of them declare functions for `Node`. That of `House`
     /// is compiled and not run: through SwiftPropertyLaws 4.16.0 one `Person` can hold a million others.
     /// It names `House` only, and the types inside are public and don't say that they are `Sendable`.
+    /// `Outer.Item` is there for its name: the signature says `Item`, which no test file knows.
     @Test("accepted tests, a filled-in scaffold and a filled-in oracle build together, and the tests pass")
     func writtenFilesBuildAndRun() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("recursive-files/\(UUID().uuidString)")
@@ -94,7 +102,7 @@ struct RecursiveWrittenFilesMeasuredTests {
             interactive: true, promptInput: AcceptAll(), diagnostics: SilentDiagnostics()
         )
         let written = try FileManager.default.subpathsOfDirectory(atPath: tests.path).filter { $0.hasSuffix(".swift") }
-        #expect(written.count == 6, "five tests and the shims; wrote \(written)")
+        #expect(written.count == 7, "six tests and the shims; wrote \(written)")
 
         let scaffold = try SwiftInferCommand.Scaffold.scaffold(directory: sources, diagnostics: SilentDiagnostics())
         let stubs = try #require(scaffold.fileText)
@@ -104,11 +112,11 @@ struct RecursiveWrittenFilesMeasuredTests {
         // Only here: the oracle's own reference function is on the main actor in the other target.
         try write(oracle, to: tests.appendingPathComponent("Oracle.swift"))
 
-        let output = try Self.swiftTest(in: root, filter: "[./](normalize|canonicalize|areEquivalent)_")
+        let output = try Self.swiftTest(in: root, filter: "[./](normalize|normalized|canonicalize|areEquivalent)_")
         let errors = output.split(separator: "\n").filter { $0.contains(".swift:") && $0.contains("error:") }
         try #require(errors.isEmpty, "the written files did not compile:\n\(errors.joined(separator: "\n"))")
         for (name, targets) in [
-            ("normalize_isIdempotent", 2), ("canonicalize_isIdempotent", 2),
+            ("normalize_isIdempotent", 2), ("canonicalize_isIdempotent", 2), ("normalized_isIdempotent", 2),
             ("areEquivalent_isAnEquivalence", 2), ("canonicalize_matchesReferenceDefinition", 1),
         ] {
             let passes = output.components(separatedBy: "Test \(name)() passed").count - 1

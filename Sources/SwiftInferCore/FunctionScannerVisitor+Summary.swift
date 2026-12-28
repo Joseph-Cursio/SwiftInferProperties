@@ -43,9 +43,7 @@ extension FunctionScannerVisitor {
         let containingTypeName = typeStack.last
         // The whole stack, not just its last frame — see
         // `FunctionSummary.qualifiedContainingTypeName` for why both are kept.
-        let qualifiedContainingTypeName = typeStack.isEmpty
-            ? nil
-            : typeStack.joined(separator: ".")
+        let qualifiedContainingTypeName = typeStack.isEmpty ? nil : typeStack.joined(separator: ".")
         let bodySignals = scanBody(of: node)
         // Free-shape callee names, for `PackagePurityJoin`. A second walk of the
         // body rather than a signal folded into `scanBody`: the join is a
@@ -86,6 +84,7 @@ extension FunctionScannerVisitor {
             containingTypeName: containingTypeName,
             bodySignals: bodySignals,
             qualifiedContainingTypeName: qualifiedContainingTypeName,
+            extendedTypeName: extendedTypeName,
             discoverableGroup: discoverableGroup,
             invariantKeypath: invariantKeypath,
             isInferredPure: purityVerdict == .pure,
@@ -150,6 +149,7 @@ extension FunctionScannerVisitor {
             // `ThinkState.Mode` recorded its receiver as bare `Mode`, and its stub annotated
             // `(value: Mode)` — a name a test file cannot see (SwiftAssist, 2026-09-19 funnel).
             qualifiedContainingTypeName: typeStack.joined(separator: "."),
+            extendedTypeName: extendedTypeName,
             isInferredPure: purityVerdict == .pure,
             isComputedProperty: true,
             docComment: DocCommentExtractor.docComment(from: node.leadingTrivia),

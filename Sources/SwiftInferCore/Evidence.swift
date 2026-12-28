@@ -179,6 +179,9 @@ public struct Evidence: Sendable, Equatable {
     /// the carrier name.
     public let qualifiedTypeName: String?
 
+    /// Mirrors `FunctionSummary.extendedTypeName`. `nil` also means *not recorded*.
+    public let extendedTypeName: String?
+
     /// The global actor isolating the subject — `"MainActor"` — or `nil`.
     ///
     /// An emitted test calling an isolated function from a nonisolated closure does not compile,
@@ -221,6 +224,7 @@ public struct Evidence: Sendable, Equatable {
         parameterTypeNames: [String] = [],
         parameterInternalNames: [String] = [],
         qualifiedTypeName: String? = nil,
+        extendedTypeName: String? = nil,
         globalActor: String? = nil,
         declaresNonisolated: Bool = false,
         genericParameters: [TypeDecl.GenericParameter] = [],
@@ -237,6 +241,7 @@ public struct Evidence: Sendable, Equatable {
         self.parameterTypeNames = parameterTypeNames
         self.parameterInternalNames = parameterInternalNames
         self.qualifiedTypeName = qualifiedTypeName
+        self.extendedTypeName = extendedTypeName
         self.globalActor = globalActor
         self.declaresNonisolated = declaresNonisolated
         self.genericParameters = genericParameters
@@ -258,7 +263,31 @@ public struct Evidence: Sendable, Equatable {
             parameterTypeNames: parameterTypeNames,
             parameterInternalNames: parameterInternalNames,
             qualifiedTypeName: qualifiedTypeName,
+            extendedTypeName: extendedTypeName,
             globalActor: actor,
+            declaresNonisolated: declaresNonisolated,
+            genericParameters: genericParameters,
+            inoutParameterIndices: inoutParameterIndices
+        )
+    }
+
+    /// This row with every type it names put through `spell`: accept writes to a file that has none of
+    /// the scopes the declaration was read in.
+    public func respellingTypes(_ spell: (String) -> String) -> Self {
+        Self(
+            displayName: displayName,
+            signature: spell(signature),
+            location: location,
+            isInstanceMethod: isInstanceMethod,
+            isMutatingMethod: isMutatingMethod,
+            isNullary: isNullary,
+            returnsSelfType: returnsSelfType,
+            isComputedProperty: isComputedProperty,
+            parameterTypeNames: parameterTypeNames.map(spell),
+            parameterInternalNames: parameterInternalNames,
+            qualifiedTypeName: qualifiedTypeName,
+            extendedTypeName: extendedTypeName,
+            globalActor: globalActor,
             declaresNonisolated: declaresNonisolated,
             genericParameters: genericParameters,
             inoutParameterIndices: inoutParameterIndices

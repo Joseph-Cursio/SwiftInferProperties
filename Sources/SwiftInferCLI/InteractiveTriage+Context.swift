@@ -150,6 +150,9 @@ public extension InteractiveTriage {
         var isolatedConstructionFacts: [String: IsolatedConstructionGate.Fact] = [:]
         /// The corpus's type aliases, for the generator resolver. See `ScannedCorpus.typeAliases`.
         var typeAliases: [String: String] = [:]
+        /// The scan's names as Swift resolves them. Empty for every caller that does not supply it, which
+        /// keeps each signature as written.
+        var typeNames = ScannedTypeNames()
 
         /// `nil` for a caller with no package on disk, which is every unit fixture; carrier
         /// imports are then not resolved and the stub emits what it did before.

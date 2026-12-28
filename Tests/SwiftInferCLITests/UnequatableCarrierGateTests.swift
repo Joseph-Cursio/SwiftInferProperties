@@ -32,15 +32,35 @@ struct UnequatableCarrierGateTests {
         )
     }
 
+    private static func names(_ clauses: [String: Set<String>]) -> ScannedTypeNames {
+        ScannedTypeNames(typeDecls: clauses.map { name, clause in
+            TypeDecl(
+                name: name, kind: .struct, inheritedTypes: clause.sorted(),
+                location: SourceLocation(file: "F.swift", line: 1, column: 1)
+            )
+        })
+    }
+
     @Test("a scanned carrier with no Equatable conformance is withdrawn")
     func unequatableIsWithdrawn() throws {
         let reason = try #require(UnequatableCarrierGate.declineReason(
             for: suggestion(template: "idempotence", carrier: "LayoutGraph"),
-            scannedTypeNames: ["LayoutGraph"],
-            inheritedTypesByName: ["LayoutGraph": ["Sendable"]]
+            typeShapesByName: [:],
+            typeNames: Self.names(["LayoutGraph": ["Sendable"]])
         ))
         #expect(reason.contains("LayoutGraph"))
         #expect(reason.contains("Equatable"))
+    }
+
+    /// `View` might refine `Equatable` for all the scan knows, and hardly any such protocol does. Only a nested
+    /// type gets the benefit of the doubt.
+    @Test("a top-level carrier that conforms to an unscanned protocol is withdrawn")
+    func unscannedProtocolIsNoEvidence() {
+        #expect(UnequatableCarrierGate.declineReason(
+            for: suggestion(template: "idempotence", carrier: "LayoutGraph"),
+            typeShapesByName: [:],
+            typeNames: Self.names(["LayoutGraph": ["View"]])
+        ) != nil)
     }
 
     /// **The gate must cost no laws.** A declared conformance is untouched, directly or through a
@@ -50,8 +70,8 @@ struct UnequatableCarrierGateTests {
         for clause in ["Equatable", "Hashable", "Comparable"] {
             #expect(UnequatableCarrierGate.declineReason(
                 for: suggestion(template: "idempotence", carrier: "LayoutGraph"),
-                scannedTypeNames: ["LayoutGraph"],
-                inheritedTypesByName: ["LayoutGraph": [clause]]
+                typeShapesByName: [:],
+                typeNames: Self.names(["LayoutGraph": [clause]])
             ) == nil, "\(clause) refines Equatable")
         }
     }
@@ -62,8 +82,8 @@ struct UnequatableCarrierGateTests {
     func unscannedIsLeftAlone() {
         #expect(UnequatableCarrierGate.declineReason(
             for: suggestion(template: "idempotence", carrier: "CGRect"),
-            scannedTypeNames: ["LayoutGraph"],
-            inheritedTypesByName: [:]
+            typeShapesByName: [:],
+            typeNames: Self.names(["LayoutGraph": []])
         ) == nil)
     }
 
@@ -73,8 +93,8 @@ struct UnequatableCarrierGateTests {
     func nonComparingArmIsExempt() {
         #expect(UnequatableCarrierGate.declineReason(
             for: suggestion(template: "predicate", carrier: "LayoutGraph"),
-            scannedTypeNames: ["LayoutGraph"],
-            inheritedTypesByName: ["LayoutGraph": ["Sendable"]]
+            typeShapesByName: [:],
+            typeNames: Self.names(["LayoutGraph": ["Sendable"]])
         ) == nil)
     }
 
@@ -84,8 +104,8 @@ struct UnequatableCarrierGateTests {
     func transitiveConformanceCounts() {
         #expect(UnequatableCarrierGate.declineReason(
             for: suggestion(template: "idempotence", carrier: "LayoutGraph"),
-            scannedTypeNames: ["LayoutGraph", "GraphProtocol"],
-            inheritedTypesByName: ["LayoutGraph": ["GraphProtocol"], "GraphProtocol": ["Hashable"]]
+            typeShapesByName: [:],
+            typeNames: Self.names(["LayoutGraph": ["GraphProtocol"], "GraphProtocol": ["Hashable"]])
         ) == nil)
     }
 }

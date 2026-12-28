@@ -1,3 +1,4 @@
+import PropertyLawCore
 @testable import SwiftInferCLI
 import SwiftInferCore
 import Testing
@@ -36,8 +37,13 @@ struct UnorderedCarrierGateTests {
     ) -> String? {
         UnorderedCarrierGate.declineReason(
             for: suggestion(signature: signature, template: template),
-            scannedTypeNames: scanned,
-            inheritedTypesByName: inherited
+            typeNames: ScannedTypeNames(typeDecls: scanned.union(inherited.keys).map { name in
+                TypeDecl(
+                    name: name, kind: scanned.contains(name) ? .struct : .extension,
+                    inheritedTypes: inherited[name, default: []].sorted(),
+                    location: SourceLocation(file: "F.swift", line: 1, column: 1)
+                )
+            })
         )
     }
 
@@ -52,12 +58,12 @@ struct UnorderedCarrierGateTests {
         #expect(why.contains("Comparable"))
     }
 
-    @Test("a type declared Comparable is kept")
-    func comparableProjectType() {
+    @Test("a type declared Comparable is kept", arguments: ["Comparable", "InstantProtocol", "DurationProtocol"])
+    func comparableProjectType(clause: String) {
         #expect(Self.reason(
             signature: "(Level) -> Int",
             scanned: ["Level"],
-            inherited: ["Level": ["Comparable"]]
+            inherited: ["Level": [clause]]
         ) == nil)
     }
 

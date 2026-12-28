@@ -324,6 +324,7 @@ extension SwiftInferCommand.Discover {
         context.testVisibleTypeNames = pipeline.testVisibleTypeNames
         context.isolatedConstructionFacts = pipeline.isolatedConstructionFacts
         context.typeAliases = pipeline.typeAliases
+        context.typeNames = pipeline.typeNames
         context.equalityOutsideInheritance = pipeline.equalityOutsideInheritance
         context.syntaxCorpus = SyntaxCorpusSource(
             packageRoot: packageRoot,

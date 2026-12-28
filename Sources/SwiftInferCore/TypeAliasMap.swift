@@ -42,17 +42,20 @@ public enum TypeAliasMap {
 extension FunctionScannerVisitor {
 
     func recordAlias(_ node: TypeAliasDeclSyntax) {
-        guard let entry = TypeAliasMap.entry(for: node, in: typeStack) else { return }
-        record(alias: entry.qualified, underlying: entry.underlying)
-        if entry.bare != entry.qualified { record(alias: entry.bare, underlying: entry.underlying) }
+        guard !Self.isInsideCode(node), let entry = TypeAliasMap.entry(for: node, in: typeStack) else { return }
+        Self.record(alias: entry.qualified, underlying: entry.underlying, in: &typeAliases)
+        if entry.bare != entry.qualified {
+            Self.record(alias: entry.bare, underlying: entry.underlying, in: &typeAliases)
+        }
+        Self.record(alias: entry.qualified, underlying: entry.underlying, in: &qualifiedAliases)
     }
 
     /// Within one file, too, a bare name spelled two ways is dropped.
-    private func record(alias name: String, underlying: String) {
-        if let existing = typeAliases[name], existing != underlying {
-            typeAliases[name] = Self.conflictMarker
-        } else if typeAliases[name] != Self.conflictMarker {
-            typeAliases[name] = underlying
+    private static func record(alias name: String, underlying: String, in aliases: inout [String: String]) {
+        if let existing = aliases[name], existing != underlying {
+            aliases[name] = conflictMarker
+        } else if aliases[name] != conflictMarker {
+            aliases[name] = underlying
         }
     }
 
