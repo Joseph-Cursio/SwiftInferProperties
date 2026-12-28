@@ -142,7 +142,7 @@ public enum ValueSemanticVerifier {
         let stub = emit(true)
         let defaultedCalls = surface.calls(passingDefaults: true)
             .filter { $0.parameterCount > 0 }
-            .map { "\($0.name)(\($0.arguments ?? ""))" }
+            .map { "\($0.name)(\(($0.arguments ?? []).map(\.text).joined(separator: ", ")))" }
         return VerifyJob(
             typeName: typeName,
             location: location,
@@ -171,9 +171,10 @@ public enum ValueSemanticVerifier {
         }
     }
 
-    /// Runs `job`'s stub through `measure`. Whether a call that passes defaults compiles can't always be
-    /// told from the source (`private`, `@_spi`, an actor), and it may trap on an empty value. Then the
-    /// type is measured again without such calls, so they never cost it a verdict.
+    /// Measures `job` through `measure`: first without the calls that pass defaults, then, if that finds
+    /// nothing, with them. The first keeps every leak and failure the type had without such calls: they
+    /// can hide a leak by making the sequence that shows it rarer. The second can only add a leak, since
+    /// a failure there is the calls' own (`private`, `@_spi`, an actor, a trap on an empty value).
     static func classify(
         _ job: VerifyJob,
         measure: (String) -> ValueSemanticVerifyResult.Status
@@ -181,19 +182,23 @@ public enum ValueSemanticVerifier {
         guard let stub = job.stub else {
             return result(job, .notVerifiable(reason: job.notVerifiableReason ?? "not verify-ready"))
         }
-        let status = measure(stub)
-        guard !job.defaultedCalls.isEmpty else { return result(job, status) }
+        guard !job.defaultedCalls.isEmpty else { return result(job, measure(stub)) }
         let calls = job.defaultedCalls.map { "`\($0)`" }.joined(separator: ", ")
+        if let without = job.stubWithoutDefaults {
+            let status = measure(without)
+            guard status == .verifiedSafe else { return result(job, status) }
+        }
+        let status = measure(stub)
         switch status {
         case .confirmedLeak, .verifiedSafe, .notVerifiable:
             return result(job, status, note: "with default arguments only: \(calls)")
 
         case .buildFailed(let detail), .error(let detail):
-            guard let without = job.stubWithoutDefaults else {
-                let reason = "the check failed with its only mutation calls, \(calls): \(detail)"
-                return result(job, .notVerifiable(reason: reason))
+            guard job.stubWithoutDefaults == nil else {
+                return result(job, .verifiedSafe, note: "left out, because the check failed with them: \(calls)")
             }
-            return result(job, measure(without), note: "left out, because the check failed with them: \(calls)")
+            let reason = "the check failed with its only mutation calls, \(calls): \(detail)"
+            return result(job, .notVerifiable(reason: reason))
         }
     }
 

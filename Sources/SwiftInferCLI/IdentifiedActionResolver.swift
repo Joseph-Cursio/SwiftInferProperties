@@ -152,12 +152,13 @@ enum IdentifiedActionResolver {
     /// *last* path component against the candidate's `enclosingTypeName`, so
     /// both a top-level `Row` and a nested `Feature` spelled
     /// `ObservableBasicsView.Feature` resolve (discovery records the immediate
-    /// enclosing type name, not the qualified path).
+    /// enclosing type name, not the qualified path). A function called with defaults is a helper beside
+    /// the child's reducer, never the reducer the parent's action goes to.
     static func lookupChild(
         _ childName: String,
         among all: [ReducerCandidate]
     ) -> ReducerCandidate? {
         let last = childName.split(separator: ".").last.map(String.init) ?? childName
-        return all.first { $0.enclosingTypeName == last }
+        return all.first { $0.enclosingTypeName == last && $0.defaultedArguments.isEmpty }
     }
 }

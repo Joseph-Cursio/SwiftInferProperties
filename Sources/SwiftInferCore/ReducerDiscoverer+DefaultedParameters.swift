@@ -2,24 +2,24 @@ import SwiftSyntax
 
 /// Reducers that declare more than a State and an Action, where the rest have defaults:
 /// `func reduce(_ state: State, _ action: Action, log: Bool = false) -> State` is called as
-/// `reduce(state, action, log: false)`.
+/// `reduce(_:_:log:)(state, action, false)`.
 extension ReducerDiscoverer {
 
     /// The two parameters every reducer has, and the arguments for the others.
     struct CallParameters {
         let first: FunctionParameterSyntax
         let second: FunctionParameterSyntax
-        let defaults: [String]
+        let defaults: [DefaultArgument]
     }
 
     /// `node`'s parameters as a call, or `nil` when it needs a third value. Two declared parameters are
     /// always the two, defaults or not. Any after them must be labelled and have a literal default, so
-    /// that the call can name them and runs this function rather than an overload without them.
+    /// that the call can pass them.
     static func callParameters(of node: FunctionDeclSyntax) -> CallParameters? {
         let declared = Array(node.signature.parameterClause.parameters)
         guard declared.count >= 2 else { return nil }
         let rest = declared.dropFirst(2)
-        let defaults = rest.filter { $0.firstName.text != "_" }.compactMap(DefaultArgument.text)
+        let defaults = rest.filter { $0.firstName.text != "_" }.compactMap(DefaultArgument.init)
         guard defaults.count == rest.count,
               rest.isEmpty || declared.prefix(2).allSatisfy({ $0.defaultValue == nil }) else { return nil }
         return CallParameters(first: declared[0], second: declared[1], defaults: defaults)

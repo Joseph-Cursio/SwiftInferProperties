@@ -41,15 +41,15 @@ public struct MutationMethod: Sendable, Equatable {
     /// Parameters declared, defaulted ones included.
     public let parameterCount: Int
 
-    /// The arguments a verifier calls it with: none for a payload-free mutation, or its defaults written
-    /// out (`strict: false`). `nil` when it can't be called without generating a value (a later slice).
-    public let arguments: String?
+    /// What a verifier passes: nothing to a payload-free mutation, or each parameter's default. `nil` when
+    /// it can't be called without generating a value (a later slice).
+    public let arguments: [DefaultArgument]?
 
-    public init(name: String, isMutating: Bool, parameterCount: Int, arguments: String? = nil) {
+    public init(name: String, isMutating: Bool, parameterCount: Int, arguments: [DefaultArgument]? = nil) {
         self.name = name
         self.isMutating = isMutating
         self.parameterCount = parameterCount
-        self.arguments = parameterCount == 0 ? "" : arguments
+        self.arguments = parameterCount == 0 ? [] : arguments
     }
 }
 

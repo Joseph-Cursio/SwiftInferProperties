@@ -291,6 +291,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
         let enclosingTypeName = typeStack.last
         let purity = ReducerPurityAnalyzer.analyze(node)
         let nested = nestedTypeNamesStack.last ?? []
+        let defaulted = ReducerDiscoverer.callParameters(of: node).flatMap { $0.defaults.isEmpty ? nil : $0 }
         return ReducerCandidate(
             location: "\(file):\(location.line)",
             enclosingTypeName: enclosingTypeName,
@@ -305,7 +306,8 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             // ViewModelAction) — the claim under which the pipeline admits
             // an async candidate instead of rejecting `.asyncReducer`.
             isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
-            defaultedArguments: ReducerDiscoverer.callParameters(of: node)?.defaults ?? []
+            defaultedArguments: defaulted?.defaults ?? [],
+            leadingLabels: defaulted.map { [$0.first.firstName.text, $0.second.firstName.text] } ?? []
         )
     }
 }

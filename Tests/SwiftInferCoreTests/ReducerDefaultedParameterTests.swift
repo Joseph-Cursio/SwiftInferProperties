@@ -17,14 +17,14 @@ struct ReducerDefaultedParameterTests {
             ["a: nil", "b: []"]
         ),
         // The literal alone would be an `Int`.
-        ("func reduce(_ s: AppState, _ a: Move, by: Double = 1) -> AppState { s }", ["by: 1 as Double"]),
+        ("func reduce(_ s: AppState, _ a: Move, by: Double = 1) -> AppState { s }", ["by: 1"]),
     ])
     func findsAReducerWhoseExtraParametersHaveDefaults(source: String, arguments: [String]) throws {
         let candidates = discover(source)
         let candidate = try #require(candidates.first)
         #expect(candidates.count == 1)
         #expect(candidate.stateTypeName == "AppState")
-        #expect(candidate.defaultedArguments == arguments)
+        #expect(candidate.defaultedArguments.map(\.text) == arguments)
     }
 
     @Test
@@ -33,7 +33,8 @@ struct ReducerDefaultedParameterTests {
             "func appReducer(action: AppAction, state: AppState?, log: Bool = false) -> AppState { state! }"
         ).first)
         #expect(candidate.carrierKind == .reSwift)
-        #expect(candidate.defaultedArguments == ["log: false"])
+        #expect(candidate.defaultedArguments.map(\.text) == ["log: false"])
+        #expect(candidate.leadingLabels == ["action", "state"])
     }
 
     @Test(arguments: [
@@ -114,6 +115,7 @@ struct ReducerDefaultedParameterTests {
         // A record from before the field.
         var record = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         record["defaultedArguments"] = nil
+        record["leadingLabels"] = nil
         let older = try JSONSerialization.data(withJSONObject: record)
         #expect(try JSONDecoder().decode(ReducerCandidate.self, from: older).defaultedArguments.isEmpty)
     }

@@ -35,21 +35,21 @@ public enum ValueSemanticStubEmitter {
         /// conformance reaches `internal` types; plain `import` (5a
         /// self-contained mode) for `public` types.
         public let testable: Bool
-        /// The arguments of the methods that take any, by name: their defaults (`strict: false`).
-        public let defaultArguments: [String: String]
+        /// The calls of the methods that take arguments, by name (`trim(to:)(0)`): each passes its defaults.
+        public let defaultedCalls: [String: String]
 
         public init(
             typeName: String,
             mutationMethods: [String],
             moduleName: String,
             testable: Bool = false,
-            defaultArguments: [String: String] = [:]
+            defaultedCalls: [String: String] = [:]
         ) {
             self.typeName = typeName
             self.mutationMethods = mutationMethods
             self.moduleName = moduleName
             self.testable = testable
-            self.defaultArguments = defaultArguments
+            self.defaultedCalls = defaultedCalls
         }
     }
 
@@ -69,7 +69,7 @@ public enum ValueSemanticStubEmitter {
             mutationMethods: calls.map(\.name),
             moduleName: moduleName,
             testable: testable,
-            defaultArguments: calls.defaultArguments
+            defaultedCalls: calls.defaultedCalls
         )
     }
 
@@ -79,7 +79,7 @@ public enum ValueSemanticStubEmitter {
             .map { "        case \($0)" }
             .joined(separator: "\n")
         let applyArms = inputs.mutationMethods
-            .map { "        case .\($0): target.\($0)(\(inputs.defaultArguments[$0] ?? ""))" }
+            .map { "        case .\($0): target.\(inputs.defaultedCalls[$0] ?? "\($0)()")" }
             .joined(separator: "\n")
         return """
         // PROTOTYPE — auto-generated ValueSemantic verifier. DO NOT EDIT.
@@ -140,9 +140,11 @@ extension [MutationMethod] {
         .filter { seen.insert($0.name).inserted }
     }
 
-    var defaultArguments: [String: String] {
+    /// The call of each method that takes arguments, by name.
+    var defaultedCalls: [String: String] {
         reduce(into: [:]) { result, method in
-            if method.parameterCount > 0 { result[method.name] = method.arguments }
+            guard let arguments = method.arguments, !arguments.isEmpty else { return }
+            result[method.name] = DefaultArgument.call(method.name, passing: arguments)
         }
     }
 }

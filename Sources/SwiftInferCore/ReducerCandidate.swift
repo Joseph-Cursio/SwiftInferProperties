@@ -164,15 +164,19 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
     /// default so persisted candidates from before this field keep loading.
     public var isClockDeterministic: Bool
 
-    /// The arguments beyond State and Action (`log: false`): each passes a parameter's default, so a
+    /// The arguments beyond State and Action (`log: false`). Each passes a parameter's default, so a
     /// verdict covers the reducer at those defaults only. Empty for a two-parameter reducer, a TCA
     /// closure and records from before this field.
-    public var defaultedArguments: [String]
+    public var defaultedArguments: [DefaultArgument]
+
+    /// The labels of the State and Action parameters in declared order, `_` for none, which name the
+    /// function when `defaultedArguments` are passed. Empty otherwise.
+    public var leadingLabels: [String]
 
     /// The matched shape, with any default the call passes.
     public var signatureDescription: String {
         guard !defaultedArguments.isEmpty else { return signatureShape.rawValue }
-        return "\(signatureShape.rawValue), called with `\(defaultedArguments.joined(separator: ", "))`"
+        return "\(signatureShape.rawValue), called with `\(defaultedArguments.map(\.text).joined(separator: ", "))`"
     }
 
     public init(
@@ -191,7 +195,8 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         isAsync: Bool = false,
         isClockDeterministic: Bool = false,
         actionTypeKind: ActionTypeKind = .unresolved,
-        defaultedArguments: [String] = []
+        defaultedArguments: [DefaultArgument] = [],
+        leadingLabels: [String] = []
     ) {
         self.location = location
         self.enclosingTypeName = enclosingTypeName
@@ -209,6 +214,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         self.isClockDeterministic = isClockDeterministic
         self.actionTypeKind = actionTypeKind
         self.defaultedArguments = defaultedArguments
+        self.leadingLabels = leadingLabels
     }
 
     /// Item 2 slice 3 — a copy of this candidate with its `actionCases`
@@ -282,6 +288,7 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
         case isClockDeterministic
         case actionTypeKind
         case defaultedArguments
+        case leadingLabels
     }
 
     public init(from decoder: Decoder) throws {
@@ -333,7 +340,11 @@ public struct ReducerCandidate: Sendable, Equatable, Codable {
             ActionTypeKind.self,
             forKey: .actionTypeKind
         ) ?? .unresolved
-        self.defaultedArguments = try container.decodeIfPresent([String].self, forKey: .defaultedArguments) ?? []
+        self.defaultedArguments = try container.decodeIfPresent(
+            [DefaultArgument].self,
+            forKey: .defaultedArguments
+        ) ?? []
+        self.leadingLabels = try container.decodeIfPresent([String].self, forKey: .leadingLabels) ?? []
     }
 }
 

@@ -226,7 +226,7 @@ extension FunctionScannerVisitor {
             typeText: typeText,
             isInout: isInout,
             hasDefault: syntax.defaultValue != nil,
-            defaultArgument: DefaultArgument.text(for: syntax)
+            defaultArgument: DefaultArgument(syntax)
         )
     }
 

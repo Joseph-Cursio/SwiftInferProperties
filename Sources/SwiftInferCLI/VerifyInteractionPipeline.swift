@@ -186,6 +186,11 @@ public enum VerifyInteractionPipeline {
         candidates: [ReducerCandidate],
         pinRaw: String?
     ) throws -> ReducerCandidate {
+        // The survey pins each reducer by its exact name, so that goes before any preference.
+        let exact = candidates.filter { $0.qualifiedName == pinRaw }
+        if exact.count == 1 {
+            return exact[0]
+        }
         // A reducer called with defaults is chosen only when no two-parameter one fits, so it never
         // makes a pin ambiguous, or a pin necessary, that wasn't.
         let twoParameter = candidates.filter(\.defaultedArguments.isEmpty)
@@ -211,10 +216,6 @@ public enum VerifyInteractionPipeline {
             // ambiguous-pin error for same-named methods, since their
             // qualifiedNames carry the type prefix and so never exact-match
             // a bare pin.
-            let exact = candidates.filter { $0.qualifiedName == pinRaw }
-            if exact.count == 1 {
-                return exact[0]
-            }
             let pin = try ReducerPin.parse(pinRaw)
             let matched = candidates.filter { pin.matches($0) }
             switch matched.count {

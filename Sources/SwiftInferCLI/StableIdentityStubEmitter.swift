@@ -18,21 +18,21 @@ public enum StableIdentityStubEmitter {
         public let mutationMethods: [String]
         public let moduleName: String
         public let testable: Bool
-        /// The arguments of the methods that take any, by name: their defaults (`strict: false`).
-        public let defaultArguments: [String: String]
+        /// The calls of the methods that take arguments, by name (`trim(to:)(0)`): each passes its defaults.
+        public let defaultedCalls: [String: String]
 
         public init(
             typeName: String,
             mutationMethods: [String],
             moduleName: String,
             testable: Bool = false,
-            defaultArguments: [String: String] = [:]
+            defaultedCalls: [String: String] = [:]
         ) {
             self.typeName = typeName
             self.mutationMethods = mutationMethods
             self.moduleName = moduleName
             self.testable = testable
-            self.defaultArguments = defaultArguments
+            self.defaultedCalls = defaultedCalls
         }
     }
 
@@ -50,7 +50,7 @@ public enum StableIdentityStubEmitter {
             mutationMethods: calls.map(\.name),
             moduleName: moduleName,
             testable: testable,
-            defaultArguments: calls.defaultArguments
+            defaultedCalls: calls.defaultedCalls
         )
     }
 
@@ -60,7 +60,7 @@ public enum StableIdentityStubEmitter {
             .map { "        case \($0)" }
             .joined(separator: "\n")
         let applyArms = inputs.mutationMethods
-            .map { "        case .\($0): target.\($0)(\(inputs.defaultArguments[$0] ?? ""))" }
+            .map { "        case .\($0): target.\(inputs.defaultedCalls[$0] ?? "\($0)()")" }
             .joined(separator: "\n")
         return """
         // PROTOTYPE — auto-generated StableIdentity verifier. DO NOT EDIT.

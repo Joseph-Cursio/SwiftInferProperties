@@ -191,7 +191,7 @@ public extension SwiftInferCommand {
                         + "carrier:\(candidate.carrierKind.rawValue)  "
                         + "state:\(candidate.stateTypeName)  action:\(candidate.actionTypeName)"
                         + (candidate.defaultedArguments.isEmpty
-                            ? "" : "  defaults:(\(candidate.defaultedArguments.joined(separator: ", ")))")
+                            ? "" : "  defaults:(\(candidate.defaultedArguments.map(\.text).joined(separator: ", ")))")
                 )
                 lines.append(contentsOf: renderReducerInteractionCandidates(candidate))
             }

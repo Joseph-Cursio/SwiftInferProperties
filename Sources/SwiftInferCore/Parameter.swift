@@ -38,9 +38,9 @@ public struct Parameter: Sendable, Equatable {
     /// hand-built `Parameter`s across the test suites — compiles unchanged.
     public let hasDefault: Bool
 
-    /// The argument that passes the default explicitly, label included (`strict: false`). `nil` when
-    /// there is no default, or it isn't a literal a caller can write.
-    public let defaultArgument: String?
+    /// The default, for a call that passes it explicitly. `nil` when there is none, or it isn't a literal
+    /// a caller can write.
+    public let defaultArgument: DefaultArgument?
 
     public init(
         label: String?,
@@ -48,7 +48,7 @@ public struct Parameter: Sendable, Equatable {
         typeText: String,
         isInout: Bool,
         hasDefault: Bool = false,
-        defaultArgument: String? = nil
+        defaultArgument: DefaultArgument? = nil
     ) {
         self.label = label
         self.internalName = internalName

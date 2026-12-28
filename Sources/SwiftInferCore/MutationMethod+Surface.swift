@@ -21,16 +21,15 @@ extension MutationMethod {
             .sorted(by: MutationMethodOrdering.byNameThenParameterCount)
     }
 
-    /// `summary`'s defaults as a call's arguments, or `nil` when one can't be written, the call isn't a
-    /// whole statement (something to `try` or `await`, an actor to hop to, a generic parameter to fix),
-    /// or no label says which method is meant: a closure property and an inherited method both take
-    /// `target.drop(1)`.
-    private static func defaultArguments(of summary: FunctionSummary) -> String? {
+    /// `summary`'s defaults, or `nil` when one can't be written, the call isn't a whole statement
+    /// (something to `try` or `await`, an actor to hop to, a generic parameter to fix), or no parameter
+    /// has a label.
+    private static func defaultArguments(of summary: FunctionSummary) -> [DefaultArgument]? {
         let arguments = summary.parameters.compactMap(\.defaultArgument)
         guard arguments.count == summary.parameters.count,
               summary.parameters.contains(where: { $0.label != nil }),
               !summary.isThrows, !summary.isAsync,
               summary.globalActor == nil, summary.genericParameters.isEmpty else { return nil }
-        return arguments.joined(separator: ", ")
+        return arguments
     }
 }

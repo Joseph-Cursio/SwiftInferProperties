@@ -7,7 +7,7 @@ struct DefaultedMutationTests {
 
     private let location = SourceLocation(file: "F.swift", line: 1, column: 1)
 
-    /// The calls the value-semantics verifier makes on `Buffer`, given its `methods`.
+    /// The methods the value-semantics verifier calls on `Buffer`, given its `methods`, as it calls them.
     private func calls(_ methods: String) throws -> [String] {
         let source = """
         final class Box {}
@@ -19,21 +19,42 @@ struct DefaultedMutationTests {
         let corpus = FunctionScanner.scanCorpus(source: source, file: "Buffer.swift")
         let candidates = ValueSemanticDiscoverer.discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
         return try #require(candidates.first).mutationSurface.calls(passingDefaults: true)
-            .map { "\($0.name)(\($0.arguments ?? "?"))" }
+            .map { DefaultArgument.call($0.name, passing: $0.arguments ?? []) }
     }
 
     @Test(arguments: [
-        ("strict: Bool = false", "strict: false"),
-        ("to name: String = \"b\", _ more: [Int] = []", "to: \"b\", []"),
-        ("limit: Int? = nil, map: [String: Int] = [:]", "limit: nil, map: [:]"),
-        // Alone, the literal would be an `Int`, a `Double`, a `String` or an array.
-        ("by: Double = 1", "by: 1 as Double"),
-        ("by: CGFloat = -0.5", "by: -0.5 as CGFloat"),
-        ("tag: Tag = \"a\"", "tag: \"a\" as Tag"),
-        ("ids: Set<Int> = []", "ids: [] as Set<Int>"),
+        ("strict: Bool = false, times: Int = -2", "strict:times:)(false, -2"),
+        // Alone, the literal would have another type, or none, and could pick an inherited overload.
+        ("to name: String = \"b\", _ more: [Int] = []", "to:_:)(\"b\", [] as [Int]"),
+        ("limit: Any? = nil, map: [String: Int] = [:]", "limit:map:)(nil as Any?, [:] as [String: Int]"),
+        ("by: Double = 1", "by:)(1 as Double"),
+        ("by: CGFloat = -0.5", "by:)(-0.5 as CGFloat"),
+        ("tag: Tag = \"a\"", "tag:)(\"a\" as Tag"),
+        ("name: String! = nil", "name:)(nil as String?"),
+        // Names that only the declaration can leave unqualified.
+        ("mode: Mode? = nil", "mode:)(nil as Buffer.Mode?"),
+        ("modes: [Mode.Kind: Int] = [:]", "modes:)([:] as [Buffer.Mode.Kind: Int]"),
+        ("other: Self? = nil", "other:)(nil as Buffer?"),
     ])
-    func passesLiteralDefaults(parameters: String, arguments: String) throws {
-        #expect(try calls("mutating func change(\(parameters)) {}") == ["change(\(arguments))"])
+    func passesLiteralDefaults(parameters: String, call: String) throws {
+        #expect(
+            try calls("enum Mode { enum Kind {} }; mutating func change(\(parameters)) {}") == ["change(\(call))"]
+        )
+    }
+
+    @Test
+    func aNestedTypeIsSpelledFromTheTopLevel() throws {
+        let corpus = FunctionScanner.scanCorpus(source: """
+        enum Outer {
+            typealias Step = Double
+            struct Buffer { enum Mode {}; func trim(by: Step = 1, mode: Mode? = nil, other: Buffer? = nil) {} }
+        }
+        extension Outer.Buffer { typealias Size = Int; func grow(by: Size = 1) {} }
+        """, file: "F.swift")
+        let values = corpus.summaries.flatMap(\.parameters).map(\.defaultArgument?.value)
+        #expect(values == [
+            "1 as Outer.Step", "nil as Outer.Buffer.Mode?", "nil as Outer.Buffer?", "1 as Outer.Buffer.Size",
+        ])
     }
 
     @Test(arguments: [
@@ -42,7 +63,7 @@ struct DefaultedMutationTests {
         "mutating func load(at date: Date = Date()) {}",
         "mutating func load(mode: Mode = .fast) {}",
         "mutating func load(ids: [Int] = [1]) {}",
-        // A closure property or an inherited method would take the call too.
+        // Nothing names the parameter.
         "mutating func load(_ count: Int = 1) {}",
         // Not a whole statement.
         "mutating func load(force: Bool = false) throws {}",
@@ -50,6 +71,7 @@ struct DefaultedMutationTests {
         "@MainActor mutating func load(force: Bool = false) {}",
         "mutating func load<T>(item: T? = nil) {}",
         "mutating func load(item: (some Tag)? = nil) {}",
+        "mutating func load(item: @autoclosure () -> Bool = false) {}",
     ])
     func leavesOutTheRest(method: String) throws {
         #expect(try calls("mutating func reset() {}\n\(method)") == ["reset()"])
@@ -62,8 +84,9 @@ struct DefaultedMutationTests {
 
     @Test
     func everyVerifierPassesTheDefaultUnlessToldNotTo() throws {
+        let strict = DefaultArgument(label: "strict", literal: "false", value: "false")
         let surface = [
-            MutationMethod(name: "normalize", isMutating: false, parameterCount: 1, arguments: "strict: false"),
+            MutationMethod(name: "normalize", isMutating: false, parameterCount: 1, arguments: [strict]),
             MutationMethod(name: "reset", isMutating: false, parameterCount: 0),
         ]
         let copy = DefensiveCopyCandidate(
@@ -87,7 +110,7 @@ struct DefaultedMutationTests {
             ]
             for emitted in stubs {
                 let stub = try #require(emitted)
-                #expect(stub.contains("case .normalize: target.normalize(strict: false)\n") == passing)
+                #expect(stub.contains("case .normalize: target.normalize(strict:)(false)\n") == passing)
                 #expect(stub.contains("normalize") == passing)
                 #expect(stub.contains("case .reset: target.reset()\n"))
             }
@@ -114,30 +137,44 @@ struct DefaultedMutationTests {
         return (result, measured)
     }
 
-    private let append = MutationMethod(name: "append", isMutating: true, parameterCount: 1, arguments: "more: []")
+    private let append = MutationMethod(
+        name: "append", isMutating: true, parameterCount: 1,
+        arguments: [DefaultArgument(label: "more", literal: "[]", value: "[] as [Int]")]
+    )
     private let reset = MutationMethod(name: "reset", isMutating: true, parameterCount: 0)
 
     /// A default can do nothing (`append(more: [])`), so the verdict says what it rests on.
     @Test(arguments: [ValueSemanticVerifyResult.Status.verifiedSafe, .confirmedLeak(repro: "copy, then append")])
     func aVerdictNamesTheCallsMadeWithDefaults(status: ValueSemanticVerifyResult.Status) {
-        let (found, measured) = result([append, reset]) { _ in status }
+        let (found, measured) = result([append, reset]) { $0.contains("append") ? status : .verifiedSafe }
         #expect(found.status == status)
-        #expect(measured == 1)
+        #expect(measured == 2)
         let report = ValueSemanticVerifyReport.render(results: [found], moduleName: "M")
         #expect(report.contains("Log — with default arguments only: `append(more: [])`\n"), "\(report)")
         // Nothing to say without such a call.
         #expect(result([reset]) { _ in status }.result.note == nil)
     }
 
+    /// More calls to draw from make the sequence that shows a leak rarer, so what the type did without
+    /// the defaulted ones is settled first.
+    @Test(arguments: [
+        ValueSemanticVerifyResult.Status.confirmedLeak(repro: "copy, then reset"),
+        .error(reason: "trapped"), .buildFailed(detail: "private"),
+    ])
+    func aDefaultedCallNeverReplacesWhatTheTypeDidWithoutIt(status: ValueSemanticVerifyResult.Status) {
+        let (found, measured) = result([append, reset]) { $0.contains("append") ? .verifiedSafe : status }
+        #expect(found.status == status)
+        #expect(found.note == nil)
+        #expect(measured == 1)
+    }
+
     /// `private`, `@_spi` or an actor can stop such a call from compiling, and an empty value can make it
     /// trap. The type keeps the verdict it has without the call.
     @Test(arguments: [ValueSemanticVerifyResult.Status.buildFailed(detail: "private"), .error(reason: "trapped")])
     func aFailingCallDoesNotCostTheVerdict(failure: ValueSemanticVerifyResult.Status) {
-        let leak = ValueSemanticVerifyResult.Status.confirmedLeak(repro: "copy, then reset")
-        let (found, measured) = result([append, reset]) { $0.contains("append") ? failure : leak }
-        #expect(found.status == leak)
+        let found = result([append, reset]) { $0.contains("append") ? failure : .verifiedSafe }.result
+        #expect(found.status == .verifiedSafe)
         #expect(found.note == "left out, because the check failed with them: `append(more: [])`")
-        #expect(measured == 2)
         // With no other call, the type can't be verified.
         guard case .notVerifiable(let reason) = result([append], measure: { _ in failure }).result.status else {
             Issue.record("expected not verifiable")
@@ -159,11 +196,17 @@ struct DefaultedMutationTests {
         let pure = try candidate(
             "enum App { static func reduce(_ s: AppState, _ a: AppAction, log: Bool = false) -> AppState { s } }"
         )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(pure) == "({ App.reduce($0, $1, log: false) })")
+        #expect(ActionSequenceStubEmitter.makeReducerCall(pure) == "({ App.reduce(_:_:log:)($0, $1, false) })")
         let mutating = try candidate(
             "func reduce(_ s: inout AppState, _ a: AppAction, log: Bool = false) async {}"
         )
-        #expect(ActionSequenceStubEmitter.makeReducerCall(mutating) == "({ await reduce(&$0, $1, log: false) })")
+        #expect(ActionSequenceStubEmitter.makeReducerCall(mutating) == "({ await reduce(_:_:log:)(&$0, $1, false) })")
+        // An overload without the labels isn't this one.
+        let labelled = try candidate(
+            "func reduce(state: AppState, action: AppAction, by: Double = 1) -> AppState { state }"
+        )
+        #expect(ActionSequenceStubEmitter.makeReducerCall(labelled)
+            == "({ reduce(state:action:by:)($0, $1, 1 as Double) })")
         let plain = try candidate("func reduce(_ s: AppState, _ a: AppAction) -> AppState { s }")
         #expect(ActionSequenceStubEmitter.makeReducerCall(plain) == "reduce")
 
@@ -171,7 +214,7 @@ struct DefaultedMutationTests {
             .init(candidate: pure, userModuleName: "M")
         )
         #expect(stub.contains("// Signature: state-action-returns-state, called with `log: false`"))
-        #expect(stub.contains("state = ({ App.reduce($0, $1, log: false) })(state, action)"))
+        #expect(stub.contains("state = ({ App.reduce(_:_:log:)($0, $1, false) })(state, action)"))
     }
 
     /// Finding more functions must not make a pin ambiguous, or needed, that wasn't.
@@ -183,11 +226,14 @@ struct DefaultedMutationTests {
         enum Sub { static func step(_ s: SubState, _ a: SubAction, log: Bool = false) -> SubState { s } }
         """, file: "F.swift")
         #expect(candidates.count == 3)
-        for pin in [nil, "reduce", "App.reduce"] {
+        for pin in [nil, "App.reduce"] {
             let chosen = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: pin)
             #expect(chosen.qualifiedName == "App.reduce")
         }
-        let pinned = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: "Sub.step")
-        #expect(pinned.defaultedArguments == ["log: false"])
+        // The survey pins by exact name: the free function's evidence must not come from `App.reduce`.
+        for pin in ["reduce", "Sub.step"] {
+            let chosen = try VerifyInteractionPipeline.resolveCandidate(candidates: candidates, pinRaw: pin)
+            #expect(chosen.qualifiedName == pin)
+        }
     }
 }
