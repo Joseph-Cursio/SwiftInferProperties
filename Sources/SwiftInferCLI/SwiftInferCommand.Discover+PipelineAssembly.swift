@@ -72,6 +72,8 @@ extension SwiftInferCommand.Discover {
         for decl in typeDecls where decl.kind != .extension {
             let key = ProtocolCoverageMap.strippingGenericParameters(decl.name)
             if index[key] == nil { index[key] = decl.location.file }
+            // A nested type under its full name too: `Outer.Item` must not lead to another module's `Item`.
+            if index[decl.qualifiedName] == nil { index[decl.qualifiedName] = decl.location.file }
         }
         return index
     }
@@ -126,6 +128,7 @@ extension SwiftInferCommand.Discover {
             coverage: cut.coverage
         )
         result.isolatedConstructionFacts = IsolatedConstructionGate.facts(from: artifacts.typeDecls)
+        result.typeNames = ScannedTypeNames(typeDecls: artifacts.typeDecls, aliases: artifacts.qualifiedAliases)
         result.everyCopy = cut.everyCopy
         result.testDirectories = setup.testDirectories
         return result

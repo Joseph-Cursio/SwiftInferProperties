@@ -13,13 +13,13 @@ extension InteractiveTriage {
     /// Returns the URL written to (or `nil` when no file was written
     /// — dry-run, unsupported template arm, or extraction failure).
     static func handleAccept(
-        suggestion: Suggestion,
+        suggestion discovered: Suggestion,
         context: Context
     ) throws -> URL? {
         // M11.2 / M13.3 / M16.3 — advisory writeouts dispatched on
         // templateName; hints carried out-of-band on Context (§13 row 4).
-        if suggestion.templateName == "equivalence-class",
-           let kind = context.equivalenceClassHintsByIdentity[suggestion.identity] {
+        if discovered.templateName == "equivalence-class",
+           let kind = context.equivalenceClassHintsByIdentity[discovered.identity] {
             switch kind {
             case .twoClass(let hint):
                 return try writeEquivalenceClassDocument(hint: hint, context: context)
@@ -28,10 +28,11 @@ extension InteractiveTriage {
                 return try writeNClassEquivalenceClassDocument(hint: hint, context: context)
             }
         }
-        if suggestion.templateName == "consumer-producer-chain",
-           let hint = context.consumerProducerChainHintsByIdentity[suggestion.identity] {
+        if discovered.templateName == "consumer-producer-chain",
+           let hint = context.consumerProducerChainHintsByIdentity[discovered.identity] {
             return try writeConsumerProducerChainDocument(hint: hint, context: context)
         }
+        let suggestion = spelledForTestFile(discovered, typeNames: context.typeNames)
         // A whole-module resolver that derives a generator for any project type
         // from its parsed shape (memoized, cycle-guarded). Built per accept; the
         // stub emitter uses it so custom-typed parameters compile without a
@@ -358,7 +359,12 @@ extension InteractiveTriage {
            let mock = suggestion.mockGenerator {
             return LiftedTestEmitter.mockInferredGenerator(mock)
         }
+        // The Codable scaffold stands in for a generator nothing could derive. `discover` looks a type up
+        // as its signature spells it, so it also chose the scaffold for a nested type written `Item`.
         if suggestion.generator.source == .derivedCodableRoundTrip {
+            if let derived = customGenerator?(typeName), !LiftedTestEmitter.isUnresolvedGenerator(derived) {
+                return derived
+            }
             return LiftedTestEmitter.codableRoundTripGenerator(for: typeName)
         }
         // Derive a generator for a custom project type — a memberwise struct, a

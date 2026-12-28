@@ -88,6 +88,7 @@ extension FunctionScanner {
         var typeDecls: [TypeDecl] = []
         var restricted: [RestrictedFunction] = []
         var aliases: [[String: String]] = []
+        var qualifiedAliases: [[String: String]] = []
         var trapping: Set<String> = []
         for corpus in corpora {
             summaries.append(contentsOf: corpus.summaries)
@@ -95,6 +96,7 @@ extension FunctionScanner {
             typeDecls.append(contentsOf: corpus.typeDecls)
             restricted.append(contentsOf: corpus.restricted)
             aliases.append(corpus.typeAliases)
+            qualifiedAliases.append(corpus.qualifiedAliases)
             trapping.formUnion(corpus.trappingFunctions)
         }
         return ScannedCorpus(
@@ -110,6 +112,7 @@ extension FunctionScanner {
             typeDecls: PreconditionHelperHop.applied(to: typeDecls, trapping: trapping),
             restricted: restricted,
             typeAliases: TypeAliasMap.merged(aliases),
+            qualifiedAliases: TypeAliasMap.merged(qualifiedAliases),
             trappingFunctions: trapping
         )
     }

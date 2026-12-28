@@ -108,13 +108,13 @@ extension InteractiveTriage {
         // overwrote `Self → FrontMatter` with `Self → Self` — which inside the generated test
         // struct means the TEST struct, and the tuple comparison timed out the type checker
         // (SwiftMarkdownWiki, 2026-09-19 corpus funnel).
-        for typeName in typeNamesInSignature(evidence.signature) where typeName != "Self" && bindings[typeName] == nil {
-            bindings[typeName] = typeName
+        for (name, spelling) in typeNamesInSignature(evidence.signature) where name != "Self" && bindings[name] == nil {
+            bindings[name] = spelling
         }
         return bindings
     }
 
-    /// Type names appearing in the subject's own signature, each bound **to itself**.
+    /// Type names appearing in the subject's own signature, each with what a test calls it.
     ///
     /// **A test that can call the function can already name every type in its signature** — that is
     /// what makes this sound rather than optimistic. `parse(from: String) -> (FrontMatter, String)`
@@ -122,27 +122,29 @@ extension InteractiveTriage {
     /// `Self`, and that is the template's own documented example: declining it would decline the
     /// case the template was built for.
     ///
+    /// The guard says `Money` where the signature, already spelled for a test file, says `Shapes.Money`. So
+    /// every part of a dotted name stands for the path up to it. A part with two paths gets no binding, unless
+    /// the signature also has it bare: then that is what the guard means.
+    ///
     /// ⚠ **Scoped to the signature deliberately, and the alternatives are worse.** Binding every
     /// capitalised name would admit `StmtSyntax`, `NSData` and `_AttributeStorage` — types from
     /// modules the stub does not import, or nested types spelled unqualified inside their own
     /// declaration, both of which emit a file that does not compile. Consulting the scanned type
     /// universe instead would be sound too and needs the universe threaded through four emitter
     /// signatures; the signature is already here and answers the motivating case.
-    private static func typeNamesInSignature(_ signature: String) -> [String] {
-        var names: [String] = []
-        var current = ""
-        for character in signature {
-            if character.isLetter || character.isNumber || character == "_" {
-                current.append(character)
-                continue
+    private static func typeNamesInSignature(_ signature: String) -> [String: String] {
+        var paths: [String: Set<String>] = [:]
+        for name in signature.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }) {
+            var path = ""
+            for part in name.split(separator: ".") {
+                path += path.isEmpty ? part : "." + part
+                if part.first?.isUppercase == true { paths[String(part), default: []].insert(path) }
             }
-            if let first = current.first, first.isUppercase, !names.contains(current) {
-                names.append(current)
-            }
-            current = ""
         }
-        if let first = current.first, first.isUppercase, !names.contains(current) { names.append(current) }
-        return names
+        return paths.reduce(into: [:]) { spellings, entry in
+            let isBare = entry.value.contains(entry.key)
+            spellings[entry.key] = isBare ? entry.key : (entry.value.count == 1 ? entry.value.first : nil)
+        }
     }
 
     /// The law as one sentence — the reader's own line played back, which

@@ -204,13 +204,10 @@ extension InteractiveTriage {
             for: suggestion,
             genericParametersByName: context.genericParametersByName
         ) ?? UnorderedCarrierGate.declineReason(
-            for: suggestion,
-            scannedTypeNames: Set(context.typeShapesByName.keys),
-            inheritedTypesByName: context.inheritedTypesByName
+            for: suggestion, typeNames: context.typeNames
         ) ?? UnequatableCarrierGate.declineReason(
-            for: suggestion,
-            scannedTypeNames: Set(context.typeShapesByName.keys),
-            inheritedTypesByName: context.inheritedTypesByName
+            for: suggestion, typeShapesByName: context.typeShapesByName, typeNames: context.typeNames,
+            equalityOutsideInheritance: context.equalityOutsideInheritance
         ) ?? ThrowingSubjectGate.declineReason(for: suggestion)
             ?? UnequatableResultGate.declineReason(
                 for: suggestion,
@@ -254,7 +251,8 @@ extension InteractiveTriage {
                 typeShapesByName: context.typeShapesByName,
                 sourceFileByTypeName: context.sourceFileByTypeName,
                 packageRoot: $0,
-                receiverConstructions: context.receiverConstructions?.allHarvested ?? []
+                receiverConstructions: context.receiverConstructions?.allHarvested ?? [],
+                aliases: context.typeNames.aliases
             )
         }
     }

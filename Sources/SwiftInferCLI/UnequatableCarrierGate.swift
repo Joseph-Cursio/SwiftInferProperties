@@ -1,4 +1,5 @@
 import Foundation
+import PropertyLawCore
 import SwiftInferCore
 
 /// **Do not write a stub whose law compares results with `==` over a project type nothing makes
@@ -35,9 +36,16 @@ import SwiftInferCore
 /// member walk here and adding one would make the gate wrong in the direction that costs laws.
 /// **The exception is an enum with at least one case, none of which carries a payload**, which
 /// Swift makes `Equatable` and `Hashable` without being asked — a caseless enum gets no `==`. This
-/// gate does not read cases and can decline one such carrier wrongly; `UnequatableResultGate`,
-/// which asks the same question of a RESULT, reads the cases first (and why it lets a caseless
-/// enum through anyway is in its `isImplicitlyEquatable`).
+/// gate reads cases for a nested type only and can decline such a top-level carrier wrongly;
+/// `UnequatableResultGate`, which asks the same question of a RESULT, reads the cases first (and why
+/// it lets a caseless enum through anyway is in its `isImplicitlyEquatable`).
+///
+/// ## A nested type is declined only when nothing can make it `Equatable`
+///
+/// This gate used to look `Item` up where the scan has `Outer.Item`, so it judged no nested type by its
+/// short name. Those tests were all written, and many of them compile although no clause of the scan says
+/// `Equatable`: the clause names a protocol of another module, or `==` is written by hand. So a nested type
+/// is let through on the grounds that `UnequatableResultGate` lists.
 enum UnequatableCarrierGate {
 
     /// `Equatable` and the standard protocols that refine it.
@@ -61,51 +69,53 @@ enum UnequatableCarrierGate {
         "idempotence", "involution", "normal-form"
     ]
 
+    /// It compares the two copies of the receiver. No type was judged for it before, so a top-level one is let
+    /// through on the same grounds as a nested one.
+    private static let dualStyle = "dual-style-consistency"
+
     /// Why no stub can be written, or `nil` when the carrier may have `==`.
     ///
     /// Named parameters rather than a `Context`, as its two sibling gates are, so the rule is
     /// testable without building one.
     static func declineReason(
         for suggestion: Suggestion,
-        scannedTypeNames: Set<String>,
-        inheritedTypesByName: [String: Set<String>]
+        typeShapesByName: [String: TypeShape],
+        typeNames: ScannedTypeNames,
+        equalityOutsideInheritance: Set<String> = []
     ) -> String? {
-        guard armsComparingTheCarrier.contains(suggestion.templateName),
-              let evidence = suggestion.evidence.first,
-              let carrier = InteractiveTriage.paramType(from: evidence.signature)
+        guard let evidence = suggestion.evidence.first,
+              let carrier = comparedType(of: suggestion, evidence: evidence)
         else { return nil }
         let name = ProtocolCoverageMap.strippingGenericParameters(
             carrier.trimmingCharacters(in: .whitespaces)
         )
-        let equatable = reachesEquatable(
-            name,
-            scannedTypeNames: scannedTypeNames,
-            inheritedTypesByName: inheritedTypesByName
-        )
-        guard scannedTypeNames.contains(name), !equatable else { return nil }
-        return "\(evidence.displayName) takes \(carrier), which no scanned declaration makes "
+        guard typeNames.isDeclared(name) else { return nil }
+        let getsBenefitOfDoubt = name.contains(".") || suggestion.templateName == dualStyle
+        switch typeNames.conformance(
+            of: name, to: equatableRefiners, unrelated: UnequatableResultGate.knownNotEquatable,
+            unclear: equalityOutsideInheritance
+        ) {
+        case .conforms:
+            return nil
+
+        case .unknown where getsBenefitOfDoubt:
+            return nil
+
+        case .doesNot where getsBenefitOfDoubt:
+            if typeShapesByName[name].map(UnequatableResultGate.isImplicitlyEquatable) == true { return nil }
+
+        case .unknown, .doesNot:
+            break
+        }
+        let role = suggestion.templateName == dualStyle ? "is a method of" : "takes"
+        return "\(evidence.displayName) \(role) \(carrier), which no scanned declaration makes "
             + "Equatable, and '\(suggestion.templateName)' compares its results with `==`"
     }
 
-    /// Whether any chain of inheritance clauses from `name` reaches an `Equatable` refiner,
-    /// stepping only through scanned names — the same walk `UnorderedCarrierGate` makes, and the
-    /// same raw-type caution: `enum Level: Int` names `Int` and is not thereby `Equatable`.
-    static func reachesEquatable(
-        _ name: String,
-        scannedTypeNames: Set<String>,
-        inheritedTypesByName: [String: Set<String>]
-    ) -> Bool {
-        var seen: Set<String> = []
-        var pending = [name]
-        while let current = pending.popLast() {
-            guard seen.insert(current).inserted else { continue }
-            let inherited = inheritedTypesByName[current] ?? []
-            if !inherited.isDisjoint(with: equatableRefiners) { return true }
-            pending.append(contentsOf: inherited.filter {
-                scannedTypeNames.contains($0)
-                    || (inheritedTypesByName[$0] != nil && ProtocolCoverageMap.stdlibConformances[$0] == nil)
-            })
-        }
-        return false
+    /// The type whose values the law compares, or `nil` for a law that this gate doesn't judge.
+    private static func comparedType(of suggestion: Suggestion, evidence: Evidence) -> String? {
+        if suggestion.templateName == dualStyle { return evidence.qualifiedTypeName ?? suggestion.carrier }
+        guard armsComparingTheCarrier.contains(suggestion.templateName) else { return nil }
+        return InteractiveTriage.paramType(from: evidence.signature)
     }
 }

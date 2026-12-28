@@ -176,6 +176,15 @@ public struct TypeDecl: Sendable, Equatable {
     /// be the wrong half of the trade.
     public let isVisibleToTestableImport: Bool
 
+    /// Whether only its own file can name it: it is `private` or `fileprivate`, or inside something that is.
+    public let isFilePrivate: Bool
+
+    /// Whether it is declared inside an initializer, an accessor or a closure, where nothing outside can name it.
+    public let isInsideCode: Bool
+
+    /// The type of the `extension` it is declared in, as `FunctionSummary.extendedTypeName` is for a function.
+    public let extendedTypeName: String?
+
     /// `true` for an extension record written with a `where` clause
     /// (`extension Deque where Element: Hashable`). Always false for a primary declaration.
     ///
@@ -242,6 +251,9 @@ public struct TypeDecl: Sendable, Equatable {
         genericParameters: [GenericParameter] = [],
         isConditionalExtension: Bool = false,
         isVisibleToTestableImport: Bool = true,
+        isFilePrivate: Bool = false,
+        isInsideCode: Bool = false,
+        extendedTypeName: String? = nil,
         attributeNames: [String] = [],
         isNonisolated: Bool = false,
         declaresNonisolatedInitializer: Bool = false
@@ -267,6 +279,9 @@ public struct TypeDecl: Sendable, Equatable {
         self.initializerCallees = initializerCallees
         self.enumCases = enumCases
         self.isVisibleToTestableImport = isVisibleToTestableImport
+        self.isFilePrivate = isFilePrivate
+        self.isInsideCode = isInsideCode
+        self.extendedTypeName = extendedTypeName
     }
 
     /// This record with `initializers` replaced, every other field kept. Used by
@@ -289,6 +304,9 @@ public struct TypeDecl: Sendable, Equatable {
             genericParameters: genericParameters,
             isConditionalExtension: isConditionalExtension,
             isVisibleToTestableImport: isVisibleToTestableImport,
+            isFilePrivate: isFilePrivate,
+            isInsideCode: isInsideCode,
+            extendedTypeName: extendedTypeName,
             attributeNames: attributeNames,
             isNonisolated: isNonisolated,
             declaresNonisolatedInitializer: declaresNonisolatedInitializer

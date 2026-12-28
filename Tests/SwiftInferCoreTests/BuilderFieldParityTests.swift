@@ -42,6 +42,7 @@ struct BuilderFieldParityTests {
         containingTypeName: "Inner",
         bodySignals: .empty,
         qualifiedContainingTypeName: "Outer.Inner",
+        extendedTypeName: "Outer",
         discoverableGroup: "group",
         invariantKeypath: "\\.value",
         isInferredPure: true,
