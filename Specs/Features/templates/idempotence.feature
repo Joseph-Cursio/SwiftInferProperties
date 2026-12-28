@@ -172,6 +172,7 @@ Feature: Which functions get an idempotence suggestion
     # §5.2 takes 15 off for a function with a guard or an early return, since it may not be defined for every value.
     # Nothing gives that signal: docs/user/reference.md calls `partialFunction` reserved. Should it be built, or should
     # the PRD drop it?
+    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/819
     @undecided
     Scenario: A guard doesn't lower the score
       Given the Swift file:
@@ -187,6 +188,7 @@ Feature: Which functions get an idempotence suggestion
 
     # §5.2 vetoes a function whose result isn't Equatable, since `f(f(x)) == f(x)` can't be written for it. Nothing gives
     # that signal either: docs/user/reference.md calls `nonEquatableOutput` reserved. Should it be built?
+    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/819
     @undecided
     Scenario: A function whose results can't be compared still gets one
       Given the Swift file:

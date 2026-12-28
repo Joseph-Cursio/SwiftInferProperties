@@ -98,6 +98,7 @@ Feature: When `swift-infer drift` warns
 
     # Baseline.swift says a suggestion that has moved up a tier may be worth looking at again, and keeps the tier it had.
     # Nothing compares the two, and §9 says only "new". Should this be a warning?
+    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/818
     @undecided
     Scenario: One that was Likely and is now Strong
       Given the Swift file:
