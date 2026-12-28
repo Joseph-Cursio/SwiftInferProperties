@@ -71,6 +71,7 @@ Feature: What TestLifter infers from the values tests build with
     # Swift reads `-5` as a minus sign and the literal 5, so the call isn't one with only literals, and the whole call is
     # left out. The other three are then all there is. §7.8 says one outlier is enough to give no hint. Should `-5` be
     # read, or should a call that can't be read stop the hint?
+    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/820
     @undecided
     Scenario: A negative number is left out, not counted against the rest
       Given the test file:
