@@ -9,6 +9,15 @@ import SwiftInferTemplates
 /// and its length was never the interesting part.
 extension InteractiveTriage {
 
+    /// Draws project types, and hands over the functions those draws call.
+    struct ProjectGenerators {
+        /// A generator for a type, or `nil` when the caller should choose one itself.
+        let expression: (String) -> String?
+        /// The functions made so far for types that contain themselves. The resolver makes one when a
+        /// type is first asked for, so read this once the code that draws is written.
+        let declarations: () -> [String]
+    }
+
     /// A generator for any project type, derived from its parsed shape.
     ///
     /// `GeneratorResolver` is memoized and cycle-guarded, and is built per accept so the stub
@@ -18,9 +27,9 @@ extension InteractiveTriage {
     ///
     /// - Parameter seeds: what the subject compares a syntax node against, read only when a syntax node
     ///   is asked for (#684). `nil` draws as before.
-    static func customGenerator(for context: Context, seeds: SeedReading? = nil) -> (String) -> String? {
+    static func customGenerators(for context: Context, seeds: SeedReading? = nil) -> ProjectGenerators {
         let corpus = context.syntaxCorpus
-        return projectTypeGenerator(
+        return projectGenerators(
             types: presentedShapes(typeShapesByName: context.typeShapesByName, visible: context.testVisibleTypeNames),
             aliases: context.typeAliases,
             syntaxNode: corpus.map { source in
@@ -64,17 +73,17 @@ extension InteractiveTriage {
         SendableShim.presentingShimmableClasses(Array(typeShapesByName.values), visible: visible)
     }
 
-    /// `customGenerator(for:)` over an explicit type universe, so the choice can be tested
+    /// `customGenerators(for:)` over an explicit type universe, so the choice can be tested
     /// without assembling a triage `Context`.
     ///
     /// - Parameter syntaxNode: a generator for a SwiftSyntax node type, from the package's test
     ///   snippets (`SyntaxCorpusSource`). Consulted after the project's own types, so a scanned
     ///   type that happens to be named `…Syntax` keeps its derived generator.
-    static func projectTypeGenerator(
+    static func projectGenerators(
         types: [TypeShape],
         aliases: [String: String] = [:],
         syntaxNode: ((String) -> String?)? = nil
-    ) -> (String) -> String? {
+    ) -> ProjectGenerators {
         let scoped = TypeAliasMap.resolvingNestedAliases(in: types, aliases: aliases)
         let resolver = GeneratorResolver(types: scoped, aliases: aliases)
         let explain = generatorFailureReason(types: types, aliases: aliases)
@@ -82,7 +91,7 @@ extension InteractiveTriage {
             resolver.customTypeGenerator(forTypeName: name)
                 ?? syntaxNode?(name).map { DerivationStrategist.ComposedGenerator(expression: $0) }
         }
-        return { typeName in
+        let expression: (String) -> String? = { typeName in
             if let derived = resolver.customTypeGenerator(forTypeName: typeName)?.expression {
                 return derived
             }
@@ -106,6 +115,7 @@ extension InteractiveTriage {
             guard RawType(typeName: typeName) == nil, let reason = explain(typeName) else { return nil }
             return LiftedTestEmitter.defaultGenerator(for: typeName, reason: reason)
         }
+        return ProjectGenerators(expression: expression) { resolver.supportingDeclarations }
     }
 
     /// A collection, optional or tuple of project types, composed from their derived generators.

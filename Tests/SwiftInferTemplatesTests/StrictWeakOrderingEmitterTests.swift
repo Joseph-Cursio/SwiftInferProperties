@@ -54,6 +54,14 @@ struct StrictWeakOrderingEmitterTests {
         #expect(LiftedTestEmitter.tieDense("Item.gen()") == "Item.gen()")
     }
 
+    @Test("a type that contains itself is drawn by a copy of its function that ties")
+    func tieDenseReachesAFunction() {
+        #expect(LiftedTestEmitter.tieDense("__genNode(4)") == "__denseGenNode(4)")
+        let function = "func __genNode(_ budget: Int) { zip(Gen<Int>.int(), __genNode(budget - 1)) }"
+        #expect(LiftedTestEmitter.tieDense(function)
+            == "func __denseGenNode(_ budget: Int) { zip(Gen<Int>.int(in: 0...4), __denseGenNode(budget - 1)) }")
+    }
+
     // MARK: - The stub
 
     @Test func eachPassIsAKitCallOverItsGenerator() {

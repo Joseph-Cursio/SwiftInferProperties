@@ -122,10 +122,40 @@ public extension SwiftInferCommand {
             guard !stubs.isEmpty else {
                 return ScaffoldOutcome(fileText: nil, scaffoldedTypeNames: [])
             }
+            // Asked after the loop: the resolver makes a function when a type is first asked for.
+            let functions = RecursiveHelpers.needed(by: stubs, from: resolver.supportingDeclarations)
             return ScaffoldOutcome(
-                fileText: wrap(stubs: stubs, typeCount: names.count),
+                fileText: wrap(
+                    stubs: stubs,
+                    typeCount: names.count,
+                    recursiveHelpers: sendableNote(for: functions, pipeline: pipeline)
+                        + RecursiveHelpers.fileScope(functions)
+                ),
                 scaffoldedTypeNames: names
             )
+        }
+
+        /// Says which types the functions draw that don't declare `Sendable`, with the extension each
+        /// may need, or `""`.
+        ///
+        /// A comment, because a target that holds accepted tests may declare the same extension in
+        /// `SwiftInferSendableShims.swift`, and declaring it twice is an error.
+        static func sendableNote(for functions: [String], pipeline: Discover.PipelineResult) -> String {
+            let types = RecursiveHelpers.drawnTypes(functions).reduce(into: Set<String>()) { result, name in
+                result.formUnion(SendableShim.types(
+                    in: name,
+                    visible: pipeline.testVisibleTypeNames,
+                    shapes: pipeline.typeShapesByName,
+                    inheritedTypes: pipeline.inheritedTypesByName
+                ))
+            }
+            guard !types.isEmpty else { return "" }
+            let extensions = types.sorted().map { "// extension \($0): @unchecked Sendable {}\n" }
+            return """
+                // The functions below need these types to be `Sendable`. Swift works that out for most types
+                // that aren't public. If the compiler says one isn't, uncomment its line.
+
+                """ + extensions.joined() + "\n"
         }
 
         /// Render a mock-synthesized generator to a bare, comment-free
@@ -175,8 +205,9 @@ public extension SwiftInferCommand {
                 .appendingPathComponent("Tests/Generated/SwiftInfer/Scaffolds.generated.swift")
         }
 
-        static func wrap(stubs: [String], typeCount: Int) -> String {
-            """
+        static func wrap(stubs: [String], typeCount: Int, recursiveHelpers: String = "") -> String {
+            let blocks = recursiveHelpers.isEmpty ? stubs : [recursiveHelpers] + stubs
+            return """
             // SCAFFOLDED GENERATORS (swift-infer) — review, complete each <#...#>
             // placeholder, then move these into your test target (types must be in scope).
             //
@@ -185,7 +216,7 @@ public extension SwiftInferCommand {
             import PropertyLawKit
             import Foundation
 
-            \(stubs.joined(separator: "\n\n"))
+            \(blocks.joined(separator: "\n\n"))
             """
         }
     }
