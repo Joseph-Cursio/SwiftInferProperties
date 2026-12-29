@@ -16,6 +16,17 @@ public enum StableIdentityDiscoverer {
         typeDecls: [TypeDecl],
         functions: [FunctionSummary]
     ) -> [StableIdentityCandidate] {
+        discover(typeDecls: typeDecls, functions: functions, names: DeclaredNames())
+    }
+
+    /// `names` are the scanned sources' `DeclaredNames`, read only for a method that has defaults. Without
+    /// them, no method is called with its defaults.
+    static func discover(
+        typeDecls: [TypeDecl],
+        functions: [FunctionSummary],
+        names: @autoclosure () -> DeclaredNames
+    ) -> [StableIdentityCandidate] {
+        lazy var declarations = names()
         let hashableClasses = foldHashableClasses(typeDecls)
         var candidates: [StableIdentityCandidate] = []
         var seen: Set<String> = []
@@ -23,7 +34,7 @@ public enum StableIdentityDiscoverer {
             guard !seen.contains(decl.name), hashableClasses.contains(decl.name) else { continue }
             seen.insert(decl.name)
 
-            let surface = mutationSurface(of: decl.name, functions: functions)
+            let surface = mutationSurface(of: decl.name, functions: functions, names: declarations)
             guard !surface.isEmpty else { continue }   // immutable identity → can't drift
 
             candidates.append(StableIdentityCandidate(
@@ -38,7 +49,9 @@ public enum StableIdentityDiscoverer {
     /// Convenience: scan a source directory and discover candidates.
     public static func discover(directory: URL) throws -> [StableIdentityCandidate] {
         let corpus = try FunctionScanner.scanCorpus(directory: directory)
-        return discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
+        return discover(
+            typeDecls: corpus.typeDecls, functions: corpus.summaries, names: DeclaredNames(directory: directory)
+        )
     }
 
     /// The same, under a purity the caller already built for this directory's project — so a
@@ -46,7 +59,9 @@ public enum StableIdentityDiscoverer {
     /// built for another project is rejected (`FunctionScanner.ScanError.foreignPurity`).
     public static func discover(directory: URL, purity: PackagePurity) throws -> [StableIdentityCandidate] {
         let corpus = try FunctionScanner.scanCorpus(directory: directory, purity: purity)
-        return discover(typeDecls: corpus.typeDecls, functions: corpus.summaries)
+        return discover(
+            typeDecls: corpus.typeDecls, functions: corpus.summaries, names: DeclaredNames(directory: directory)
+        )
     }
 
     // MARK: - Signals
@@ -72,18 +87,12 @@ public enum StableIdentityDiscoverer {
     /// signal). Sorted by name.
     static func mutationSurface(
         of typeName: String,
-        functions: [FunctionSummary]
+        functions: [FunctionSummary],
+        names: @autoclosure () -> DeclaredNames = DeclaredNames()
     ) -> [MutationMethod] {
-        functions
-            .filter { summary in
-                summary.containingTypeName == typeName
-                    && !summary.isStatic
-                    && returnsVoid(summary.returnTypeText)
-            }
-            .map { summary in
-                MutationMethod(name: summary.name, isMutating: false, parameterCount: summary.parameters.count)
-            }
-            .sorted(by: MutationMethodOrdering.byNameThenParameterCount)
+        MutationMethod.surface(of: typeName, functions: functions, names: names()) {
+            returnsVoid($0.returnTypeText)
+        }
     }
 
     private static func returnsVoid(_ returnTypeText: String?) -> Bool {

@@ -110,7 +110,7 @@ extension SwiftInferCommand.DiscoverInteraction {
         }
         // 2. Pin filter once across the aggregate; 3. module-aware dedupe.
         let deduped = dedupedByStateAndAction(
-            try filterCandidates(allCandidates, pinRaw: pinRaw)
+            try filterCandidates(ReducerDiscoverer.admittingDefaulted(allCandidates), pinRaw: pinRaw)
         )
         // 4. Engine per module — witness detectors need the module's own
         // sources directory to resolve State/Action source.
@@ -142,16 +142,21 @@ extension SwiftInferCommand.DiscoverInteraction {
     /// Action produce identical suggestions. Module-aware: same-named reducers
     /// in two modules stay distinct (a `nil` module — single-target run —
     /// collapses to a constant prefix, so single-module behaviour is unchanged).
-    /// First-seen wins. `discover-reducers` output is unaffected.
+    /// First-seen wins, except that a reducer called with defaults never displaces one that takes
+    /// just the State and Action. `discover-reducers` output is unaffected.
     static func dedupedByStateAndAction(
         _ candidates: [ReducerCandidate]
     ) -> [ReducerCandidate] {
+        func key(_ candidate: ReducerCandidate) -> String {
+            (candidate.moduleName ?? "") + "|"
+                + candidate.stateQualifiedName + "|" + candidate.actionQualifiedName
+        }
+        let twoParameter = Set(candidates.filter(\.defaultedArguments.isEmpty).map(key))
         var seen: Set<String> = []
         var result: [ReducerCandidate] = []
-        for candidate in candidates {
-            let key = (candidate.moduleName ?? "") + "|"
-                + candidate.stateQualifiedName + "|" + candidate.actionQualifiedName
-            if seen.insert(key).inserted {
+        for candidate in candidates
+        where candidate.defaultedArguments.isEmpty || !twoParameter.contains(key(candidate)) {
+            if seen.insert(key(candidate)).inserted {
                 result.append(candidate)
             }
         }

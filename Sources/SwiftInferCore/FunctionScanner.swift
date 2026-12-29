@@ -36,6 +36,7 @@ final class FunctionScannerVisitor: SyntaxVisitor {
     /// Functions set aside because no external test could call them, kept with the reason so a
     /// seed that names one can rescue it.
     var restricted: [RestrictedFunction] = []
+    let enclosingTypes = EnclosingTypes()
     let file: String
     let converter: SourceLocationConverter
     var typeStack: [String] = []

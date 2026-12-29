@@ -3,11 +3,11 @@ import SwiftInferCore
 /// PROTOTYPE — emits a verifier that checks a defensive-copy candidate against
 /// the kit's `checkDefensiveCopyPropertyLaws`. Retroactively conforms the
 /// imported class to `DefensiveCopy`: `copyUnderTest()` calls the discovered
-/// copy method, `Mutation`/`apply` are derived from the payload-free mutation
+/// copy method, `Mutation`/`apply` are derived from the callable mutation
 /// surface (classes mutate in place — no `inout`), `makeProbe()` is `Type()`.
 ///
 /// Gates (return `nil`): non-`Equatable` (the harness compares with `==`) or no
-/// payload-free mutation method. Same `VERIFY_*` marker contract + minimal-repro
+/// mutation method to call. Same `VERIFY_*` marker contract + minimal-repro
 /// extraction as the value-semantics emitter. Works for `final` classes
 /// (`copyUnderTest() -> Self` returns the copy method's result as `Self`).
 public enum DefensiveCopyStubEmitter {
@@ -18,19 +18,23 @@ public enum DefensiveCopyStubEmitter {
         public let mutationMethods: [String]
         public let moduleName: String
         public let testable: Bool
+        /// The calls of the methods that take arguments, by name (`trim(to: 0)`): each passes its defaults.
+        public let defaultedCalls: [String: String]
 
         public init(
             typeName: String,
             copyMethodName: String,
             mutationMethods: [String],
             moduleName: String,
-            testable: Bool = false
+            testable: Bool = false,
+            defaultedCalls: [String: String] = [:]
         ) {
             self.typeName = typeName
             self.copyMethodName = copyMethodName
             self.mutationMethods = mutationMethods
             self.moduleName = moduleName
             self.testable = testable
+            self.defaultedCalls = defaultedCalls
         }
     }
 
@@ -38,19 +42,19 @@ public enum DefensiveCopyStubEmitter {
     public static func inputs(
         for candidate: DefensiveCopyCandidate,
         moduleName: String,
-        testable: Bool = false
+        testable: Bool = false,
+        passingDefaults: Bool = true
     ) -> Inputs? {
         guard candidate.equatability == .equatable else { return nil }
-        let methods = candidate.mutationSurface.filter { $0.parameterCount == 0 }.map(\.name)
-        var seen: Set<String> = []
-        let cases = methods.filter { seen.insert($0).inserted }
-        guard !cases.isEmpty else { return nil }
+        let calls = candidate.mutationSurface.calls(passingDefaults: passingDefaults)
+        guard !calls.isEmpty else { return nil }
         return Inputs(
             typeName: candidate.typeName,
             copyMethodName: candidate.copyMethodName,
-            mutationMethods: cases,
+            mutationMethods: calls.map(\.name),
             moduleName: moduleName,
-            testable: testable
+            testable: testable,
+            defaultedCalls: calls.defaultedCalls
         )
     }
 
@@ -60,7 +64,7 @@ public enum DefensiveCopyStubEmitter {
             .map { "        case \($0)" }
             .joined(separator: "\n")
         let applyArms = inputs.mutationMethods
-            .map { "        case .\($0): target.\($0)()" }
+            .map { "        case .\($0): target.\(inputs.defaultedCalls[$0] ?? "\($0)()")" }
             .joined(separator: "\n")
         return """
         // PROTOTYPE — auto-generated DefensiveCopy verifier. DO NOT EDIT.

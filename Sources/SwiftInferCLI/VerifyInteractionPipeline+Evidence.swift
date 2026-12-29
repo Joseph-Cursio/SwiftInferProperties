@@ -131,4 +131,21 @@ extension VerifyInteractionPipeline {
         folded.detail = result.detail.map { "\($0) | \(note)" } ?? note
         return folded
     }
+
+    /// The generated program imports the module without `@testable`. A call that passes defaults to a
+    /// reducer it can't reach may run something it can, so none is built. `App.reduce` in a module `App`
+    /// may be the module's free function.
+    static func unreachableDefaultedReducer(
+        _ candidate: ReducerCandidate, moduleName: String
+    ) -> InteractionVerifyOutcomeParser.Result? {
+        // The path starts the call, as `App.Router.reduce`.
+        let start = candidate.enclosingTypeName?.filter { $0 != "`" }.prefix { $0 != "." }.description
+        guard !candidate.defaultedArguments.isEmpty,
+              !candidate.isPublicWithoutInstance || start == moduleName else { return nil }
+        return InteractionVerifyOutcomeParser.Result(
+            outcome: .architecturalCoveragePending,
+            detail: "`\(candidate.qualifiedName)` has parameters with defaults, and such a reducer is only called "
+                + "when it is a public static or free function, in a public type not named like its module"
+        )
+    }
 }

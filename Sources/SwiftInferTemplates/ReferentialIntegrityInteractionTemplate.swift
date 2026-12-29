@@ -48,7 +48,7 @@ public enum ReferentialIntegrityInteractionTemplate: InteractionTemplateFamily {
                 + "`\(witness.collectionPropertyName): "
                 + "[\(witness.elementTypeName)]` — a referential-"
                 + "integrity candidate (PRD §5.5).",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)) — "
+            "Reducer-shaped signature (\(candidate.signatureDescription)) — "
                 + "verifier asserts the selection points to an extant element "
                 + "at each action step.",
         ]

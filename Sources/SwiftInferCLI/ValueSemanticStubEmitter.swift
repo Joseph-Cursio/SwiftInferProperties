@@ -9,12 +9,13 @@ import SwiftInferCore
 ///
 /// The `ValueSemantic` conformance is *derived from discovery*: each payload-free
 /// method in the candidate's mutation surface becomes a `Mutation` case, and
-/// `apply` dispatches to it (`target.<method>()`). `makeProbe()` is `Type()`
+/// `apply` dispatches to it (`target.<method>()`), as does one whose parameters
+/// all have literal defaults (`target.<method>(strict: false)`). `makeProbe()` is `Type()`
 /// (the constructibility assumption; a zero-arg init).
 ///
 /// **Gates (`inputs(for:moduleName:)` returns nil):** a non-`Equatable`
-/// candidate (the kit harness compares with `==`) or one with no payload-free
-/// mutation method (nothing drivable). Payload-bearing mutations are deferred —
+/// candidate (the kit harness compares with `==`) or one with no mutation
+/// method to call without generating a value. Payload-bearing mutations are deferred —
 /// the value-generation slice, mirroring the MVVM / `.tca` constructible subset.
 ///
 /// Emits the same `VERIFY_*` marker contract as the algebraic / MVVM stubs
@@ -26,7 +27,7 @@ public enum ValueSemanticStubEmitter {
     public struct Inputs: Equatable, Sendable {
         /// The struct being verified (imported from `moduleName`).
         public let typeName: String
-        /// Payload-free mutation-method names → the `Mutation` alphabet.
+        /// The names of the mutation methods to call → the `Mutation` alphabet.
         public let mutationMethods: [String]
         /// The module the verifier imports the type from.
         public let moduleName: String
@@ -34,40 +35,41 @@ public enum ValueSemanticStubEmitter {
         /// conformance reaches `internal` types; plain `import` (5a
         /// self-contained mode) for `public` types.
         public let testable: Bool
+        /// The calls of the methods that take arguments, by name (`trim(to: 0)`): each passes its defaults.
+        public let defaultedCalls: [String: String]
 
         public init(
             typeName: String,
             mutationMethods: [String],
             moduleName: String,
-            testable: Bool = false
+            testable: Bool = false,
+            defaultedCalls: [String: String] = [:]
         ) {
             self.typeName = typeName
             self.mutationMethods = mutationMethods
             self.moduleName = moduleName
             self.testable = testable
+            self.defaultedCalls = defaultedCalls
         }
     }
 
     /// Build inputs from a discovered candidate, or `nil` when the candidate
-    /// isn't verify-ready (non-Equatable, or no payload-free mutation method).
+    /// isn't verify-ready (non-Equatable, or no mutation method to call).
     public static func inputs(
         for candidate: ValueSemanticCandidate,
         moduleName: String,
-        testable: Bool = false
+        testable: Bool = false,
+        passingDefaults: Bool = true
     ) -> Inputs? {
         guard candidate.equatability == .equatable else { return nil }
-        let methods = candidate.mutationSurface
-            .filter { $0.parameterCount == 0 }
-            .map(\.name)
-        // Deterministic, de-duplicated (a name can't be two Mutation cases).
-        var seen: Set<String> = []
-        let cases = methods.filter { seen.insert($0).inserted }
-        guard !cases.isEmpty else { return nil }
+        let calls = candidate.mutationSurface.calls(passingDefaults: passingDefaults)
+        guard !calls.isEmpty else { return nil }
         return Inputs(
             typeName: candidate.typeName,
-            mutationMethods: cases,
+            mutationMethods: calls.map(\.name),
             moduleName: moduleName,
-            testable: testable
+            testable: testable,
+            defaultedCalls: calls.defaultedCalls
         )
     }
 
@@ -77,7 +79,7 @@ public enum ValueSemanticStubEmitter {
             .map { "        case \($0)" }
             .joined(separator: "\n")
         let applyArms = inputs.mutationMethods
-            .map { "        case .\($0): target.\($0)()" }
+            .map { "        case .\($0): target.\(inputs.defaultedCalls[$0] ?? "\($0)()")" }
             .joined(separator: "\n")
         return """
         // PROTOTYPE — auto-generated ValueSemantic verifier. DO NOT EDIT.
@@ -123,5 +125,26 @@ public enum ValueSemanticStubEmitter {
             exit(1)
         }
         """
+    }
+}
+
+extension [MutationMethod] {
+
+    /// The methods a verifier calls, in order and once each: a name can't be two `Mutation` cases.
+    /// `passingDefaults` is whether to call the ones that take their defaults as arguments.
+    func calls(passingDefaults: Bool) -> [MutationMethod] {
+        var seen: Set<String> = []
+        return filter { method in
+            method.arguments != nil && (passingDefaults || method.parameterCount == 0)
+        }
+        .filter { seen.insert($0.name).inserted }
+    }
+
+    /// The call of each method that takes arguments, by name.
+    var defaultedCalls: [String: String] {
+        reduce(into: [:]) { result, method in
+            guard let arguments = method.arguments, !arguments.isEmpty else { return }
+            result[method.name] = "\(method.name)(\(arguments.map(\.typedText).joined(separator: ", ")))"
+        }
     }
 }

@@ -463,14 +463,14 @@ exist at the call site at all.
 | **S2** | `SwiftProjectLint` — `ContextSymbolTable` | `798b20f` — **the table written to fix S1 reproduced the bug it was fixing.** `@lint.context once` lost its contract to a single omitted default; and because `onceReach` walks call sites, one miss *truncates the chain* and every caller upstream loses reachability too |
 | **S3** | `SwiftIdempotency` — `@IdempotencyTests` | `c26b42c` — filtered on `parameters.isEmpty`, but the emitted test calls with no *arguments*. `func status(verbose: Bool = false)` was dropped, and with nothing left to emit the macro returned no extension at all: green build, both annotations present, **zero idempotency checks**. Now filters on callability, and a function that genuinely needs arguments *warns* rather than vanishing |
 | **S4** | `SwiftIdempotency` `@ExternallyIdempotent(by:)` + `SwiftProjectLint` `missingIdempotencyKey` | `c26b42c` + `a570973` — the macro checked the key label *existed*, never that a caller could not omit it; the linter's fallback then *documented* the hole. Both now reject an omittable key. **The proof that a default is always wrong:** Swift forbids a default from referring to another parameter, so a defaulted key can never derive from the operation's inputs — it is a constant (every operation collides on one key; the second is deduplicated as a replay of the first) or nondeterministic (every retry mints a fresh key and the operation runs twice) |
+| **S6** | `SwiftInferProperties` — the three `*StubEmitter.swift` | #762 (2026-12-28) — `parameterCount == 0` filtered the mutation surface, so `func normalize(strict: Bool = false)` was never tried. The stub now passes a labelled literal default (`normalize(strict: false)`), typed where the literal alone is ambiguous, so the call can't reach another `normalize`; a default that isn't a literal is still skipped |
+| **S7** | `SwiftInferProperties` — `ReducerDiscoverer` | #762 (2026-12-28) — `parameters.count == 2` dropped a reducer with a defaulted trailing parameter. Such a reducer is now found when it, or its Action, is named like one: the shape alone admitted 17 helpers and no reducer over 120 local source folders |
 
 ### Found, still open
 
 | # | where | what breaks | severity |
 |---|---|---|---|
 | **S5** | `SwiftPropertyLaws` · `MemberBlockInspector.swift:60`, `InitializerBasedDerivation.swift:72` | `InitializerParameter` records `label` + `typeName`, never `hasDefault`. So `init(id:name:logger: Logger = .shared)` is *declined* — the strategist can't generate a `Logger`, so it abandons a type that `Type(id:name:)` would have derived perfectly. Spurious `.todo`. The arity limit counts declared params too. | medium |
-| **S6** | `SwiftInferProperties` · the three `*StubEmitter.swift` | `parameterCount == 0` filters the mutation surface, but `func normalize(strict: Bool = false)` *is* callable as `x.normalize()`. Under-coverage rather than a wrong verdict. | medium-low |
-| **S7** | `SwiftInferProperties` · `ReducerDiscoverer.swift:248` | `guard parameters.count == 2` drops a reducer with a defaulted trailing param. | low |
 
 ### Clean
 

@@ -1,5 +1,5 @@
 @testable import SwiftInferCLI
-import SwiftInferCore
+@testable import SwiftInferCore
 import Testing
 
 // V1.107 (cycle-103 Finding F fix) — regression tests for the
@@ -134,5 +134,14 @@ struct DiscoverInteractionDedupeTests {
             "/tmp/x.swift:2",
             "/tmp/x.swift:4",
         ])
+    }
+
+    @Test func aReducerCalledWithDefaultsNeverDisplacesATwoParameterOne() {
+        var defaulted = candidate(location: "/tmp/a.swift:1", functionName: "handle")
+        defaulted.defaultedArguments = [DefaultArgument(label: "log", literal: "false")]
+        let exact = candidate(location: "/tmp/b.swift:1", functionName: "reduce")
+
+        #expect(Command.dedupedByStateAndAction([defaulted, exact]).map(\.functionName) == ["reduce"])
+        #expect(Command.dedupedByStateAndAction([defaulted]).map(\.functionName) == ["handle"])
     }
 }

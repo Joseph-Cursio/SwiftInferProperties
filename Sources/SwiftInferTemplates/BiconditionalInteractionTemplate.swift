@@ -40,7 +40,7 @@ public enum BiconditionalInteractionTemplate: InteractionTemplateFamily {
                 + "`\(witness.optionalPropertyName): "
                 + "\(witness.optionalTypeName)` — a biconditional candidate "
                 + "(PRD §5.6).",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)) — "
+            "Reducer-shaped signature (\(candidate.signatureDescription)) — "
                 + "verifier asserts the two projected Bools agree at each "
                 + "action step (whole-State Equatable not required).",
         ]

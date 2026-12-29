@@ -60,7 +60,7 @@ public enum DeterminismInteractionTemplate: InteractionTemplateFamily {
                 + "deterministic function."
         return [
             carrierNote,
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)); "
+            "Reducer-shaped signature (\(candidate.signatureDescription)); "
                 + "static purity label: \(candidate.purity.rawValue).",
         ]
     }

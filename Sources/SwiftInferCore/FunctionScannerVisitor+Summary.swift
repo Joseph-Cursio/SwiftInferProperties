@@ -31,7 +31,7 @@ extension FunctionScannerVisitor {
     /// `@CheckProperty(.preservesInvariant(\..))`.
     func makeSummary(from node: FunctionDeclSyntax) -> FunctionSummary {
         let name = node.name.text
-        let parameters = node.signature.parameterClause.parameters.map(makeParameter(from:))
+        let parameters = makeParameters(of: node)
         let returnTypeText = node.signature.returnClause?.type.trimmedDescription
         let effects = node.signature.effectSpecifiers
         let isThrows = effects?.throwsClause != nil
@@ -200,7 +200,14 @@ extension FunctionScannerVisitor {
         }
     }
 
-    private func makeParameter(from syntax: FunctionParameterSyntax) -> Parameter {
+    /// The defaults are read only for a call that passes nothing else and can't mean another function.
+    private func makeParameters(of node: FunctionDeclSyntax) -> [Parameter] {
+        let list = node.signature.parameterClause.parameters
+        let readsDefaults = list.allSatisfy(DefaultArgument.canWrite) && node.isPlainlyDeclared
+        return list.map { makeParameter(from: $0, readsDefault: readsDefaults) }
+    }
+
+    private func makeParameter(from syntax: FunctionParameterSyntax, readsDefault: Bool) -> Parameter {
         // Swift parameter shapes:
         //   `func f(a: Int)`       → firstName=a, secondName=nil → label=a, name=a
         //   `func f(_ a: Int)`     → firstName=_, secondName=a   → label=nil, name=a
@@ -225,7 +232,8 @@ extension FunctionScannerVisitor {
             internalName: internalName,
             typeText: typeText,
             isInout: isInout,
-            hasDefault: syntax.defaultValue != nil
+            hasDefault: syntax.defaultValue != nil,
+            defaultArgument: readsDefault ? DefaultArgument(syntax, in: enclosingTypes) : nil
         )
     }
 

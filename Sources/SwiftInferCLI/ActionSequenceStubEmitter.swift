@@ -190,7 +190,7 @@ public enum ActionSequenceStubEmitter {
             stubHeaderMarker,
             "// Reducer: \(inputs.candidate.qualifiedName)",
             "// Carrier: \(inputs.candidate.carrierKind.rawValue)",
-            "// Signature: \(inputs.candidate.signatureShape.rawValue)",
+            "// Signature: \(inputs.candidate.signatureDescription)",
         ]
         if let invariant = inputs.invariant {
             lines.append("// Invariant family: \(invariant.family.rawValue)")
@@ -332,11 +332,18 @@ public enum ActionSequenceStubEmitter {
     /// enclosing type; just `<functionName>` for free functions.
     /// M3.0 assumes static-call posture for methods — instance-method
     /// dispatch (`<Type>().<functionName>(...)`) is deferred.
+    ///
+    /// A reducer with defaulted parameters becomes a closure over the two values every call site
+    /// passes: `({ App.reduce(&$0, $1, log: false) })`.
     static func makeReducerCall(_ candidate: ReducerCandidate) -> String {
-        if let enclosing = candidate.enclosingTypeName {
-            return "\(enclosing).\(candidate.functionName)"
-        }
-        return candidate.functionName
+        let function = candidate.enclosingTypeName.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
+        guard !candidate.defaultedArguments.isEmpty else { return function }
+        let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
+        // Without its type, a ReSwift State would rather go to an overload that takes a non-optional one.
+        let second = candidate.carrierKind == .reSwift ? "$1 as \(candidate.stateTypeName)?" : "$1"
+        let values = zip([isInout ? "&$0" : "$0", second], candidate.leadingLabels).map(DefaultArgument.argument)
+        let arguments = (values + candidate.defaultedArguments.map(\.typedText)).joined(separator: ", ")
+        return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
     }
 
     /// The action-generator + (for TCA) reducer-instance setup lines,

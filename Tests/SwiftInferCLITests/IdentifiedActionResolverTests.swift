@@ -1,5 +1,5 @@
 @testable import SwiftInferCLI
-import SwiftInferCore
+@testable import SwiftInferCore
 import Testing
 
 /// Item 2 slice 3 — resolving a parent `.tca` reducer's
@@ -63,6 +63,16 @@ struct IdentifiedActionResolverTests {
     }
 
     // MARK: - resolution success
+
+    @Test("a helper called with defaults, beside the child, isn't taken for its reducer")
+    func aDefaultedHelperIsNotTheChild() {
+        let row = child("Row", idType: "UUID", cases: [ActionCaseInfo(name: "tap")])
+        let helpers = ReducerDiscoverer.discover(source: """
+        extension Row { static func reduceRow(_ s: inout RowState, _ a: Action, animated: Bool = false) {} }
+        """, file: "Row+Helpers.swift")
+        #expect(helpers.count == 1)
+        #expect(IdentifiedActionResolver.lookupChild("Row", among: helpers + [row]) == row)
+    }
 
     @Test("a UUID-id child with a payload-free case resolves the parent's rows case")
     func resolvesUUIDChild() {

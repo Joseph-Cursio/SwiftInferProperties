@@ -51,7 +51,7 @@ public enum CardinalityInteractionTemplate: InteractionTemplateFamily {
                 + "fields (\(boolCount) Bool flag\(boolCount == 1 ? "" : "s")"
                 + ", \(optionalCount) Optional "
                 + "presentation\(optionalCount == 1 ? "" : "s")): \(fieldList).",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)) — "
+            "Reducer-shaped signature (\(candidate.signatureDescription)) — "
                 + "verifier loop will assert ≤ 1 active at each action step.",
         ]
     }

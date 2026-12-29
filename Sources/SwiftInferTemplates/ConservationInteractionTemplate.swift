@@ -53,7 +53,7 @@ public enum ConservationInteractionTemplate: InteractionTemplateFamily {
                 + "`\(witness.collectionPropertyName): "
                 + "[\(witness.elementTypeName)]` — a count-shaped "
                 + "conservation candidate (PRD §5.2).",
-            "Reducer-shaped signature (\(candidate.signatureShape.rawValue)).",
+            "Reducer-shaped signature (\(candidate.signatureDescription)).",
         ]
     }
 

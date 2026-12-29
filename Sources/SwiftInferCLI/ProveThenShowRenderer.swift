@@ -92,10 +92,13 @@ enum ProveThenShowRenderer {
             outcome: entry.result.outcome,
             sortKey: "\(suggestion.family.rawValue)\u{1}\(suggestion.reducerQualifiedName)",
             label: "\(suggestion.family.rawValue)  \(suggestion.reducerQualifiedName)",
-            counterexample: entry.result.failingSequenceIndex.map { "failing action-sequence #\($0)" },
+            counterexample: entry.result.failingSequenceIndex.map { index in
+                ["failing action-sequence #\(index)", entry.result.coverage?.defaultsNote]
+                    .compactMap(\.self).joined(separator: ", ")
+            },
             detail: oneLine(entry.result.detail),
             tier: suggestion.tier,
-            coverage: entry.result.excludedActionCount == 0 ? .full : .partial,
+            coverage: entry.result.coverage?.leftOutActions == false ? .full : .partial,
             // The interaction surface's soundness clause, and the reason it can have one:
             // `TrapOrigin` already separates "the check fired" from "the subject fell
             // over", so an artifact never reaches a section headed "read these first".
