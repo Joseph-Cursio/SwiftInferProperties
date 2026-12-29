@@ -1,10 +1,32 @@
 # What is actually inside `PurityVerdict.refuted`?
 
-> **Status:** `measured` · **As of:** 2026-10-06
+> **Status:** `measured` · **As of:** 2026-12-29
 
-> ⚠ **Re-taken 2026-10-06 with construction facts wired in — read this block first.** (head `c432f691` · SEI `f2ea8d6` · before = main `67f77e54`, same pin)
+> **Current reading: 255 witness / 128 ignorance of 383, so 33.4% ignorance** (`main` at
+> `2b4b7d35`, SEI `6062c13`, construction facts on; 4,118 functions: 3,688 / 47 / 383). All 128 are
+> actionable and `noBody` is still 0.
 >
-> **Current reading: 223 witness / 118 ignorance of 341** — ignorance 35%, all of it actionable,
+> **Nothing asserts the share any more: `ignoranceIsNotARoundingError` was retired on 2026-12-29,
+> while it still passed.** It required ignorance to stay above a third, and 128 of 383 passed by one
+> function. The bound was not lowered. It was removed because its failure decided nothing:
+>
+> - **The ranking it licensed is declined, on another ground.** Every row a ranking could free lands
+>   on `.pureButPartial`, which nothing reads. `thePartialTierHasNoConsumer` guards that, and
+>   `purity-blocking-callee-census.md` has the decline.
+> - **A third was never the falsifier.** The falsifier was *ignorance is a rounding error*. The bound
+>   was picked when the share was 45%, and nothing else used it.
+> - **It fails when the analysis improves.** PRs #825 and #831 took the split from 132 of 381 to 128
+>   of 383 with no SEI change. Six `discover` functions now construct `DeclaredNames`, which reads
+>   files, so they gained a true witness. Two new functions joined the ignorance half.
+> - **The share can fall while the population grows.** It was 118 of 341 on 2026-10-06, so there are
+>   ten more rankable rows now, at a smaller share.
+>
+> `make batch2` still prints the counts, and now the share. **Re-take it by hand before Family A of
+> `docs/plans/declaration-claims-plan.md` ships**: that plan is the one place that still asks for it.
+
+> ⚠ **Re-taken 2026-10-06 with construction facts wired in.** *(Superseded by the block above.)* (head `c432f691` · SEI `f2ea8d6` · before = main `67f77e54`, same pin)
+>
+> **Reading on that date: 223 witness / 118 ignorance of 341** — ignorance 35%, all of it actionable,
 > `noBody` still 0. **The rankable ceiling is 118.** The taxonomy gains **`construction`**
 > [witness]: constructing a type whose construction runs a refuter (SEI `ConstructionFacts`). It
 > is **consulted, not re-derived** — SEI's first witness — so its tally (**2**) is a **lower
@@ -147,9 +169,8 @@ rather than closing them.
 **It is no longer the majority.** What survives is the weaker claim: ignorance is
 45% of the bucket, all of it actionable, and that is still not a rounding error.
 What does *not* survive is *most of the bucket is unread*, which is the stronger
-sentence items 31–33 were sold on. `ignoranceIsNotARoundingError` carries the
-surviving claim; the assertion was re-argued in its doc comment rather than
-quietly relaxed.
+sentence items 31–33 were sold on. `ignoranceIsNotARoundingError` carried the
+surviving claim until it was retired on 2026-12-29 (see the top of this document).
 
 ### By cause
 
@@ -408,7 +429,7 @@ make batch2          # or: swift test --filter PurityRefutationCensusMeasuredTes
 ```
 
 The suite prints the full census; the assertions pin the *direction* of each
-finding rather than its integer, because the corpus is this repo and grows every
+finding rather than its integer (except the ignorance share, which is only printed), because the corpus is this repo and grows every
 commit. The integers above belong to tree `d6285dff` and should be re-taken, not
 extrapolated.
 

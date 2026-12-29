@@ -315,8 +315,8 @@ So the item 29 bucket goes 284 → 299 while its *rankable* population goes
 **152 → 135**, and the split flips from 152-ignorance / 132-witness to
 135-ignorance / **164-witness**. Item 29's headline — *ignorance is the majority*
 — was true when measured and is not true now. `ignoranceIsNotARoundingError`
-carries the weaker claim that survives, and the reasoning for the change is in
-its doc comment rather than in a silently relaxed bound.
+carried the weaker claim that survived until it was retired on 2026-12-29;
+`purity-refuted-bucket-census.md` has the reasoning.
 
 **The transferable lesson is item 32's, a fourth time**: a bucket's size is not
 its leverage, and every refuter added *anywhere* shrinks it again. A leverage

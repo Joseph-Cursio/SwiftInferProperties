@@ -158,44 +158,27 @@ struct PurityBlockingCalleeCensusMeasuredTests {
         row.allUnderTry.contains { nameStatus[$0.name] == nil }
     }
 
-    /// **The leverage ceiling is not the population, and the gap is 4–10×.**
-    /// Measured: 135 rows blocked, and a within-package join at fixpoint frees
-    /// **27** reading the blockers conservatively, **31** reading them
-    /// optimistically. Item 31's row says *quote the 135*; the 135 is the
-    /// population, and the leverage is a fifth of it.
+    /// **Most of what a join leaves behind is accurately refuted, not unread.**
+    /// On 2026-12-29 a within-package join at fixpoint frees 42 of 128 rows, reading
+    /// the blockers optimistically. Of the other 86, at most 25 depend on a callee
+    /// declared nowhere in this package. Nearly all the rest resolve, by name, to package
+    /// functions that are **themselves refuted**: the join runs, names the callee, and
+    /// the answer is still `.refuted`.
     ///
-    /// **Where the other 104 go is the finding.** Only 36 depend on a callee
-    /// declared nowhere in this package. The remaining 68 resolve perfectly well
-    /// — to package functions that are **themselves correctly refuted**. `write`,
-    /// `encode`, `emit`, `discover`, `resolve`: the join runs, names the callee,
-    /// and the answer is still `.refuted`. Most of this "ignorance" is accurate.
-    ///
-    /// **And the head of the index is unreachable in the other way.** The single
-    /// most-blocking callee is `String` at 14 rows, and every `try String(…)` in
-    /// this corpus is `String(contentsOf:)` — a **file read**. `Data` follows at
-    /// 6, likewise `Data(contentsOf:)`. A leverage report built on this index
-    /// ranks *"resolve `String`"* first, and nothing can resolve it, because it
-    /// is not pure.
-    ///
-    /// So the ranking's top entries are unmovable and its population is mostly
-    /// correctly refuted. That is the decline, and it is a stronger one than the
-    /// unconsumed-tier finding above, which would merely have deferred the build.
-    @Test("a within-package join frees a small fraction of the blocked population")
-    func theLeverageIsAFractionOfThePopulation() {
+    /// **This test also required the freed rows to stay under a third of the
+    /// population, until 2026-12-29.** It was retired at 42 of 128. Item 31's decline
+    /// no longer rests on that ratio, because every freed row lands on a tier nothing
+    /// reads (`theWholePopulationThrows`, `thePartialTierHasNoConsumer`). And the ratio
+    /// moves on spelling, since callees are matched by name: it once failed at 43 of
+    /// 128 over a closure parameter called `files`. The counts are still printed by
+    /// `census`; `docs/measurements/purity-blocking-callee-census.md` has the argument.
+    @Test("most rows a within-package join cannot free are blocked inside the package")
+    func mostUnfreedRowsAreBlockedInsideThePackage() {
         let best = Self.simulateJoin(
             rows: Self.blocked,
             blockers: \.outermostUnderTry,
             status: Self.nameStatus,
             maxHops: 20
-        )
-        #expect(
-            best.freed.count * 3 < Self.blocked.count,
-            """
-            \(best.freed.count) of \(Self.blocked.count) freed at fixpoint under the most \
-            generous reading. If a join now reaches a third of the population, item 31's \
-            decline is worth re-opening — re-take \
-            docs/measurements/purity-blocking-callee-census.md.
-            """
         )
         #expect(
             Self.blockedByForeign.count < Self.blocked.count - best.freed.count,

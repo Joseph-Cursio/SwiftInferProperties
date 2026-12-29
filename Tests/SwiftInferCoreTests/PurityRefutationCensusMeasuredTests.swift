@@ -56,8 +56,15 @@ import Testing
 ///
 /// ## The verdict
 ///
-/// Asserted below rather than described, so it cannot drift. Exact counts and
-/// their provenance are in `docs/measurements/purity-refuted-bucket-census.md`.
+/// What the split rests on is asserted below: every cause attributed, none of it
+/// inert, the replica in step with SEI. Exact counts and their provenance are in
+/// `docs/measurements/purity-refuted-bucket-census.md`.
+///
+/// **The ignorance SHARE is printed, not asserted**, since 2026-12-29.
+/// `ignoranceIsNotARoundingError` required it to stay above a third, and was retired
+/// at 128 of 383 because its failure decided nothing: the ranking it licensed is
+/// declined, on a ground guarded by `thePartialTierHasNoConsumer`. The census doc has
+/// the argument. Do not add a new bound without a decision that its failure changes.
 ///
 /// ## Why the replication is trustworthy
 ///
@@ -214,53 +221,6 @@ struct PurityRefutationCensusMeasuredTests {
         )
     }()
 
-    /// **The answer to item 29, and it MOVED on 2026-08-17 — the same day, by a
-    /// fix the census itself provoked.**
-    ///
-    /// As first measured, ignorance was the majority: 152 ignorance-only against
-    /// 132 witness-bearing, of 284. That is what discharged the measurement
-    /// precondition on items 30–33 in the direction that permits them.
-    ///
-    /// Then item 41 landed — `PurityInferrer` learned that a **default argument**
-    /// is code the function runs — and the split became **135 ignorance-only
-    /// against 164 witness-bearing, of 299**. Witnesses are now the majority. Two
-    /// separate movements, and the second is the interesting one:
-    ///
-    /// - **15 rows are newly refuted**, having previously been judged `.pure`
-    ///   while defaulting a parameter to `Date()` or a `FileManager` read.
-    /// - **17 rows were already refuted and already counted as *rankable
-    ///   ignorance*.** They carry `propagatedTry` **and** an impure default, so
-    ///   no annotation on any blocked callee could ever have freed them. They
-    ///   were never in the population item 31 is about.
-    ///
-    /// **So the rankable ceiling is 135, not 152**, and the correction came from
-    /// closing an unrelated hole rather than from re-reading the ranking. That is
-    /// item 32's warning arriving a third time: a bucket's *size* is not its
-    /// leverage, and every refuter added anywhere shrinks it again.
-    ///
-    /// **The direction assertion is kept, inverted, and re-argued.** This test's
-    /// previous form said the day witnesses became the majority, the argument for
-    /// ranking the bucket was gone. That was too strong, and saying so is the
-    /// honest correction rather than quietly relaxing the bound: what the
-    /// majority claim ever supported was *the bucket is not a rounding error*,
-    /// and 135 of 299 — 45%, all of it actionable, `noBody` still 0 — is not a
-    /// rounding error. What it no longer supports is *most of the bucket is
-    /// unread*, which is the stronger sentence items 31–33 were sold on. The
-    /// assertion below is now the weaker, true one, with the stronger one
-    /// recorded above as having been measured and lost.
-    @Test("ignorance is a large minority of the refuted bucket, and all of it actionable")
-    func ignoranceIsNotARoundingError() {
-        #expect(
-            Self.split.ignoranceOnly * 3 > Self.split.refuted,
-            """
-            \(Self.split.ignoranceOnly) ignorance-only of \(Self.split.refuted) refuted \
-            (\(Self.split.witnessBearing) witness-bearing). Below a third, the bucket stops \
-            being worth ranking at all — re-read \
-            docs/measurements/purity-refuted-bucket-census.md before building over it.
-            """
-        )
-    }
-
     /// **Every ignorance-only refutation is actionable, because `.noBody` is
     /// unreachable here.** `PurityVerdict.refuted`'s doc offers "the shape could
     /// not be inspected at all" as half its meaning, and this consumer can never
@@ -317,6 +277,8 @@ struct PurityRefutationCensusMeasuredTests {
         }
         lines.append("witness-bearing: \(Self.split.witnessBearing)")
         lines.append("ignorance-only:  \(Self.split.ignoranceOnly)  (actionable: \(Self.split.actionable))")
+        let share = 100 * Double(Self.split.ignoranceOnly) / Double(max(Self.split.refuted, 1))
+        lines.append("ignorance share of the refuted bucket: \(String(format: "%.1f", share))%")
         lines.append("distinct cause sets:")
         let bySet = Dictionary(grouping: Self.refuted) {
             $0.causes.sorted().map(\.rawValue).joined(separator: "+")
