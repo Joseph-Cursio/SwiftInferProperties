@@ -62,11 +62,11 @@ struct LiftedRecoveryAnnotationFallbackTests {
             backwardCallee: "decode",
             inputBindingName: "input"
         )
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:],  // empty FunctionSummary index — forces annotation tier
             setupAnnotations: ["input": "Foo"]
-        )
+        ).carrier
         #expect(typeName == "Foo")
     }
 
@@ -75,11 +75,11 @@ struct LiftedRecoveryAnnotationFallbackTests {
     @Test("Idempotence with no production-side normalize but `let doc: Doc = ...` recovers Doc")
     func idempotenceAnnotationFallback() {
         let lifted = Self.idempotenceLifted(calleeName: "normalize", inputBindingName: "doc")
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:],
             setupAnnotations: ["doc": "Doc"]
-        )
+        ).carrier
         #expect(typeName == "Doc")
     }
 
@@ -92,11 +92,11 @@ struct LiftedRecoveryAnnotationFallbackTests {
             leftArgName: "a",
             rightArgName: "b"
         )
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:],
             setupAnnotations: ["a": "Counter", "b": "Counter"]
-        )
+        ).carrier
         #expect(typeName == "Counter")
     }
 
@@ -107,11 +107,11 @@ struct LiftedRecoveryAnnotationFallbackTests {
             leftArgName: "a",
             rightArgName: "b"
         )
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:],
             setupAnnotations: ["b": "Counter"]
-        )
+        ).carrier
         #expect(typeName == "Counter")
     }
 
@@ -132,22 +132,22 @@ struct LiftedRecoveryAnnotationFallbackTests {
             containingTypeName: nil,
             bodySignals: BodySignals.empty
         )
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: ["normalize": summary],
             setupAnnotations: ["doc": "TypeFromAnnotation"]
-        )
+        ).carrier
         #expect(typeName == "TypeFromSummary")
     }
 
     @Test("Both tiers miss → nil (the .todo<?>() path survives M4.2)")
     func bothTiersMissReturnsNil() {
         let lifted = Self.idempotenceLifted(calleeName: "normalize", inputBindingName: "doc")
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:],
             setupAnnotations: ["unrelatedBinding": "Doc"]
-        )
+        ).carrier
         #expect(typeName == nil)
     }
 
@@ -158,10 +158,10 @@ struct LiftedRecoveryAnnotationFallbackTests {
         let lifted = Self.idempotenceLifted(calleeName: "normalize", inputBindingName: "doc")
         // The default-empty setupAnnotations parameter means the M3.1
         // call shape (no annotation arg) compiles + behaves identically.
-        let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-            for: lifted,
+        let typeName = LiftedSuggestionRecovery.recover(
+            lifted,
             summariesByName: [:]
-        )
+        ).carrier
         #expect(typeName == nil)
     }
 

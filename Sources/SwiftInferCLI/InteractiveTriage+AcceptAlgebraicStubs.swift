@@ -27,7 +27,7 @@ extension InteractiveTriage {
             return identityElementStub(for: suggestion, customGenerator: customGenerator)
 
         case "inverse-pair":
-            return inversePairStub(for: suggestion)
+            return inversePairStub(for: suggestion, customGenerator: customGenerator)
 
         default:
             return nil
@@ -81,7 +81,7 @@ extension InteractiveTriage {
     /// signature `": T"`). Mirror of
     /// `WitnessExtractor.identityWitnessName(from:)` — strips the
     /// optional type prefix so the emitter receives the bare member
-    /// name and references it as `\(typeName).\(identityName)`.
+    /// name and references it on the type that declares it.
     static func identityElementStub(
         for suggestion: Suggestion,
         customGenerator: ((String) -> String?)? = nil
@@ -97,22 +97,23 @@ extension InteractiveTriage {
             return nil
         }
         let identityName = bareIdentityName(from: identityEvidence.displayName)
-        guard !identityName.isEmpty else {
-            return nil
-        }
+        guard !identityName.isEmpty else { return nil }
         let seed = SamplingSeed.derive(from: suggestion.identity)
         return LiftedTestEmitter.identityElement(
             callee: callee,
             typeName: typeName,
             identityName: identityName,
             seed: seed,
-            generator: generatorFor(typeName)
+            generator: generatorFor(typeName),
+            identityOwner: identityEvidence.qualifiedTypeName
         )
     }
 
-    /// No `customGenerator`: this arm renders its generator from the pair's own evidence rather
-    /// than resolving a parameter type, so there is nothing for the resolver to answer.
-    static func inversePairStub(for suggestion: Suggestion) -> String? {
+    static func inversePairStub(
+        for suggestion: Suggestion,
+        customGenerator: ((String) -> String?)? = nil
+    ) -> String? {
+        let generatorFor = boundGenerator(for: suggestion, customGenerator: customGenerator)
         guard suggestion.evidence.count >= 2,
               let forwardEvidence = suggestion.evidence.first,
               let reverseEvidence = suggestion.evidence.dropFirst().first,
@@ -121,7 +122,7 @@ extension InteractiveTriage {
               let arity = StubApplicationArity.forTemplate(suggestion.templateName),
               forward.accepts(applicationArity: arity),
               inverse.accepts(applicationArity: arity),
-              let forwardParam = paramType(from: forwardEvidence.signature) else {
+              let forwardParam = carrierType(for: forwardEvidence) else {
             return nil
         }
         let seed = SamplingSeed.derive(from: suggestion.identity)
@@ -130,7 +131,7 @@ extension InteractiveTriage {
             inverse: inverse,
             typeName: forwardParam,
             seed: seed,
-            generator: chooseGenerator(for: suggestion, typeName: forwardParam),
+            generator: generatorFor(forwardParam),
             equalityKind: equalityKind(forTypeText: forwardParam)
         )
     }

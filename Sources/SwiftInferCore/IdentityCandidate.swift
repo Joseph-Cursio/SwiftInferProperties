@@ -78,6 +78,14 @@ public struct IdentityCandidate: Sendable, Equatable {
     /// or `nil` for top-level static decls.
     public let containingTypeName: String?
 
+    /// The full path of the type to write before the name: `Outer.Item` for a constant of `Item`. In
+    /// `extension P where Self == T` that is `T`, because a protocol's own name can't be used there.
+    /// `nil` means *not recorded*.
+    public let qualifiedTypeName: String?
+
+    /// Mirrors `FunctionSummary.extendedTypeName`.
+    public let extendedTypeName: String?
+
     /// File-relative source location of the `let` / `var` keyword.
     public let location: SourceLocation
 
@@ -85,11 +93,15 @@ public struct IdentityCandidate: Sendable, Equatable {
         name: String,
         typeText: String,
         containingTypeName: String?,
-        location: SourceLocation
+        location: SourceLocation,
+        qualifiedTypeName: String? = nil,
+        extendedTypeName: String? = nil
     ) {
         self.name = name
         self.typeText = typeText
         self.containingTypeName = containingTypeName
+        self.qualifiedTypeName = qualifiedTypeName
+        self.extendedTypeName = extendedTypeName
         self.location = location
     }
 }

@@ -113,10 +113,10 @@ public struct Evidence: Sendable, Equatable {
     public let displayName: String
 
     /// Trimmed function signature, e.g. `"(String) -> String"`.
-    public let signature: String
+    public internal(set) var signature: String
 
     /// File-relative location of the `func` keyword.
-    public let location: SourceLocation
+    public internal(set) var location: SourceLocation
 
     /// True when this row is an instance method (has a containing type and
     /// is not `static`). Lets the verify emitter choose the
@@ -156,7 +156,7 @@ public struct Evidence: Sendable, Equatable {
     /// Defaulted to `[]` so the many hand-built `Evidence` values in tests and non-scanner call
     /// sites keep compiling; an empty list means *not recorded*, and verify falls back to the
     /// single-carrier behaviour.
-    public let parameterTypeNames: [String]
+    public internal(set) var parameterTypeNames: [String]
 
     /// Each parameter's **internal** name, in declaration order — the name the body uses, not the
     /// label a caller writes. `func wordCount(forScale scale: Int)` records `["scale"]`.
@@ -177,7 +177,7 @@ public struct Evidence: Sendable, Equatable {
     /// `FunctionSummary.qualifiedContainingTypeName`; see that doc for why the bare
     /// name is kept alongside. `nil` means *not recorded*, and verify falls back to
     /// the carrier name.
-    public let qualifiedTypeName: String?
+    public var qualifiedTypeName: String?
 
     /// Mirrors `FunctionSummary.extendedTypeName`. `nil` also means *not recorded*.
     public let extendedTypeName: String?
@@ -188,7 +188,7 @@ public struct Evidence: Sendable, Equatable {
     /// and the diagnostic (`expression is 'async' but is not marked with 'await'`) names neither
     /// the actor nor the subject. Carried so the emitter can hop rather than the reader guess.
     /// `nil` means *not recorded*, which is the behaviour every call site had before this.
-    public let globalActor: String?
+    public internal(set) var globalActor: String?
 
     /// Whether the subject spells `nonisolated` itself. Mirrors
     /// `FunctionSummary.declaresNonisolated`; see that doc for why a `nil` `globalActor` cannot
@@ -251,46 +251,31 @@ public struct Evidence: Sendable, Equatable {
     /// This row with its global actor filled in — used by the post-pass that resolves isolation
     /// inherited through a protocol, which the per-file scan cannot see.
     public func withGlobalActor(_ actor: String) -> Self {
-        Self(
-            displayName: displayName,
-            signature: signature,
-            location: location,
-            isInstanceMethod: isInstanceMethod,
-            isMutatingMethod: isMutatingMethod,
-            isNullary: isNullary,
-            returnsSelfType: returnsSelfType,
-            isComputedProperty: isComputedProperty,
-            parameterTypeNames: parameterTypeNames,
-            parameterInternalNames: parameterInternalNames,
-            qualifiedTypeName: qualifiedTypeName,
-            extendedTypeName: extendedTypeName,
-            globalActor: actor,
-            declaresNonisolated: declaresNonisolated,
-            genericParameters: genericParameters,
-            inoutParameterIndices: inoutParameterIndices
-        )
+        var copy = self
+        copy.globalActor = actor
+        return copy
     }
 
     /// This row with every type it names put through `spell`: accept writes to a file that has none of
     /// the scopes the declaration was read in.
     public func respellingTypes(_ spell: (String) -> String) -> Self {
-        Self(
-            displayName: displayName,
-            signature: spell(signature),
-            location: location,
-            isInstanceMethod: isInstanceMethod,
-            isMutatingMethod: isMutatingMethod,
-            isNullary: isNullary,
-            returnsSelfType: returnsSelfType,
-            isComputedProperty: isComputedProperty,
-            parameterTypeNames: parameterTypeNames.map(spell),
-            parameterInternalNames: parameterInternalNames,
-            qualifiedTypeName: qualifiedTypeName,
-            extendedTypeName: extendedTypeName,
-            globalActor: globalActor,
-            declaresNonisolated: declaresNonisolated,
-            genericParameters: genericParameters,
-            inoutParameterIndices: inoutParameterIndices
-        )
+        var copy = self
+        copy.signature = spell(signature)
+        copy.parameterTypeNames = parameterTypeNames.map(spell)
+        return copy
+    }
+
+    /// This row with another signature, such as one that also names a key path.
+    public func withSignature(_ signature: String) -> Self {
+        var copy = self
+        copy.signature = signature
+        return copy
+    }
+
+    /// This row for a law that was found somewhere else than at the function's declaration.
+    public func found(at location: SourceLocation) -> Self {
+        var copy = self
+        copy.location = location
+        return copy
     }
 }

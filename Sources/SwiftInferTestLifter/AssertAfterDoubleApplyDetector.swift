@@ -17,14 +17,19 @@ public struct DetectedIdempotence: Equatable, Sendable {
 
     public let assertionLocation: SwiftInferCore.SourceLocation
 
+    /// How the test wrote the call. `nil` means *not recorded*.
+    public let call: WrittenCall?
+
     public init(
         calleeName: String,
         inputBindingName: String,
-        assertionLocation: SwiftInferCore.SourceLocation
+        assertionLocation: SwiftInferCore.SourceLocation,
+        call: WrittenCall? = nil
     ) {
         self.calleeName = calleeName
         self.inputBindingName = inputBindingName
         self.assertionLocation = assertionLocation
+        self.call = call
     }
 }
 
@@ -146,7 +151,8 @@ public enum AssertAfterDoubleApplyDetector {
         return DetectedIdempotence(
             calleeName: outerName,
             inputBindingName: innerInput.baseName.text,
-            assertionLocation: location
+            assertionLocation: location,
+            call: WrittenCall(outerCall)
         )
     }
 }

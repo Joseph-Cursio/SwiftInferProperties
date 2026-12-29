@@ -15,8 +15,9 @@ import SwiftSyntax
 /// **Per-binding recovery rules:**
 /// - `let x: T = expr` → `x → T` (read T from the type annotation)
 /// - `let x = T(arg: 42)` → `x → T` (read T from the called
-///   expression's identifier when it looks like a type — UpperCamelCase
-///   first letter, the conventional Swift rule)
+///   expression when it looks like a type — UpperCamelCase
+///   first letter, the conventional Swift rule), and so for
+///   `let x = Outer.T(arg: 42)` and `Outer.T.init(arg: 42)`
 /// - `let x = makeThing()` → NOT recovered (the called expression's
 ///   name is lowercase, so it's a function call whose return type
 ///   lives in the function's signature — a FunctionSummary-side
@@ -52,6 +53,22 @@ public enum SetupRegionTypeAnnotationScanner {
         return result
     }
 
+    /// `[bindingName: typeName]` for the bindings to a literal: `String` for `let x = "a"`. They are kept apart
+    /// from `annotations(in:)`, whose types a law is written over.
+    static func literalTypes(in slice: SlicedTestBody) -> [String: String] {
+        var result: [String: String] = [:]
+        for item in slice.setup + slice.propertyRegion {
+            guard case .decl(let decl) = item.item, let bindings = decl.as(VariableDeclSyntax.self)?.bindings else {
+                continue
+            }
+            for binding in bindings where binding.typeAnnotation == nil {
+                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { continue }
+                result[name] = binding.initializer?.value.literalTypeText
+            }
+        }
+        return result
+    }
+
     private struct Recovered {
         let bindingName: String
         let typeName: String
@@ -71,7 +88,7 @@ public enum SetupRegionTypeAnnotationScanner {
         if let annotation = firstBinding.typeAnnotation {
             return Recovered(
                 bindingName: bindingName,
-                typeName: annotation.type.trimmedDescription
+                typeName: annotation.type.namingTypes(item.typeName(for:))
             )
         }
         // Tier 2: bare-constructor `let x = T(...)` / `let x = T()`.
@@ -79,35 +96,32 @@ public enum SetupRegionTypeAnnotationScanner {
         // looks like a type per the Swift naming convention
         // (UpperCamelCase first letter).
         if let initializer = firstBinding.initializer?.value,
-           let typeName = constructorTypeName(of: initializer) {
+           let typeName = initializer.constructedTypeText {
             return Recovered(bindingName: bindingName, typeName: typeName)
         }
         return nil
     }
+}
 
-    /// Returns the type name when `expr` is a `T(...)` or `T()` call
-    /// whose called expression is a bare type-shaped identifier.
-    /// Other call shapes (`a.f()`, `Module.T()`, `f()`) return `nil`.
-    private static func constructorTypeName(of expr: ExprSyntax) -> String? {
-        guard let call = expr.as(FunctionCallExprSyntax.self),
-              let ref = call.calledExpression.as(DeclReferenceExprSyntax.self) else {
-            return nil
-        }
-        let name = ref.baseName.text
-        guard isTypeShapedIdentifier(name) else {
-            return nil
-        }
-        return name
-    }
+private extension ExprSyntax {
 
-    /// UpperCamelCase first-letter check. `Doc` → true; `doc` → false;
-    /// `_Doc` → false (non-letter first char); empty → false. Matches
-    /// Swift's nominal-type naming convention without doing semantic
-    /// resolution.
-    private static func isTypeShapedIdentifier(_ name: String) -> Bool {
-        guard let first = name.first else {
-            return false
+    /// The type that Swift gives a literal when nothing else says one. What it holds doesn't matter.
+    var literalTypeText: String? {
+        if let negative = self.as(PrefixOperatorExprSyntax.self) { return negative.expression.literalTypeText }
+        // `1...3` and `x as Shape`, whose operators aren't worked out yet.
+        if let elements = self.as(SequenceExprSyntax.self)?.elements, elements.count == 3,
+           let operation = elements.dropFirst().first, let last = elements.last {
+            if operation.is(UnresolvedAsExprSyntax.self) { return last.trimmedDescription }
+            return ["...": "ClosedRange", "..<": "Range"][operation.trimmedDescription]
         }
-        return first.isLetter && first.isUppercase
+        return switch kind {
+        case .stringLiteralExpr: "String"
+        case .integerLiteralExpr: "Int"
+        case .floatLiteralExpr: "Double"
+        case .booleanLiteralExpr: "Bool"
+        case .arrayExpr: "Array"
+        case .dictionaryExpr: "Dictionary"
+        default: nil
+        }
     }
 }

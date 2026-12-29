@@ -1,10 +1,8 @@
-import SwiftInferCore
-
 extension FunctionSummary {
     /// Human-facing call shape with parameter labels, e.g. `normalize(_:)`.
     ///
     /// Used to build the `displayName` of an `Evidence` row.
-    var inferenceDisplayName: String {
+    package var inferenceDisplayName: String {
         let labels = parameters.map { ($0.label ?? "_") + ":" }.joined()
         return "\(name)(\(labels))"
     }
@@ -14,7 +12,7 @@ extension FunctionSummary {
     /// Used to build the `signature` of an `Evidence` row. (The invariant-
     /// preservation template appends a ` preserving <keyPath>` suffix and so
     /// keeps its own variant.)
-    var inferenceSignature: String {
+    package var inferenceSignature: String {
         let paramTypes = parameters.map(\.typeText).joined(separator: ", ")
         var sig = "(\(paramTypes))"
         if isAsync {
@@ -70,5 +68,12 @@ extension FunctionSummary {
             text.prefix { $0 != "<" }
         }
         return baseName(returnTypeText) == baseName(containingTypeName)
+    }
+
+    /// A copy that takes `parameters` only, for a call that leaves the others at their default values.
+    package func withParameters(_ parameters: [Parameter]) -> Self {
+        var copy = self
+        copy.parameters = parameters
+        return copy
     }
 }

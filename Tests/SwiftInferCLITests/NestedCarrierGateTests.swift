@@ -214,9 +214,10 @@ struct NestedCarrierGateTests {
         #expect(accepted.text.matches(of: /: Self\b|Self\.gen/).isEmpty, "\(accepted)")
     }
 
-    /// A test for a method without parameters is written over its receiver, which no gate judges: the scan
-    /// misses an extension that names the type through an alias or its module.
-    @Test("a conformance the scan can't place costs no test", arguments: [
+    /// An extension can name the type through its module, and the type may be another module's.
+    @Test("a conformance written elsewhere costs no test", arguments: [
+        "public struct Item { public static func merge(_ a: Item, _ b: Item) -> Item { a }; "
+            + "public func normalized() -> Item { self } }; extension Demo.Item: Equatable {}",
         "public struct Item { public func normalized() -> Item { self } }; extension Demo.Item: Equatable {}",
         "extension URL { static func gen() -> Int { 0 }; public func normalized() -> URL { self } }",
     ])

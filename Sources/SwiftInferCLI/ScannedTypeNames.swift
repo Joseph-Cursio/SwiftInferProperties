@@ -1,4 +1,5 @@
 import SwiftInferCore
+import SwiftInferTestLifter
 
 /// The names the scanned declarations give their types, read the way Swift reads them, and what each type
 /// conforms to under its full name.
@@ -53,21 +54,29 @@ struct ScannedTypeNames {
     /// Full names only, so `Theme.Duration` doesn't change what `Duration` means at file scope.
     private(set) var aliases: [String: String] = [:]
     private var genericParameters: [String: Set<String>] = [:]
+    private var protocols: Set<String> = []
+    /// The scanned modules, whose names can stand in front of a type's.
+    private let modules: Set<String>
     /// What the declaration and the extensions of each type list after the colon.
     private var clauses: [String: Set<String>] = [:]
 
     init() {
         // Nothing scanned: every name keeps its spelling.
+        modules = []
     }
 
-    /// - Parameter aliases: `ScannedCorpus.qualifiedAliases`.
-    init(typeDecls everyDecl: [TypeDecl], aliases: [String: String] = [:]) {
+    /// - Parameters:
+    ///   - aliases: `ScannedCorpus.qualifiedAliases`.
+    ///   - modules: the modules that the declarations are in. `Vendor.Item` is not the scan's own `Item`.
+    init(typeDecls everyDecl: [TypeDecl], aliases: [String: String] = [:], modules: Set<String> = []) {
         self.aliases = aliases
+        self.modules = modules
         // `Feed.Entry`, declared in an accessor of `Feed`, would stand for a type that doesn't exist.
         let typeDecls = everyDecl.filter { !$0.isInsideCode }
         var visible: Set<String> = []
         for decl in typeDecls where decl.kind != .extension {
             declared.insert(decl.qualifiedName)
+            if decl.kind == .protocol { protocols.insert(decl.qualifiedName) }
             if !decl.isFilePrivate { visible.insert(decl.qualifiedName) }
             filesSeeing[decl.qualifiedName, default: []].insert(decl.location.file)
             genericParameters[decl.qualifiedName] = Set(decl.genericParameters.map(\.name))
@@ -91,6 +100,13 @@ struct ScannedTypeNames {
     /// anything.
     func isDeclared(_ name: String) -> Bool {
         declared.contains(name)
+    }
+
+    /// Whether a test file can write `name` in front of a static member. A protocol has none to offer, and the
+    /// arguments of a generic type, or of one around it, can't be told from the member.
+    func canStandBeforeMember(_ name: String) -> Bool {
+        guard declared.contains(name), !protocols.contains(name) else { return false }
+        return sequence(first: name, next: Self.parent).allSatisfy { genericParameters[$0]?.isEmpty != false }
     }
 
     private func isDeclared(_ name: String, seenFrom file: String?) -> Bool {
@@ -142,6 +158,19 @@ struct ScannedTypeNames {
     /// A tuple's label is not a type, and neither is an attribute.
     func spelled(_ text: String, in scope: Scope) -> String {
         spelled(text, in: scope, depth: 0)
+    }
+
+    /// `text` with every type named in full, and by its own name where an alias or a module's name is written.
+    /// For telling whether two texts mean one type; a test file can do with less.
+    func fullName(of text: String, in scope: Scope) -> String {
+        var result = ""
+        var rest = spelled(text, in: scope)[...]
+        while let character = rest.first {
+            let word = rest.prefix(while: Self.isNamePart)
+            result += word.isEmpty ? String(character) : canonical(String(word))
+            rest = rest.dropFirst(max(1, word.count))
+        }
+        return result
     }
 
     private func spelled(_ text: String, in scope: Scope, depth: Int) -> String {
@@ -196,12 +225,19 @@ struct ScannedTypeNames {
             // `Current.Trip`, where `Current` is an alias of `SchemaV2`.
             guard let owner = Self.parent(of: bare) else { return bare }
             let target = canonical(owner, depth: depth + 1) + bare.dropFirst(owner.count)
-            return declared.contains(target) ? target : bare
+            return declared.contains(target) ? target : withoutModule(bare)
         }
         // The target of `Outer.Other` is read inside `Outer`.
         let written = spelled(underlying, in: Scope(owner: Self.parent(of: bare)), depth: depth + 1)
         let target = canonical(written, depth: depth + 1)
         return declared.contains(target) ? target : bare
+    }
+
+    /// `Item` for `Demo.Item`, when `Demo` is a scanned module.
+    private func withoutModule(_ name: String) -> String {
+        let first = String(name.prefix { $0 != "." })
+        let rest = String(name.dropFirst(first.count + 1))
+        return modules.contains(first) && declared.contains(rest) ? rest : name
     }
 
     private static func parent(of qualifiedName: String) -> String? {
@@ -219,5 +255,19 @@ struct ScannedTypeNames {
             let last = part.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? String(part)
             return last.hasPrefix("Swift.") ? String(last.dropFirst("Swift.".count)) : last
         }
+    }
+}
+
+extension ScannedCallees.Types {
+
+    init(_ names: ScannedTypeNames) {
+        self.init(
+            fullName: { text, function in
+                let scope = function.map { ScannedTypeNames.Scope(of: $0.inferenceEvidence) }
+                return names.fullName(of: text, in: scope ?? ScannedTypeNames.Scope(owner: nil))
+            },
+            isDeclared: { names.isDeclared($0) },
+            inherits: { names.conformance(of: $0, to: [$1], unrelated: []) == .conforms }
+        )
     }
 }

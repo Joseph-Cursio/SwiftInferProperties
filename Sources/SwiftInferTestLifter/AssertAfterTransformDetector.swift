@@ -22,22 +22,30 @@ public struct DetectedRoundTrip: Equatable, Sendable {
     /// The intermediate-bound recovered name — `let recovered = ...`.
     /// `nil` when the collapsed shape is detected (the assertion calls
     /// the backward function inline, no `let recovered` binding exists).
-    public let recoveredBindingName: String?
+    public internal(set) var recoveredBindingName: String?
 
     public let assertionLocation: SwiftInferCore.SourceLocation
+
+    /// How the test wrote the two calls. `nil` means *not recorded*.
+    public let forwardCall: WrittenCall?
+    public let backwardCall: WrittenCall?
 
     public init(
         forwardCallee: String,
         backwardCallee: String,
         inputBindingName: String,
         recoveredBindingName: String?,
-        assertionLocation: SwiftInferCore.SourceLocation
+        assertionLocation: SwiftInferCore.SourceLocation,
+        forwardCall: WrittenCall? = nil,
+        backwardCall: WrittenCall? = nil
     ) {
         self.forwardCallee = forwardCallee
         self.backwardCallee = backwardCallee
         self.inputBindingName = inputBindingName
         self.recoveredBindingName = recoveredBindingName
         self.assertionLocation = assertionLocation
+        self.forwardCall = forwardCall
+        self.backwardCall = backwardCall
     }
 }
 
@@ -161,7 +169,9 @@ public enum AssertAfterTransformDetector {
             backwardCallee: backwardName,
             inputBindingName: inputText,
             recoveredBindingName: nil,
-            assertionLocation: location
+            assertionLocation: location,
+            forwardCall: WrittenCall(innerCall),
+            backwardCall: WrittenCall(outerCall)
         )
     }
 
@@ -171,15 +181,10 @@ public enum AssertAfterTransformDetector {
         _ found: DetectedRoundTrip
     ) -> DetectedRoundTrip {
         guard let operands = assertion?.equatedOperands else { return found }
-        let recovered = [operands.lhs, operands.rhs]
+        var named = found
+        named.recoveredBindingName = [operands.lhs, operands.rhs]
             .compactMap { $0.as(DeclReferenceExprSyntax.self)?.baseName.text }
             .first { $0 != found.inputBindingName }
-        return DetectedRoundTrip(
-            forwardCallee: found.forwardCallee,
-            backwardCallee: found.backwardCallee,
-            inputBindingName: found.inputBindingName,
-            recoveredBindingName: recovered,
-            assertionLocation: found.assertionLocation
-        )
+        return named
     }
 }

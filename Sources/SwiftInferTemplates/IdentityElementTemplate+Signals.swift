@@ -141,12 +141,7 @@ extension IdentityElementTemplate {
     // MARK: - Suggestion construction
 
     static func makeEvidence(operation summary: FunctionSummary) -> Evidence {
-        Evidence(
-            displayName: summary.inferenceDisplayName,
-            signature: summary.inferenceSignature,
-            location: summary.location,
-            genericParameters: summary.genericParameters
-        )
+        summary.inferenceEvidence
     }
 
     static func makeEvidence(identity candidate: IdentityCandidate) -> Evidence {
@@ -159,7 +154,9 @@ extension IdentityElementTemplate {
         return Evidence(
             displayName: displayName,
             signature: ": \(candidate.typeText)",
-            location: candidate.location
+            location: candidate.location,
+            qualifiedTypeName: candidate.qualifiedTypeName,
+            extendedTypeName: candidate.extendedTypeName
         )
     }
 

@@ -19,6 +19,12 @@ extension InteractiveTriage {
             let scope = ScannedTypeNames.Scope(of: evidence)
             return evidence.respellingTypes { typeNames.spelled($0, in: scope) }
         }
+        // Such a constant is written on the type that it is an identity for: `Item.empty` finds a member of a
+        // protocol that `Item` conforms to.
+        if suggestion.templateName == "identity-element", let constant = spelled.evidence.indices.dropFirst().first,
+           let owner = spelled.evidence[constant].qualifiedTypeName, !typeNames.canStandBeforeMember(owner) {
+            spelled.evidence[constant].qualifiedTypeName = nil
+        }
         if let first = suggestion.evidence.first {
             spelled.carrierTypeName = suggestion.carrierTypeName.map {
                 typeNames.spelled($0, in: ScannedTypeNames.Scope(of: first))

@@ -24,16 +24,21 @@ public struct DetectedCommutativity: Equatable, Sendable {
 
     public let assertionLocation: SwiftInferCore.SourceLocation
 
+    /// How the test wrote the call. `nil` means *not recorded*.
+    public let call: WrittenCall?
+
     public init(
         calleeName: String,
         leftArgName: String,
         rightArgName: String,
-        assertionLocation: SwiftInferCore.SourceLocation
+        assertionLocation: SwiftInferCore.SourceLocation,
+        call: WrittenCall? = nil
     ) {
         self.calleeName = calleeName
         self.leftArgName = leftArgName
         self.rightArgName = rightArgName
         self.assertionLocation = assertionLocation
+        self.call = call
     }
 }
 
@@ -156,7 +161,8 @@ public enum AssertSymmetryDetector {
             calleeName: lhsPair.calleeName,
             leftArgName: lhsPair.leftArgName,
             rightArgName: lhsPair.rightArgName,
-            assertionLocation: location
+            assertionLocation: location,
+            call: WrittenCall(lhs)
         )
     }
 

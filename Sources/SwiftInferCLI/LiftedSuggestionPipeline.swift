@@ -85,9 +85,11 @@ public enum LiftedSuggestionPipeline {
         summaries: [FunctionSummary],
         typeDecls: [TypeDecl],
         setupAnnotationsByOrigin: [LiftedOrigin: [String: String]] = [:],
+        literalTypesByOrigin: [LiftedOrigin: [String: String]] = [:],
         constructionRecord: ConstructionRecord = ConstructionRecord(entries: []),
         domainCallSitesByConsumer: [String: [DomainCallSite]] = [:],
-        equivalenceClassCandidates: [PartitionCandidate] = []
+        equivalenceClassCandidates: [PartitionCandidate] = [],
+        callees: ScannedCallees? = nil
     ) -> [Suggestion] {
         let summariesByName = LiftedSuggestionRecovery.summariesByName(summaries)
         // M16.2 — fold consumer-producer chain advisories alongside
@@ -110,7 +112,9 @@ public enum LiftedSuggestionPipeline {
         let pairs = pairLiftedWithRecoveredSuggestions(
             liftedWithAdvisories,
             summariesByName: summariesByName,
-            setupAnnotationsByOrigin: setupAnnotationsByOrigin
+            setupAnnotationsByOrigin: setupAnnotationsByOrigin,
+            literalTypesByOrigin: literalTypesByOrigin,
+            callees: callees ?? ScannedCallees(summaries)
         )
         let surviving = pairs.filter { !suppressionKeys.contains($0.suggestion.crossValidationKey) }
         guard !surviving.isEmpty else {
@@ -119,11 +123,10 @@ public enum LiftedSuggestionPipeline {
         let shapesByName = Dictionary(
             uniqueKeysWithValues: TypeShapeBuilder.shapes(from: typeDecls).map { ($0.name, $0) }
         )
-        let generatorTypeByIdentity = buildGeneratorTypeIndex(
-            from: surviving,
-            summariesByName: summariesByName,
-            setupAnnotationsByOrigin: setupAnnotationsByOrigin
-        )
+        // The carrier of a promoted law is the type that recovery found.
+        let generatorTypeByIdentity = Dictionary(
+            surviving.compactMap { pair in pair.suggestion.carrier.map { (pair.suggestion.identity, $0) } }
+        ) { $1 }
         let withStrategistGenerators = GeneratorSelection.apply(
             to: surviving.map(\.suggestion),
             generatorTypeByIdentity: generatorTypeByIdentity,
@@ -188,13 +191,13 @@ public enum LiftedSuggestionPipeline {
         return lifted + equivalenceClassLifted + chainLifted
     }
 
-    /// Pair each lifted with its promoted Suggestion so we can build
-    /// the `SuggestionIdentity → typeName` index for GeneratorSelection
-    /// without parsing the synthetic evidence signature back out.
+    /// Pair each lifted with its promoted Suggestion.
     private static func pairLiftedWithRecoveredSuggestions(
         _ lifted: [LiftedSuggestion],
         summariesByName: [String: FunctionSummary],
-        setupAnnotationsByOrigin: [LiftedOrigin: [String: String]]
+        setupAnnotationsByOrigin: [LiftedOrigin: [String: String]],
+        literalTypesByOrigin: [LiftedOrigin: [String: String]],
+        callees: ScannedCallees
     ) -> [LiftedPair] {
         lifted.map { liftedItem in
             let annotations = liftedItem.origin.flatMap { setupAnnotationsByOrigin[$0] } ?? [:]
@@ -203,29 +206,12 @@ public enum LiftedSuggestionPipeline {
                 LiftedSuggestionRecovery.recover(
                     liftedItem,
                     summariesByName: summariesByName,
-                    setupAnnotations: annotations
+                    setupAnnotations: annotations,
+                    literalTypes: liftedItem.origin.flatMap { literalTypesByOrigin[$0] } ?? [:],
+                    callees: callees
                 )
             )
         }
-    }
-
-    private static func buildGeneratorTypeIndex(
-        from pairs: [(lifted: LiftedSuggestion, suggestion: Suggestion)],
-        summariesByName: [String: FunctionSummary],
-        setupAnnotationsByOrigin: [LiftedOrigin: [String: String]]
-    ) -> [SuggestionIdentity: String] {
-        var index: [SuggestionIdentity: String] = [:]
-        for pair in pairs {
-            let annotations = pair.lifted.origin.flatMap { setupAnnotationsByOrigin[$0] } ?? [:]
-            if let typeName = LiftedSuggestionRecovery.recoveredTypeName(
-                for: pair.lifted,
-                summariesByName: summariesByName,
-                setupAnnotations: annotations
-            ) {
-                index[pair.suggestion.identity] = typeName
-            }
-        }
-        return index
     }
 
     /// Second-pass mock-inferred fallback (M4.3). Walks suggestions

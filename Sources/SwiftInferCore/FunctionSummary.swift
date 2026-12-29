@@ -17,7 +17,7 @@ public struct FunctionSummary: Sendable, Equatable {
     public let name: String
 
     /// Parameters in declaration order.
-    public let parameters: [Parameter]
+    public internal(set) var parameters: [Parameter]
 
     /// Trimmed source representation of the return type, or `nil` when the
     /// declaration omits a return clause (implicit `Void`). `Void` written

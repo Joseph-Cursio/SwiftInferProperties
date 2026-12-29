@@ -12,8 +12,12 @@ struct AcceptedFiles {
     let text: String
     let notes: String
 
-    /// - Parameter other: a module beside `Demo`, by name and source.
-    static func accept(_ sources: String..., other: (name: String, source: String)? = nil) throws -> Self {
+    /// - Parameters:
+    ///   - other: a module beside `Demo`, by name and source.
+    ///   - handWritten: the test cases of the package, which can state laws of their own.
+    static func accept(
+        _ sources: String..., other: (name: String, source: String)? = nil, handWritten: String? = nil
+    ) throws -> Self {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("nested-gate-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("Sources/Demo")
@@ -27,11 +31,18 @@ struct AcceptedFiles {
             try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
             let file = module.appendingPathComponent("Other.swift")
             try other.source.write(to: file, atomically: true, encoding: .utf8)
-            // Imports are worked out inside a package only.
+        }
+        // Imports are worked out, and tests read, inside a package only. Without one this is much faster.
+        if other != nil || handWritten != nil {
             let manifest = root.appendingPathComponent("Package.swift")
             try "// swift-tools-version:6.1".write(to: manifest, atomically: true, encoding: .utf8)
         }
         let tests = root.appendingPathComponent("Tests/DemoTests")
+        if let handWritten {
+            try FileManager.default.createDirectory(at: tests, withIntermediateDirectories: true)
+            let suite = "import Testing\n@testable import Demo\nstruct Hand {\n\(handWritten)\n}"
+            try suite.write(to: tests.appendingPathComponent("Hand.swift"), atomically: true, encoding: .utf8)
+        }
         let diagnostics = DPRecordingDiagnosticOutput()
         try SwiftInferCommand.Discover.run(
             directory: directory.deletingLastPathComponent(), output: DPRecordingOutput(), includePossible: true,

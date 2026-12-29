@@ -96,6 +96,10 @@ public struct Suggestion: Sendable, Equatable {
     /// rebuild site can silently drop it.
     public var match: TemplateMatch?
 
+    /// The callee of a lifted law that isn't one function of the scan, as the test writes it: `Shop.blend`.
+    /// Without the function its owner, labels and types aren't known, and no test can be written.
+    public var unfoundCallee: String?
+
     public init(
         templateName: String,
         evidence: [Evidence],
