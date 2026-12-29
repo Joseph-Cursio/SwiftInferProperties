@@ -71,7 +71,7 @@ struct IdentifiedActionResolverTests {
         extension Row { static func reduceRow(_ s: inout RowState, _ a: Action, animated: Bool = false) {} }
         """, file: "Row+Helpers.swift")
         #expect(helpers.count == 1)
-        #expect(IdentifiedActionResolver.lookupChild("Row", among: helpers + [row]) == row)
+        #expect(IdentifiedActionResolver.lookupChild("Row", of: row, among: helpers + [row]) == row)
     }
 
     @Test("a UUID-id child with a payload-free case resolves the parent's rows case")

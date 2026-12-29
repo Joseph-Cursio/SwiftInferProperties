@@ -127,7 +127,7 @@ public enum ActionSequenceStubEmitter {
         let isMobius = inputs.candidate.carrierKind == .mobius  // Mobius: extract Next.model
         let actionFirst = inputs.candidate.carrierKind == .reSwift  // ReSwift: reducer(action, state)
         let reducerCall = makeReducerCall(inputs.candidate)
-        let stateInit = "\(inputs.candidate.stateTypeName)()"
+        let stateInit = "\(inputs.candidate.spelled.state)()"
         // Workplan Phase 4, reducer-path slice — an admitted async candidate
         // (clock-deterministic; the pipeline rejects the bare-async rest)
         // awaits every reducer call and runs from an async `main()`. Sync
@@ -328,24 +328,6 @@ public enum ActionSequenceStubEmitter {
     // `compositionGenerator`, `excludedCaseNames`, `rawGenerator`,
     // `tcaActionGenLines`) lives in `+PayloadConstructibility.swift`.
 
-    /// `<EnclosingType>.<functionName>` if the candidate has an
-    /// enclosing type; just `<functionName>` for free functions.
-    /// M3.0 assumes static-call posture for methods — instance-method
-    /// dispatch (`<Type>().<functionName>(...)`) is deferred.
-    ///
-    /// A reducer with defaulted parameters becomes a closure over the two values every call site
-    /// passes: `({ App.reduce(&$0, $1, log: false) })`.
-    static func makeReducerCall(_ candidate: ReducerCandidate) -> String {
-        let function = candidate.enclosingTypeName.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
-        guard !candidate.defaultedArguments.isEmpty else { return function }
-        let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
-        // Without its type, a ReSwift State would rather go to an overload that takes a non-optional one.
-        let second = candidate.carrierKind == .reSwift ? "$1 as \(candidate.stateTypeName)?" : "$1"
-        let values = zip([isInout ? "&$0" : "$0", second], candidate.leadingLabels).map(DefaultArgument.argument)
-        let arguments = (values + candidate.defaultedArguments.map(\.typedText)).joined(separator: ", ")
-        return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
-    }
-
     /// The action-generator + (for TCA) reducer-instance setup lines,
     /// pre-indented to 8 spaces. Generic carriers enumerate via
     /// `forCaseIterable:`; `.tca` carriers use an explicit payload-free
@@ -358,7 +340,7 @@ public enum ActionSequenceStubEmitter {
         guard isTCA else {
             return [
                 "        let generator = ActionSequenceFactory.actionSequence(",
-                "            forCaseIterable: \(inputs.candidate.actionTypeName).self,",
+                "            forCaseIterable: \(inputs.candidate.spelled.action).self,",
                 "            length: \(length)",
                 "        )",
             ]
@@ -366,7 +348,7 @@ public enum ActionSequenceStubEmitter {
         // Cycle 125 (Phase B) — relaxed generator over the constructible
         // case subset (payload-free + raw-payload); non-derivable cases are
         // skipped (disclosed as excluded by the pipeline).
-        let reducerType = inputs.candidate.enclosingTypeName ?? inputs.candidate.actionTypeName
+        let reducerType = inputs.candidate.spelled.type ?? inputs.candidate.spelled.action
         var lines = tcaActionGenLines(inputs.candidate)
         lines.append("        let generator = ActionSequenceFactory.actionSequence(")
         lines.append("            from: actionGen,")

@@ -236,14 +236,16 @@ public enum ConservationWitnessDetector {
         }
         override func visitPost(_: EnumDeclSyntax) { typeStack.removeLast() }
 
+        override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+            typeStack += node.extendedTypePath
+            return .visitChildren
+        }
+        override func visitPost(_ node: ExtensionDeclSyntax) { typeStack.removeLast(node.extendedTypePath.count) }
+
         /// Does the current type-stack suffix match the target name's
         /// component sequence? `"Inbox.State"` matches `[Inbox, State]`;
         /// `"AppState"` matches `[AppState]`. Allows the target to be
         /// nested arbitrarily deep — the stack tail just has to match.
-        private func matchesTarget() -> Bool {
-            guard typeStack.count >= targetComponents.count else { return false }
-            let suffix = typeStack.suffix(targetComponents.count)
-            return Array(suffix) == targetComponents
-        }
+        private func matchesTarget() -> Bool { typeStack.ends(in: targetComponents) }
     }
 }

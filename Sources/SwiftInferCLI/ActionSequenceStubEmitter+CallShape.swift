@@ -6,6 +6,27 @@ import SwiftInferCore
 // idempotence double-apply lives in `+FamilyChecks`.
 extension ActionSequenceStubEmitter {
 
+    /// `<EnclosingType>.<functionName>` if the candidate has an
+    /// enclosing type; just `<functionName>` for free functions.
+    /// M3.0 assumes static-call posture for methods — instance-method
+    /// dispatch (`<Type>().<functionName>(...)`) is deferred.
+    ///
+    /// A reducer with labels or defaulted parameters becomes a closure over the two values every call site
+    /// passes: `({ App.reduce(into: &$0, $1, log: false) })`. So does a ReSwift one, to give its State a type:
+    /// without it, an overload that takes a non-optional State would run instead.
+    static func makeReducerCall(_ candidate: ReducerCandidate) -> String {
+        let function = candidate.spelled.type.map { "\($0).\(candidate.functionName)" } ?? candidate.functionName
+        let isReSwift = candidate.carrierKind == .reSwift
+        let isPlain = candidate.leadingLabels.isEmpty && candidate.defaultedArguments.isEmpty
+        guard isReSwift || !isPlain else { return function }
+        let isInout = [.inoutStateActionReturnsVoid, .inoutStateActionReturnsEffect].contains(candidate.signatureShape)
+        let second = isReSwift ? "$1 as \(candidate.spelled.state)?" : "$1"
+        let labels = candidate.leadingLabels.isEmpty ? ["_", "_"] : candidate.leadingLabels
+        let values = zip([isInout ? "&$0" : "$0", second], labels).map(DefaultArgument.argument)
+        let arguments = (values + candidate.defaultedArguments.map(\.typedText)).joined(separator: ", ")
+        return "({ \(candidate.isAsync ? "await " : "")\(function)(\(arguments)) })"
+    }
+
     /// One iteration of the action-application loop. Returns the statement(s)
     /// that mutate `state` for the given carrier + signature shape:
     ///   - `.tca` — instance-relative `reducer.reduce(into:&state, action:)`.

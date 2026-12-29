@@ -20,6 +20,8 @@ private struct ManifestDefine {
 
 private final class ManifestCollector: SyntaxVisitor {
     var defines: [ManifestDefine] = []
+    /// Whether some condition is set under a name that isn't written out: `.define(name)`.
+    var hasUnreadableName = false
     var defaultTraits: Set<String> = []
     var traitImplications: [String: [String]] = [:]
 
@@ -30,30 +32,42 @@ private final class ManifestCollector: SyntaxVisitor {
         case "define":
             if let name = arguments.first.flatMap({ Self.string($0.expression) }) {
                 defines.append(Self.define(name, gatedBy: arguments.dropFirst().first?.expression, at: node))
+            } else {
+                hasUnreadableName = true
             }
 
         case "unsafeFlags":
-            let flags = arguments.first.map { Self.strings($0.expression) } ?? []
-            for flag in flags where flag.hasPrefix("-D") && flag.count > 2 {
-                let gate = arguments.dropFirst().first?.expression
-                defines.append(Self.define(String(flag.dropFirst(2)), gatedBy: gate, at: node))
-            }
+            readFlags(arguments, at: node)
 
         case "default":
-            if let traits = Self.labeled("enabledTraits", in: arguments) {
-                defaultTraits.formUnion(Self.strings(traits))
-            }
+            defaultTraits.formUnion(readTraits(arguments))
 
         case "trait":
-            if let name = Self.labeled("name", in: arguments).flatMap(Self.string),
-               let implied = Self.labeled("enabledTraits", in: arguments) {
-                traitImplications[name, default: []] += Self.strings(implied)
+            if let name = Self.labeled("name", in: arguments).flatMap(Self.string) {
+                traitImplications[name, default: []] += readTraits(arguments)
             }
 
         default:
             break
         }
         return .visitChildren
+    }
+
+    private func readTraits(_ arguments: LabeledExprListSyntax) -> [String] {
+        guard let traits = Self.labeled("enabledTraits", in: arguments) else { return [] }
+        let names = Self.strings(traits)
+        if traits.as(ArrayExprSyntax.self)?.elements.count != names.count { hasUnreadableName = true }
+        return names
+    }
+
+    private func readFlags(_ arguments: LabeledExprListSyntax, at node: some SyntaxProtocol) {
+        let flags = arguments.first.map { Self.strings($0.expression) } ?? []
+        let count = arguments.first?.expression.as(ArrayExprSyntax.self)?.elements.count
+        if count != flags.count || flags.contains("-D") { hasUnreadableName = true }
+        for flag in flags where flag.hasPrefix("-D") && flag.count > 2 {
+            let gate = arguments.dropFirst().first?.expression
+            defines.append(Self.define(String(flag.dropFirst(2)), gatedBy: gate, at: node))
+        }
     }
 
     private static func define(_ name: String, gatedBy condition: ExprSyntax?, at node: some SyntaxProtocol)
@@ -118,17 +132,19 @@ public struct ManifestConditions: Sendable, Equatable {
     public let set: Set<String>
     /// Conditions the manifest may or may not set — a define under a manifest-level branch.
     public let unknown: Set<String>
+    /// Whether the manifest writes out every name it sets. If not, any name may be one of the others.
+    public let isComplete: Bool
 
-    public init(set: Set<String>, unknown: Set<String> = []) {
+    public init(set: Set<String>, unknown: Set<String> = [], isComplete: Bool = true) {
         self.set = set
         self.unknown = unknown
+        self.isComplete = isComplete
     }
 
     /// `.set` / `.unset` when the manifest decides `name`, `.undecided` when it cannot.
     public func state(of name: String) -> ConditionState {
         if set.contains(name) { return .set }
-        if unknown.contains(name) { return .undecided }
-        return .unset
+        return unknown.contains(name) || !isComplete ? .undecided : .unset
     }
 
     /// Reads `source`, a `Package.swift`: top-level `.define("X")` and `-DX` in `unsafeFlags`, filtered by
@@ -154,6 +170,8 @@ public struct ManifestConditions: Sendable, Equatable {
             case .unset: break
             }
         }
-        return Self(set: setNames, unknown: undecidedNames.subtracting(setNames))
+        return Self(
+            set: setNames, unknown: undecidedNames.subtracting(setNames), isComplete: !collector.hasUnreadableName
+        )
     }
 }

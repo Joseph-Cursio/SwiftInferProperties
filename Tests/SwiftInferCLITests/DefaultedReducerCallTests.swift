@@ -58,32 +58,6 @@ struct DefaultedReducerCallTests {
         #expect(ActionCoverage(of: candidate, family: .unknownActionIsNoOp, alphabet: alphabet).notFullyTried == 1)
     }
 
-    /// The generated program imports the module without `@testable`, and writes `App.reduce(…)`.
-    @Test(arguments: [
-        ("public enum App { public static func", true), ("open class App { open class func", true),
-        ("public extension App { static func", true), ("extension App { public static func", true),
-        ("public func", true), ("extension App.Router { public static func", true),
-        ("public enum `App` { public static func", true),
-        ("public enum App { static func", false), ("enum App { public static func", false),
-        ("extension App { static func", false), ("public extension App { internal static func", false),
-        ("public struct App { public func", false), ("func", false),
-    ])
-    func onlyAReachableReducerIsCalledWithDefaults(declaration: String, isReachable: Bool) throws {
-        func candidate(_ rest: String) throws -> ReducerCandidate {
-            let source = "\(declaration) reduce(_ s: AppState, _ a: AppAction\(rest)) -> AppState { s }"
-                + (declaration.contains("{") ? " }" : "")
-            return try #require(ReducerDiscoverer.discover(source: source, file: "F.swift").first)
-        }
-        func isDeclined(_ candidate: ReducerCandidate, in module: String) -> Bool {
-            VerifyInteractionPipeline.unreachableDefaultedReducer(candidate, moduleName: module) != nil
-        }
-        let defaulted = try candidate(", log: Bool = false")
-        #expect(isDeclined(defaulted, in: "Core") == !isReachable)
-        // There, `App.reduce` can be the module's own function.
-        #expect(isDeclined(defaulted, in: "App") == (!isReachable || defaulted.enclosingTypeName != nil))
-        #expect(try !isDeclined(candidate(""), in: "App"))
-    }
-
     @Test
     func aReSwiftStateKeepsItsOptionalType() throws {
         let candidate = try #require(ReducerDiscoverer.discover(
@@ -92,6 +66,11 @@ struct DefaultedReducerCallTests {
         ).first)
         #expect(ActionSequenceStubEmitter.makeReducerCall(candidate)
             == "({ reduce(action: $0, state: $1 as AppState?, log: false) })")
+        // An overload that takes a non-optional State would otherwise be preferred.
+        let plain = try #require(ReducerDiscoverer.discover(
+            source: "func reduce(_ a: AppAction, _ s: AppState?) -> AppState { s! }", file: "F.swift"
+        ).first)
+        #expect(ActionSequenceStubEmitter.makeReducerCall(plain) == "({ reduce($0, $1 as AppState?) })")
     }
 
     @Test

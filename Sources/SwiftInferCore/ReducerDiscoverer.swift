@@ -47,6 +47,8 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     /// a free `(S, A) -> S` and was labelled `.elmStyle` (`Ring.add`, found
     /// 2026-10-10), because a protocol is never pushed onto `typeStack`.
     var protocolDepth = 0
+    /// `#if` clauses the build does not compile. See `InactiveClauses`.
+    var inactiveClauses: Set<SyntaxIdentifier> = []
 
     init(file: String, converter: SourceLocationConverter) {
         self.file = file
@@ -91,7 +93,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     // MARK: - Type-stack maintenance + TCA conformance walk
 
     override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
-        declaredTypes.recordType(node.name.text, kind: .class, scope: typeStack)
+        recordType(node, kind: .class)
         pushType(node.name.text, memberBlock: node.memberBlock)
         extractTCACandidatesIfReducerConformer(
             attributes: node.attributes,
@@ -105,7 +107,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     override func visitPost(_: ClassDeclSyntax) { popType() }
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        declaredTypes.recordType(node.name.text, kind: .struct, scope: typeStack)
+        recordType(node, kind: .struct)
         pushType(node.name.text, memberBlock: node.memberBlock)
         extractTCACandidatesIfReducerConformer(
             attributes: node.attributes,
@@ -119,7 +121,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     override func visitPost(_: StructDeclSyntax) { popType() }
 
     override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
-        declaredTypes.recordType(node.name.text, kind: .enum, scope: typeStack)
+        recordType(node, kind: .enum)
         pushType(node.name.text, memberBlock: node.memberBlock)
         extractTCACandidatesIfReducerConformer(
             attributes: node.attributes,
@@ -133,7 +135,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     override func visitPost(_: EnumDeclSyntax) { popType() }
 
     override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
-        declaredTypes.recordType(node.name.text, kind: .actor, scope: typeStack)
+        recordType(node, kind: .actor)
         pushType(node.name.text, memberBlock: node.memberBlock)
         return .visitChildren
     }
@@ -157,7 +159,7 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
     /// children are still visited, so a `typealias` in its body is recorded,
     /// but a function there is a requirement and is skipped (`protocolDepth`).
     override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
-        declaredTypes.recordType(node.name.text, kind: .protocol, scope: typeStack)
+        recordType(node, kind: .protocol)
         protocolDepth += 1
         return .visitChildren
     }
@@ -167,7 +169,22 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
         declaredTypes.recordAlias(
             node.name.text, target: node.initializer.value.trimmedDescription, scope: typeStack
         )
+        if node.isDeclaredPublic { declaredTypes.recordPublic(node.name.text, scope: typeStack) }
         return .skipChildren
+    }
+
+    override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
+        recordVariables(node)
+        return .visitChildren
+    }
+
+    /// Nothing outside a body can name what is declared in it.
+    override func visit(_: CodeBlockSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_: AccessorBlockSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+    override func visit(_: ClosureExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+
+    override func visit(_ node: IfConfigClauseSyntax) -> SyntaxVisitorContinueKind {
+        inactiveClauses.contains(node.id) ? .skipChildren : .visitChildren
     }
 
     // MARK: - Type-stack push/pop (Cycle 109 — tracks nested type names)
@@ -260,58 +277,6 @@ final class ReducerDiscoveryVisitor: SyntaxVisitor {
             shape: shape, carrierKind: carrierKind
         )
     }
-
-    /// `.mobius` for an effect-bearing `Next<S, E>` return; `.elmStyle`
-    /// for a free `(S, A) -> S`; `.generic` otherwise.
-    private func classifyCanonicalCarrier(
-        shape: ReducerSignatureShape,
-        returnType: String,
-        stateType: String
-    ) -> ReducerCarrierKind {
-        if shape == .stateActionReturnsStateAndEffect,
-            ReducerDiscoverer.looksLikeMobiusNext(returnType, expectedFirst: stateType) {
-            return .mobius
-        }
-        if typeStack.last == nil, shape == .stateActionReturnsState {
-            return .elmStyle
-        }
-        return .generic
-    }
-
-    /// Build a `ReducerCandidate`, qualifying nested State/Action names to
-    /// `<Enclosing>.Name` (cycle-108 Blocker A). Shared by all match paths.
-    private func makeCandidate(
-        node: FunctionDeclSyntax,
-        stateType: String,
-        actionType: String,
-        shape: ReducerSignatureShape,
-        carrierKind: ReducerCarrierKind
-    ) -> ReducerCandidate {
-        let position = node.funcKeyword.positionAfterSkippingLeadingTrivia
-        let location = converter.location(for: position)
-        let enclosingTypeName = typeStack.last
-        let purity = ReducerPurityAnalyzer.analyze(node)
-        let nested = nestedTypeNamesStack.last ?? []
-        let defaulted = ReducerDiscoverer.callParameters(of: node).flatMap { $0.rest.isEmpty ? nil : $0 }
-        return ReducerCandidate(
-            location: "\(file):\(location.line)",
-            enclosingTypeName: enclosingTypeName,
-            functionName: node.name.text,
-            signatureShape: shape,
-            stateTypeName: ReducerDiscoverer.qualifyIfNested(stateType, enclosing: enclosingTypeName, nested: nested),
-            actionTypeName: ReducerDiscoverer.qualifyIfNested(actionType, enclosing: enclosingTypeName, nested: nested),
-            carrierKind: carrierKind,
-            purity: purity,
-            isAsync: node.signature.effectSpecifiers?.asyncSpecifier != nil,
-            // Third EffectAnnotationParser use (after FunctionSummary and
-            // ViewModelAction) — the claim under which the pipeline admits
-            // an async candidate instead of rejecting `.asyncReducer`.
-            isClockDeterministic: EffectAnnotationParser.isClockDeterministic(declaration: node),
-            isPublicWithoutInstance: node.isPublicWithoutInstance,
-            defaultedArguments: defaulted?.rest.compactMap { DefaultArgument($0, in: enclosingTypes) } ?? [],
-            leadingLabels: defaulted.map { [$0.first.firstName.text, $0.second.firstName.text] } ?? []
-        )
-    }
 }
 
 /// V2.0 M1.A — SwiftSyntax pass that detects reducer-shaped functions
@@ -365,13 +330,17 @@ public enum ReducerDiscoverer {
     /// this source alone.
     public static func discover(source: String, file: String) -> [ReducerCandidate] {
         let scan = scan(source: source, file: file)
-        return admittingDefaulted(droppingAmbiguous(scan.resolvingActionTypes(in: scan.declaredTypes)) { [source] })
+        let found = tellingNamesakesApart(scan.resolvingActionTypes(in: scan.declaredTypes))
+        return admittingDefaulted(droppingAmbiguous(found, variables: scan.declaredTypes.variables) {
+            [(source, file)]
+        })
     }
 
     static func scan(source: String, file: String) -> ReducerFileScan {
         let tree = Parser.parse(source: source)
         let converter = SourceLocationConverter(fileName: file, tree: tree)
         let visitor = ReducerDiscoveryVisitor(file: file, converter: converter)
+        visitor.inactiveClauses = InactiveClauses.of(tree, conditions: InactiveClauses.conditions(forFile: file))
         visitor.walk(tree)
         return visitor.scan
     }
@@ -393,7 +362,11 @@ public enum ReducerDiscoverer {
         func source(_ file: URL) throws -> String { try String(contentsOf: file, encoding: .utf8) }
         let scans = try files.map { scan(source: try source($0), file: $0.path) }
         let universe = DeclaredTypeIndex(merging: scans.map(\.declaredTypes))
-        let found = scans.flatMap { $0.resolvingActionTypes(in: universe) }
-        return admittingDefaulted(try droppingAmbiguous(found) { try files.map(source) })
+        let found = tellingNamesakesApart(scans.flatMap { $0.resolvingActionTypes(in: universe) })
+        return admittingDefaulted(
+            try droppingAmbiguous(found, variables: universe.variables) {
+                try files.map { (try source($0), $0.path) }
+            }
+        )
     }
 }

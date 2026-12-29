@@ -174,6 +174,12 @@ public enum IdempotenceWitnessDetector {
         }
         override func visitPost(_: EnumDeclSyntax) { typeStack.removeLast() }
 
+        override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+            typeStack += node.extendedTypePath
+            return .visitChildren
+        }
+        override func visitPost(_ node: ExtensionDeclSyntax) { typeStack.removeLast(node.extendedTypePath.count) }
+
         override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
             typeStack.append(node.name.text)
             return .visitChildren
@@ -186,10 +192,6 @@ public enum IdempotenceWitnessDetector {
         }
         override func visitPost(_: ClassDeclSyntax) { typeStack.removeLast() }
 
-        private func matchesTarget() -> Bool {
-            guard typeStack.count >= targetComponents.count else { return false }
-            let suffix = typeStack.suffix(targetComponents.count)
-            return Array(suffix) == targetComponents
-        }
+        private func matchesTarget() -> Bool { typeStack.ends(in: targetComponents) }
     }
 }

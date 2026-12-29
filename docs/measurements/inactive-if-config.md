@@ -8,6 +8,19 @@ this at 138 whole-file rows. It declined to build a gate, because the only instr
 condition's *name*. `precondition-helper-hop.md` then added a second cost: two false generator declines.
 The plan and predictions are in `docs/plans/inactive-if-config-scope.md`, committed before any code.
 
+> ⚠ **Changed 2026-12-29: each condition is judged on its own, and reducers are scanned the same way.**
+> §1's two evaluations per file dropped code that compiles. With every unknown `true`, then every one
+> `false`, `canImport(AppKit) && !canImport(UIKit)` is false both times, and so is the `#elseif canImport(AppKit)`
+> after a `#if canImport(UIKit)`. `BuildConditions` now combines the answers with an *undecided* value, and a
+> clause is skipped only if its condition is false, or an earlier one true, whatever the unknowns are. The other
+> changes: `SWIFT_PACKAGE` is set wherever there is a manifest, and a manifest that sets a name it doesn't write
+> out (`.define(name)`) leaves every other name undecided.
+>
+> Over 17 source folders, `discover --include-possible` gained 9 source locations and lost 2. The 2 are code
+> this build doesn't compile, and so are 4 of the 9, behind conditions the scanner can't decide. `discover-reducers`, which had read every branch, went from 2,004 reducers to 1,962 over
+> 35 folders. §2–§3's counts below are older than this and weren't retaken. A flag set only in a
+> `Package@swift-*.swift` is still read as unset.
+
 ## 1. The change
 
 Each file is now evaluated with swift-syntax's `SwiftIfConfig` against a macOS arm64 debug build.

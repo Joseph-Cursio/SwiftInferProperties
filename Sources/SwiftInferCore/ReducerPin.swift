@@ -132,14 +132,15 @@ public struct ReducerPin: Sendable, Equatable {
     /// The candidates `raw` picks out: the one it names exactly, else the lenient matches.
     ///
     /// The exact name comes first because a free `reduce` has no longer name to be told from `App.reduce`
-    /// by, and the survey pins each reducer by its exact name. Among lenient matches, a reducer called
+    /// by, and the survey pins each reducer by its exact name. A composed TCA body has several candidates
+    /// of one name, which can be a path of any length. Among lenient matches, a reducer called
     /// with defaults counts only when no two-parameter one fits, so it never makes a pin ambiguous that
     /// wasn't.
     public static func select(_ raw: String, from candidates: [ReducerCandidate]) throws -> [ReducerCandidate] {
         let exact = candidates.filter { $0.qualifiedName == raw }
         if exact.count == 1 { return exact }
-        let pin = try parse(raw)
-        let matched = candidates.filter(pin.matches)
+        let isPath = !exact.isEmpty && raw.contains(".")
+        let matched = isPath ? exact : candidates.filter(try parse(raw).matches)
         let twoParameter = matched.filter(\.defaultedArguments.isEmpty)
         return twoParameter.isEmpty ? matched : twoParameter
     }

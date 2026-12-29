@@ -94,8 +94,8 @@ struct ActionSequenceStubEmitterTests {
         )))
         // Loop step + (if an idempotence witness is present) the double-apply
         // both pass `(action, state)`, not `(state, action)`.
-        #expect(source.contains("state = appReducer(action, state)"))
-        #expect(!source.contains("appReducer(state, action)"))
+        #expect(source.contains("state = ({ appReducer($0, $1 as AppState?) })(action, state)"))
+        #expect(!source.contains("(state, action)"))
     }
 
     @Test("ReSwift idempotence double-apply also reverses the args")

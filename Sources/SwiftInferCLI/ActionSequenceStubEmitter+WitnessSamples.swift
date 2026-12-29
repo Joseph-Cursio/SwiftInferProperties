@@ -29,7 +29,7 @@ extension ActionSequenceStubEmitter {
               let witness = candidate.actionCases.first(where: { ".\($0.name)" == invariant.predicate }),
               let raw = rawGenerator(for: witness),
               idempotenceWitnessExpression(inputs) != invariant.predicate else { return nil }
-        return "\(raw).map(\(candidate.actionTypeName).\(witness.name))"
+        return "\(raw).map(\(candidate.spelled.action).\(witness.name))"
     }
 
     /// The `let witnesses = …` lines (8-space base indent), or none when nothing is sampled.
@@ -38,7 +38,7 @@ extension ActionSequenceStubEmitter {
     /// sequences stay the ones they were, and a single-sequence replay sees the same payloads.
     static func witnessSampleLines(_ inputs: Inputs) -> [String] {
         guard let generator = witnessGenerator(inputs) else { return [] }
-        let action = inputs.candidate.actionTypeName
+        let action = inputs.candidate.spelled.action
         return [
             "        var witnessRNG = Xoshiro(seed: (\(seedTuple(for: inputs.candidate))))",
             "        let witnessGen = \(generator)",
