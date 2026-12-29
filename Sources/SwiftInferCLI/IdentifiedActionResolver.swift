@@ -65,7 +65,7 @@ enum IdentifiedActionResolver {
             guard caseInfo.resolvedElement == nil,
                   caseInfo.payloadTypes.count == 1,
                   let childName = identifiedActionChild(caseInfo.payloadTypes[0]),
-                  let child = lookupChild(childName, among: all),
+                  let child = lookupChild(childName, of: candidate, among: all),
                   let idType = child.stateIDTypeName,
                   isDefaultableIDType(idType),
                   let childValue = childActionValue(for: child, among: all, depth: 0)
@@ -99,7 +99,7 @@ enum IdentifiedActionResolver {
         among all: [ReducerCandidate],
         depth: Int
     ) -> String? {
-        let action = child.actionTypeName
+        let action = child.spelled.action
         // 3b base case — payload-free (always terminates).
         if let free = child.actionCases.first(where: \.payloadTypes.isEmpty) {
             return "\(action).\(free.name)"
@@ -126,7 +126,7 @@ enum IdentifiedActionResolver {
             }
             if depth < maxChildDepth,
                let grandName = identifiedActionChild(payload),
-               let grand = lookupChild(grandName, among: all),
+               let grand = lookupChild(grandName, of: child, among: all),
                let gid = grand.stateIDTypeName,
                let idLiteral = ActionSequenceStubEmitter.defaultValueLiteral(for: gid),
                let grandValue = childActionValue(for: grand, among: all, depth: depth + 1) {
@@ -148,17 +148,24 @@ enum IdentifiedActionResolver {
         return child.isEmpty ? nil : child
     }
 
-    /// Find the child reducer candidate by type name. Matches on the child's
-    /// *last* path component against the candidate's `enclosingTypeName`, so
-    /// both a top-level `Row` and a nested `Feature` spelled
-    /// `ObservableBasicsView.Feature` resolve (discovery records the immediate
-    /// enclosing type name, not the qualified path). A function called with defaults is a helper beside
-    /// the child's reducer, never the reducer the parent's action goes to.
+    /// The reducer that `childName`, written inside `parent`, names: looked up in `parent`'s types from the
+    /// innermost out, as Swift does. A name found nowhere there (an alias's, or in an extension) is matched
+    /// by its last part when only one type has it. A function called with defaults is a helper beside the
+    /// child's reducer, never the reducer the parent's action goes to.
     static func lookupChild(
         _ childName: String,
+        of parent: ReducerCandidate,
         among all: [ReducerCandidate]
     ) -> ReducerCandidate? {
-        let last = childName.split(separator: ".").last.map(String.init) ?? childName
-        return all.first { $0.enclosingTypeName == last && $0.defaultedArguments.isEmpty }
+        let children = all.filter { $0.defaultedArguments.isEmpty && $0.spelled.type != nil }
+        var scope = parent.spelled.type?.split(separator: ".").map(String.init) ?? []
+        while true {
+            let path = (scope + [childName]).joined(separator: ".")
+            if let child = children.first(where: { $0.spelled.type == path }) { return child }
+            guard scope.popLast() != nil else { break }
+        }
+        let last = childName.split(separator: ".").last
+        let named = children.filter { $0.spelled.type?.split(separator: ".").last == last }
+        return Set(named.map(\.spelled.type)).count == 1 ? named.first : nil
     }
 }

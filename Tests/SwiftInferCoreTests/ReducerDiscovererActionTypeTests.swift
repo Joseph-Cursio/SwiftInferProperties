@@ -146,7 +146,7 @@ struct ReducerDiscovererActionTypeTests {
     @Test("two declarations of one path with different kinds resolve to neither")
     func conflictingDeclarationsStayUnresolved() throws {
         let candidate = try onlyCandidate("""
-        #if os(Linux)
+        #if canImport(Combine)
         enum AppAction { case tap }
         #else
         protocol AppAction {}

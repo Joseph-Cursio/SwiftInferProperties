@@ -16,7 +16,7 @@ extension ActionSequenceStubEmitter {
     static func probeDeclarationLines(_ inputs: Inputs) -> [String] {
         guard inputs.invariant?.family == .unknownActionIsNoOp else { return [] }
         return [
-            "struct \(unknownActionProbeTypeName): \(inputs.candidate.actionTypeName) {}",
+            "struct \(unknownActionProbeTypeName): \(inputs.candidate.spelled.action) {}",
             "",
         ]
     }

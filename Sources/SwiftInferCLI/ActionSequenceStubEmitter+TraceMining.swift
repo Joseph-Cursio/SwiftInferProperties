@@ -32,6 +32,14 @@ extension ActionSequenceStubEmitter {
         return "." + expr
     }
 
+    /// `App.reduce` in a module `App` is the type's function only if the program can see the type.
+    /// Otherwise `App` is the module, whose own `reduce` would run. An alias builds for a type alone.
+    static func moduleNameCheckLines(_ inputs: Inputs) -> [String] {
+        guard let root = inputs.candidate.spelled.declaredRoot,
+              root.filter({ $0 != "`" }) == inputs.userModuleName else { return [] }
+        return ["        typealias NotTheModule = \(root)"]
+    }
+
     /// The check blocks a stub's loops run, unindented.
     struct LoopChecks {
         let perStep: [String]
@@ -50,7 +58,8 @@ extension ActionSequenceStubEmitter {
         applyStep: [String],
         checks: LoopChecks
     ) -> [String] {
-        var lines = generatorLines(inputs: inputs, isTCA: inputs.candidate.carrierKind == .tca)
+        var lines = moduleNameCheckLines(inputs)
+        lines.append(contentsOf: generatorLines(inputs: inputs, isTCA: inputs.candidate.carrierKind == .tca))
         lines.append(contentsOf: witnessSampleLines(inputs))
         lines.append("        var clean = 0")
         lines.append(contentsOf: minedTraceReplayLines(
@@ -97,8 +106,8 @@ extension ActionSequenceStubEmitter {
         guard !inputs.seedTraces.isEmpty else {
             return []
         }
-        let stateType = inputs.candidate.stateTypeName
-        let actionType = inputs.candidate.actionTypeName
+        let stateType = inputs.candidate.spelled.state
+        let actionType = inputs.candidate.spelled.action
         let entries = inputs.seedTraces.map { trace -> String in
             let state = trace.initialState ?? stateInit
             let acts = trace.actions.map { ".\($0)" }.joined(separator: ", ")

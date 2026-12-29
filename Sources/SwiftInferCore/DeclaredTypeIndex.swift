@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSyntax
 
 // Resolving each reducer's Action type to its declaration among the scanned
 // sources. Split out of `ReducerDiscoverer.swift` for the `file_length` cap.
@@ -38,6 +39,9 @@ struct ReducerFileScan {
         zip(candidates, scopes).map { candidate, scope in
             var resolved = candidate
             resolved.actionTypeKind = universe.resolve(candidate.actionTypeName, scope: scope)
+            resolved.topLevelSpelling = universe.spelling(of: candidate, scope: scope)
+            resolved.isPublicWithoutInstance = candidate.isPublicWithoutInstance && universe.isPublic(scope)
+            resolved.mayBePassedOver = candidate.mayBePassedOver || universe.isGeneric(scope)
             return resolved
         }
     }
@@ -60,13 +64,51 @@ struct DeclaredTypeIndex {
     private static let aliasHopLimit = 8
 
     private var byPath: [String: [Declaration]] = [:]
+    /// The paths some declaration makes public.
+    private var publicPaths: Set<String> = []
+    private var genericPaths: Set<String> = []
+    /// The names of the global and static variables.
+    var variables: Set<String> = []
 
     init() { /* empty index */ }
 
     init(merging indexes: [Self]) {
         for index in indexes {
             byPath.merge(index.byPath) { $0 + $1 }
+            publicPaths.formUnion(index.publicPaths)
+            genericPaths.formUnion(index.genericPaths)
+            variables.formUnion(index.variables)
         }
+    }
+
+    mutating func recordPublic(_ name: String, scope: [String]) {
+        publicPaths.insert(Self.path(scope, name))
+    }
+
+    func isDeclared(_ name: String, in scope: [String]) -> Bool { byPath[Self.path(scope, name)] != nil }
+
+    /// Whether every type in `scope` that the sources declare is public.
+    func isPublic(_ scope: [String]) -> Bool {
+        Self.paths(around: scope).allSatisfy { byPath[$0] == nil || publicPaths.contains($0) }
+    }
+
+    /// Whether some type in `scope` is declared with generic parameters that the call doesn't settle, as it
+    /// does for `extension Shelf<Int>`.
+    func isGeneric(_ scope: [String]) -> Bool {
+        let settled = scope.indices.filter { scope[$0].hasSuffix(">") }.compactMap {
+            Self.paths(around: Array(scope[...$0])).last
+        }
+        return !genericPaths.subtracting(settled).isDisjoint(with: Self.paths(around: scope))
+    }
+
+    /// `Shop` and `Shop.Till` for `["Shop.Till"]` and for `["Shop", "Till"]`.
+    private static func paths(around scope: [String]) -> [String] {
+        let names = scope.map(droppingGenericArguments).joined(separator: ".").split(separator: ".").map(String.init)
+        return names.indices.map { path(Array(names[..<$0]), names[$0]) }
+    }
+
+    mutating func recordGeneric(_ name: String, scope: [String]) {
+        genericPaths.insert(Self.path(scope, name))
     }
 
     mutating func recordType(_ name: String, kind: ActionTypeKind, scope: [String]) {
@@ -119,7 +161,7 @@ struct DeclaredTypeIndex {
     }
 
     private static func path(_ scope: [String], _ name: String) -> String {
-        (scope.map(droppingGenericArguments) + [name]).joined(separator: ".")
+        (scope.map(droppingGenericArguments) + [name]).joined(separator: ".").filter { $0 != "`" }
     }
 
     /// `Outer<T>.Action` → `Outer.Action`: a generic argument is not part of
@@ -152,6 +194,20 @@ extension ReducerDiscoveryVisitor {
     func record(_ found: [ReducerCandidate]) {
         candidates.append(contentsOf: found)
         candidateScopes.append(contentsOf: repeatElement(typeStack, count: found.count))
+    }
+
+    /// Record the type or typealias `node` declares.
+    func recordType(_ node: some NamedDeclSyntax, kind: ActionTypeKind) {
+        declaredTypes.recordType(node.name.text, kind: kind, scope: typeStack)
+        if node.isDeclaredPublic { declaredTypes.recordPublic(node.name.text, scope: typeStack) }
+        if node.asProtocol(WithGenericParametersSyntax.self)?.genericParameterClause != nil {
+            declaredTypes.recordGeneric(node.name.text, scope: typeStack)
+        }
+    }
+
+    /// Record the names `node` declares, if a call can write them.
+    func recordVariables(_ node: VariableDeclSyntax) {
+        declaredTypes.variables.formUnion(node.namesWithoutInstance(isMember: !typeStack.isEmpty))
     }
 
     var scan: ReducerFileScan {

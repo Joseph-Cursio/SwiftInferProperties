@@ -18,7 +18,7 @@ extension ActionSequenceStubEmitter {
         candidate.actionCases.filter {
             $0.payloadTypes.isEmpty
                 || rawGenerator(for: $0) != nil
-                || compositionGenerator(for: $0, action: candidate.actionTypeName) != nil
+                || compositionGenerator(for: $0, action: candidate.spelled.action) != nil
         }
     }
 
@@ -116,7 +116,7 @@ extension ActionSequenceStubEmitter {
         candidate.actionCases
             .filter {
                 rawGenerator(for: $0) == nil
-                    && compositionGenerator(for: $0, action: candidate.actionTypeName) != nil
+                    && compositionGenerator(for: $0, action: candidate.spelled.action) != nil
             }
             .map { "\($0.name) (only \(sentForm(of: $0)))" }
     }
@@ -146,7 +146,7 @@ extension ActionSequenceStubEmitter {
     /// `Gen.oneOf(...)` (or used directly when there's exactly one). Internal so
     /// the main file's `makeGeneratorBlock` can call it.
     static func tcaActionGenLines(_ candidate: ReducerCandidate) -> [String] {
-        let action = candidate.actionTypeName
+        let action = candidate.spelled.action
         let gens = constructibleCases(candidate).map { caseInfo -> String in
             if let raw = rawGenerator(for: caseInfo) {
                 return "\(raw).map(\(action).\(caseInfo.name))"

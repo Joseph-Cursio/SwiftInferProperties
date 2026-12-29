@@ -132,20 +132,27 @@ extension VerifyInteractionPipeline {
         return folded
     }
 
-    /// The generated program imports the module without `@testable`. A call that passes defaults to a
-    /// reducer it can't reach may run something it can, so none is built. `App.reduce` in a module `App`
-    /// may be the module's free function.
-    static func unreachableDefaultedReducer(
-        _ candidate: ReducerCandidate, moduleName: String
+    /// Why `candidate` isn't called, or `nil` when it can be. If a call written for another reducer builds,
+    /// it runs some other function of the name. `isImported` is `false` when the module's sources are
+    /// compiled in, where `internal` code is visible. A TCA body is run through an instance of its type.
+    static func uncallableReducer(
+        _ candidate: ReducerCandidate, isImported: Bool
     ) -> InteractionVerifyOutcomeParser.Result? {
-        // The path starts the call, as `App.Router.reduce`.
-        let start = candidate.enclosingTypeName?.filter { $0 != "`" }.prefix { $0 != "." }.description
-        guard !candidate.defaultedArguments.isEmpty,
-              !candidate.isPublicWithoutInstance || start == moduleName else { return nil }
+        guard candidate.carrierKind != .tca else { return nil }
+        let reason: String
+        if candidate.isInstanceMethod {
+            reason = "it is an instance method, and the program has no `\(candidate.enclosingTypeName ?? "instance")`"
+        } else if isImported, !candidate.isPublicWithoutInstance {
+            reason = "it isn't public, or a type around it isn't, and the program imports the module"
+        } else if candidate.mayBePassedOver {
+            reason = "Swift could run another `\(candidate.functionName)` instead (this one is hidden, conditional or "
+                + "in a generic type, or a variable has its name)"
+        } else {
+            return nil
+        }
         return InteractionVerifyOutcomeParser.Result(
             outcome: .architecturalCoveragePending,
-            detail: "`\(candidate.qualifiedName)` has parameters with defaults, and such a reducer is only called "
-                + "when it is a public static or free function, in a public type not named like its module"
+            detail: "the generated program can't call `\(candidate.qualifiedName)`: \(reason)"
         )
     }
 }

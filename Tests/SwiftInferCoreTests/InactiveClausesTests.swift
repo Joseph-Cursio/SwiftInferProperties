@@ -24,6 +24,30 @@ struct InactiveClausesTests {
         #expect(conditions.state(of: "FOUNDATION_FRAMEWORK") == .unset)
     }
 
+    @Test("a name that isn't written out may be any name", arguments: [
+        ".define(preview)", ".unsafeFlags(flags)", ".unsafeFlags([\"-DBASE\", flag])",
+        ".unsafeFlags([\"-D\", \"BASE\"])",
+    ])
+    func unreadableDefines(setting: String) {
+        let conditions = ManifestConditions.read(manifest: "let settings = [\(setting), .define(\"KNOWN\")]")
+        #expect(conditions.state(of: "KNOWN") == .set)
+        #expect(conditions.state(of: "PREVIEW") == .undecided)
+    }
+
+    @Test("SwiftPM sets SWIFT_PACKAGE in every package it builds")
+    func swiftPackage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swift-package-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("F.swift")
+        let code = "#if SWIFT_PACKAGE\nfunc packaged() {}\n#else\nfunc framework() {}\n#endif"
+        try code.write(to: file, atomically: true, encoding: .utf8)
+        try "let package = Package(name: \"P\")".write(
+            to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8
+        )
+        #expect(try FunctionScanner.scan(file: file).map(\.name) == ["packaged"])
+    }
+
     @Test("platform, configuration and branch gates on a define")
     func gatedDefines() {
         let conditions = ManifestConditions.read(manifest: """
@@ -58,6 +82,9 @@ struct InactiveClausesTests {
         #expect(conditions.state(of: "Base") == .set)
         #expect(conditions.state(of: "Implied") == .set)
         #expect(conditions.state(of: "UnstableSortedCollections") == .unset)
+        for setting in [".default(enabledTraits: defaults)", ".trait(name: \"Base\", enabledTraits: [implied])"] {
+            #expect(ManifestConditions.read(manifest: "let traits = [\(setting)]").state(of: "Fancy") == .undecided)
+        }
     }
 
     // MARK: - Scanning
@@ -88,6 +115,30 @@ struct InactiveClausesTests {
     private func scannedNames(file: String) -> Set<String> {
         let corpus = FunctionScanner.scanCorpus(source: Self.source, file: file)
         return Set(corpus.summaries.map(\.name))
+    }
+
+    /// `f` is scanned unless the condition is false whatever the tool can't know turns out to be.
+    @Test("a condition is false only if no answer to its unknowns makes it true", arguments: [
+        ("canImport(AppKit) && !canImport(UIKit)", true), ("compiler(>=6.0) && compiler(<7)", true),
+        ("swift(>=6.4) && swift(<6.5)", true), ("canImport(A) && !FLAG", true), ("!(FLAG || canImport(A))", true),
+        ("FLAG || os(Linux) && canImport(A)", true), ("(FLAG || canImport(A)) && os(Linux)", false),
+        ("canImport(A) && os(Linux)", false), ("!os(macOS) || os(Windows)", false), ("false", false),
+        ("!(canImport(A) || os(macOS))", false), ("os(macOS) && !os(Linux)", true),
+        ("targetEnvironment(simulator)", false), ("DEBUG && !arch(x86_64)", true),
+    ])
+    func undecidedConditions(condition: String, isScanned: Bool) {
+        let functions = FunctionScanner.scan(source: "#if \(condition)\nfunc f() {}\n#endif", file: "F.swift")
+        #expect(functions.isEmpty != isScanned)
+    }
+
+    @Test("a clause is judged by the ones before it, and by its own condition inside an undecided one", arguments: [
+        ("#if os(macOS)\nfunc a() {}\n#elseif FLAG\nfunc b() {}\n#else\nfunc c() {}\n#endif", ["a"]),
+        ("#if FLAG\nfunc a() {}\n#elseif canImport(X)\nfunc b() {}\n#else\nfunc c() {}\n#endif", ["a", "b", "c"]),
+        ("#if FLAG\nfunc a() {}\n#elseif os(macOS)\nfunc b() {}\n#else\nfunc c() {}\n#endif", ["a", "b"]),
+        ("#if !FLAG\n#if os(Windows)\nfunc a() {}\n#else\nfunc b() {}\n#endif\n#endif", ["b"]),
+    ])
+    func clausesInOrder(source: String, names: [String]) {
+        #expect(FunctionScanner.scan(source: source, file: "F.swift").map(\.name) == names)
     }
 
     @Test("an in-memory fixture: host conditions decide, custom conditions stay unknown")

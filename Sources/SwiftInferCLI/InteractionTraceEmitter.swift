@@ -117,7 +117,7 @@ public enum InteractionTraceEmitter {
         lines.append("    func replay()\(inputs.candidate.isAsync ? " async" : "") {")
         lines.append("        var rng = Xoshiro(seed: (\(seed)))")
         lines.append("        let generator = ActionSequenceFactory.actionSequence(")
-        lines.append("            forCaseIterable: \(inputs.candidate.actionTypeName).self,")
+        lines.append("            forCaseIterable: \(inputs.candidate.spelled.action).self,")
         lines.append("            length: \(inputs.lengthLowerBound)...\(inputs.lengthUpperBound)")
         lines.append("        )")
         appendReplayBody(
@@ -163,7 +163,7 @@ public enum InteractionTraceEmitter {
             } else {
                 lines.append("        let actions = generator.run(using: &rng)")
             }
-            lines.append("        var state = \(inputs.candidate.stateTypeName)()")
+            lines.append("        var state = \(inputs.candidate.spelled.state)()")
             lines.append("        for action in actions {")
             for line in applyStep {
                 lines.append("            \(line)")
@@ -172,7 +172,7 @@ public enum InteractionTraceEmitter {
         } else {
             lines.append("        for _ in 0..<\(inputs.sequenceCount) {")
             lines.append("            let actions = generator.run(using: &rng)")
-            lines.append("            var state = \(inputs.candidate.stateTypeName)()")
+            lines.append("            var state = \(inputs.candidate.spelled.state)()")
             lines.append("            for action in actions {")
             for line in applyStep {
                 lines.append("                \(line)")

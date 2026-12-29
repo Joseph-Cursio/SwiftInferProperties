@@ -51,7 +51,7 @@ extension VerifyInteractionPipeline {
         // with that framework declared as a package dependency — vs the
         // standard path-dependency model for plain-Swift carriers.
         let inlinedMode = inlinedCorpusMode(for: request.candidate.carrierKind)
-        let usesInlinedCorpus = inlinedMode != nil && request.corpusSourceDirectory != nil
+        let usesInlinedCorpus = !importsModule(request.candidate, corpusSourceDirectory: request.corpusSourceDirectory)
         let segment = usesInlinedCorpus
             ? "\(request.candidate.carrierKind.rawValue)-corpus-"
                 + request.userModuleName.replacingOccurrences(of: ".", with: "_")
@@ -84,6 +84,11 @@ extension VerifyInteractionPipeline {
             stubSource: request.stubSource,
             mode: .interaction
         ))
+    }
+
+    /// Whether the program imports the reducer's module, rather than compiling its sources in.
+    static func importsModule(_ candidate: ReducerCandidate, corpusSourceDirectory: URL?) -> Bool {
+        inlinedCorpusMode(for: candidate.carrierKind) == nil || corpusSourceDirectory == nil
     }
 
     /// The direct-source-inclusion workdir mode for a carrier whose reducer

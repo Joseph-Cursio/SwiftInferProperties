@@ -19,7 +19,7 @@ private final class ManifestCache: @unchecked Sendable {
 
 /// A macOS arm64 debug build: what the tool verifies on. Custom conditions come from the manifest; the
 /// questions nothing here can decide (`canImport`, `hasFeature`, `hasAttribute`, `compiler(…)`, `swift(…)`,
-/// a custom condition with no manifest) are answered `unknown`, and the caller evaluates both answers.
+/// a custom condition with no manifest) are answered `unknown`, and `BuildConditions` asks for both answers.
 struct HostBuildConfiguration: BuildConfiguration {
     let conditions: ManifestConditions?
     let unknown: Bool
@@ -30,7 +30,8 @@ struct HostBuildConfiguration: BuildConfiguration {
     }
 
     func isCustomConditionSet(name: String) -> Bool {
-        if name == "DEBUG" { return true }
+        // SwiftPM sets both itself: this is a debug build of a package if there is a manifest.
+        if name == "DEBUG" || (name == "SWIFT_PACKAGE" && conditions != nil) { return true }
         return conditions?.state(of: name).isSet(otherwise: unknown) ?? unknown
     }
 
@@ -52,28 +53,48 @@ struct HostBuildConfiguration: BuildConfiguration {
     var compilerVersion: VersionTuple { languageVersion }
 }
 
+/// The clauses that aren't compiled, each judged by the conditions of its own `#if` alone: the walk that
+/// skips a clause never gets to what is inside it.
+private final class InactiveClauseCollector: SyntaxVisitor {
+
+    private(set) var inactive: Set<SyntaxIdentifier> = []
+    private let conditions: BuildConditions
+
+    init(_ conditions: BuildConditions) {
+        self.conditions = conditions
+        super.init(viewMode: .sourceAccurate)
+    }
+
+    override func visit(_ node: IfConfigDeclSyntax) -> SyntaxVisitorContinueKind {
+        var isTaken = false
+        for clause in node.clauses {
+            let state = clause.condition.map(conditions.state(of:)) ?? .set
+            if isTaken || state == .unset { inactive.insert(clause.id) }
+            isTaken = isTaken || state == .set
+        }
+        return .visitChildren
+    }
+}
+
 /// The `#if` clauses of one file that the build does not compile, whatever the unknowns turn out to be.
 ///
 /// `open-threads.md` row 74: `FunctionScanner` walked every branch `.sourceAccurate`, so a declaration in
 /// an inactive branch was scanned as live — 138 whole-file rows in `inactive-if-config-census.md`, and
-/// two false generator declines in `precondition-helper-hop.md`. `configuredRegions(in:)` answers a
-/// condition the configuration cannot decide as `false`, which would DROP code on an unknown; so each file
-/// is evaluated twice, once with every unknown answered `true` and once `false`, and a clause is skipped
-/// only when it is inactive in BOTH. `#if canImport(X) … #else …` keeps both branches; `#if os(Linux)`
-/// drops its body on this host. Plan: `docs/plans/inactive-if-config-scope.md`.
+/// two false generator declines in `precondition-helper-hop.md`. A clause is skipped only when its own
+/// condition is false, or an earlier one is true, for every answer the unknowns could have:
+/// `#if canImport(X) … #else …` keeps both branches; `#if os(Linux)` drops its body on this host.
+/// Plan: `docs/plans/inactive-if-config-scope.md`.
+///
+/// `configuredRegions(in:)` can't say that. It has no unknowns, and evaluating a file with all of them
+/// true and then all false finds `canImport(AppKit) && !canImport(UIKit)` false both times.
 enum InactiveClauses {
 
     static func of(_ tree: SourceFileSyntax, conditions: ManifestConditions?) -> Set<SyntaxIdentifier> {
         // A file with no `#if` pays for nothing.
         guard tree.description.contains("#if") else { return [] }
-        let optimistic = inactive(in: tree.configuredRegions(in: HostBuildConfiguration(conditions, unknown: true)))
-        guard !optimistic.isEmpty else { return [] }
-        let pessimistic = inactive(in: tree.configuredRegions(in: HostBuildConfiguration(conditions, unknown: false)))
-        return optimistic.intersection(pessimistic)
-    }
-
-    private static func inactive(in regions: ConfiguredRegions) -> Set<SyntaxIdentifier> {
-        Set(regions.filter { $0.state != .active }.map(\.ifClause.id))
+        let collector = InactiveClauseCollector(BuildConditions(conditions))
+        collector.walk(tree)
+        return collector.inactive
     }
 
     /// The nearest `Package.swift` above an on-disk `file`, read once per manifest. `nil` when `file` is
