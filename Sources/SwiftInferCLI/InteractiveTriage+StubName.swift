@@ -104,12 +104,49 @@ extension InteractiveTriage {
         return words.map(CalleeReference.capitalized).joined()
     }
 
+    // MARK: - Writing the file
+
+    /// Writes an accepted stub, replacing any file an older run wrote for the same suggestion.
+    ///
+    /// - Parameter discovered: the suggestion with its types as the source writes them. Older runs named files
+    ///   by those.
+    static func writeStubFile(
+        _ contents: String,
+        to path: URL,
+        for suggestion: Suggestion,
+        context: Context,
+        discoveredAs discovered: Suggestion? = nil
+    ) throws {
+        try FileManager.default.createDirectory(
+            at: path.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data(contents.utf8).write(to: path, options: .atomic)
+        context.output.write("Wrote \(path.path)")
+        for spelling in [suggestion, discovered].compactMap(\.self) {
+            try removeSupersededStubs(for: spelling, replacedBy: path, context: context)
+        }
+    }
+
+    /// Removes the file an older run wrote for this same suggestion under the name stubs had
+    /// before they were named for their suite — the re-accept that would have overwritten it in
+    /// place, had the name not changed. See `supersededStubFiles(for:in:)`.
+    static func removeSupersededStubs(for suggestion: Suggestion, replacedBy path: URL, context: Context) throws {
+        for old in supersededStubFiles(for: suggestion, in: path.deletingLastPathComponent()) where old != path {
+            try FileManager.default.removeItem(at: old)
+            context.diagnostics.writeDiagnostic(
+                "note: replaced \(old.lastPathComponent) with \(path.lastPathComponent) — the same suggestion's stub, "
+                    + "under the name stub files now take from the suite they declare"
+            )
+        }
+    }
+
     // MARK: - The name before 2026-10-10
 
     /// The file name `stubFileName` gave before stubs were named for their suite —
     /// `AnalysisProgress_progress_documented-range.swift` — so a re-accept can find the file an
     /// older run wrote for the same suggestion (`supersededStubFiles`).
-    static func legacyStubFileName(for suggestion: Suggestion) -> String? {
+    static func legacyStubFileName(for suggestion: Suggestion, withOwner: Bool = true) -> String? {
         if let origin = suggestion.liftedOrigin {
             let method = sanitizeForFileName(origin.testMethodName)
             return "\(method)_lifted_\(sanitizeForFileName(suggestion.templateName)).swift"
@@ -130,7 +167,7 @@ extension InteractiveTriage {
             middle += "_" + keyPath.replacingOccurrences(of: "\\.", with: "").replacingOccurrences(of: ".", with: "_")
         }
         let unqualified = "\(middle)_\(template).swift"
-        guard let owner = evidence.qualifiedTypeName else { return unqualified }
+        guard withOwner, let owner = evidence.qualifiedTypeName else { return unqualified }
         return "\(sanitizeForFileName(owner))_\(unqualified)"
     }
 
@@ -142,13 +179,33 @@ extension InteractiveTriage {
     /// file beside the old one: both would build (their suites differ in name), and the law would
     /// run twice, the old copy keeping every lint violation the rename was for.
     static func supersededStubFiles(for suggestion: Suggestion, in directory: URL) -> [URL] {
-        guard let legacy = legacyStubFileName(for: suggestion) else { return [] }
-        let base = String(legacy.dropLast(".swift".count))
-        let candidates = [legacy, "\(base)_\(suggestion.identity.normalized.prefix(8)).swift"]
+        let suffix = suggestion.identity.normalized.prefix(8)
+        // A file whose short name was taken when an older run wrote it.
+        var candidates: [String] = []
+        if let words = stubNameWords(for: suggestion) {
+            candidates.append("\(upperCamelIdentifier(words))\(suffix)Tests.swift")
+        }
+        if let legacy = legacyStubFileName(for: suggestion) {
+            candidates += [legacy, "\(legacy.dropLast(".swift".count))_\(suffix).swift"]
+        }
+        if hadNoOwnerInName(suggestion), let words = stubNameWords(for: suggestion),
+           let legacy = legacyStubFileName(for: suggestion, withOwner: false) {
+            let base = upperCamelIdentifier(Array(words.dropFirst()))
+            candidates += [
+                "\(base)Tests.swift", "\(base)\(suffix)Tests.swift",
+                legacy, "\(legacy.dropLast(".swift".count))_\(suffix).swift",
+            ]
+        }
         return candidates.map { directory.appendingPathComponent($0) }.filter { url in
             guard let contents = try? String(contentsOf: url, encoding: .utf8) else { return false }
             return recordedIdentity(in: contents) == suggestion.identity.display
         }
+    }
+
+    /// These two templates didn't record the declaring type until 2026-12-28, so their files went without it.
+    private static func hadNoOwnerInName(_ suggestion: Suggestion) -> Bool {
+        ["identity-element", "invariant-preservation"].contains(suggestion.templateName)
+            && suggestion.liftedOrigin == nil && suggestion.evidence.first?.qualifiedTypeName != nil
     }
 
     /// Replace `/`, whitespace, and other path-hostile characters with `_`. Hyphens are kept —

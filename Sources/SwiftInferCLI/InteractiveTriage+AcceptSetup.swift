@@ -200,21 +200,34 @@ extension InteractiveTriage {
     /// cannot propagate, and one compares a `determinism` subject's RESULTS with `==` over a type
     /// nothing makes `Equatable`. Lifted out of `handleAccept` for its body-length cap.
     static func gateDeclineReason(for suggestion: Suggestion, context: Context) -> String? {
-        GenericSubjectGate.declineReason(
+        suggestion.unfoundCallee.map {
+            "the test calls `\($0)`, and the scan doesn't tell for certain which function that is"
+        } ?? GenericSubjectGate.declineReason(
             for: suggestion,
             genericParametersByName: context.genericParametersByName
         ) ?? UnorderedCarrierGate.declineReason(
             for: suggestion, typeNames: context.typeNames
-        ) ?? UnequatableCarrierGate.declineReason(
-            for: suggestion, typeShapesByName: context.typeShapesByName, typeNames: context.typeNames,
-            equalityOutsideInheritance: context.equalityOutsideInheritance
-        ) ?? ThrowingSubjectGate.declineReason(for: suggestion)
-            ?? UnequatableResultGate.declineReason(
+        ) ?? unlessTestsCompare(context) { equality in
+            UnequatableCarrierGate.declineReason(
+                for: suggestion, typeShapesByName: context.typeShapesByName, typeNames: context.typeNames,
+                equalityOutsideInheritance: equality
+            )
+        } ?? ThrowingSubjectGate.declineReason(for: suggestion) ?? unlessTestsCompare(context) { equality in
+            UnequatableResultGate.declineReason(
                 for: suggestion,
                 typeShapesByName: context.typeShapesByName,
                 inheritedTypesByName: context.inheritedTypesByName,
-                equalityOutsideInheritance: context.equalityOutsideInheritance
+                equalityOutsideInheritance: equality
             )
+        }
+    }
+
+    /// What a gate says about the types that the sources make `Equatable`, and, only if it turns the law down,
+    /// about those of the test target too.
+    private static func unlessTestsCompare(_ context: Context, _ gate: (Set<String>) -> String?) -> String? {
+        guard let reason = gate(context.equalityOutsideInheritance) else { return nil }
+        guard let inTests = context.equalityInTests else { return reason }
+        return gate(context.equalityOutsideInheritance.union(inTests.names))
     }
 
     /// Say why no stub was written, naming the cause rather than the template where it can.

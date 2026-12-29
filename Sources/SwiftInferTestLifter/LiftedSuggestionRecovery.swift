@@ -83,6 +83,10 @@ public enum LiftedSuggestionRecovery {
     ///     only when FunctionSummary lookup fails. Defaulted empty for
     ///     callers that don't compute the map (unit tests with hand-built
     ///     LiftedSuggestions).
+    ///   - literalTypes: The types of the values that the test sets to a literal. They tell only what a method is
+    ///     called on: a law over `let x = 3` has no type of its own otherwise, and its file says so.
+    ///   - callees: Finds the function that the test's call means. When it does, that function's own row
+    ///     is the evidence, with its owner, labels and effects, and its types win over a first match.
     ///   - origin: Optional override for the originating test method's
     ///     `LiftedOrigin`. Defaults to `lifted.origin` (populated by
     ///     `TestLifter.discover` during the M3.2 plumbing pass); unit
@@ -92,42 +96,100 @@ public enum LiftedSuggestionRecovery {
         _ lifted: LiftedSuggestion,
         summariesByName: [String: FunctionSummary],
         setupAnnotations: [String: String] = [:],
+        literalTypes: [String: String] = [:],
+        callees: ScannedCallees = ScannedCallees(),
         origin: LiftedOrigin? = nil
     ) -> Suggestion {
+        let calls = calls(
+            in: lifted.pattern, callees: callees, setupAnnotations: setupAnnotations, literalTypes: literalTypes
+        )
+        var known = summariesByName
+        // Reversed, so that of two functions with one name the first decides, as in `summariesByName`.
+        for call in calls.reversed() where call.function != nil || call.operandType != nil && call.written != nil {
+            // What the test says of its value is better than a function that the test doesn't call.
+            known[call.name] = call.function
+        }
         let (typeName, returnType) = recoverTypes(
             for: lifted.pattern,
-            summariesByName: summariesByName,
+            summariesByName: known,
             setupAnnotations: setupAnnotations
         )
-        return lifted.toSuggestion(
+        var suggestion = lifted.toSuggestion(
             typeName: typeName,
             returnType: returnType,
             origin: origin ?? lifted.origin
         )
+        for (row, call) in zip(suggestion.evidence.indices, calls) {
+            guard let function = call.function else { continue }
+            suggestion.evidence[row] = function.inferenceEvidence.found(at: suggestion.evidence[row].location)
+        }
+        suggestion.unfoundCallee = calls.lazy.compactMap(\.unfoundText).first
+        return suggestion
     }
 
-    /// Returns just the recovered `typeName` (the generator-relevant
-    /// T) for `lifted` per the per-pattern derivation rules. `nil`
-    /// when neither FunctionSummary lookup nor `setupAnnotations`
-    /// fallback yields a type (or the matched summary's shape doesn't
-    /// fit the expected per-pattern arity).
-    ///
-    /// M3.2's `Discover+Pipeline` calls this to build the
-    /// `[SuggestionIdentity: String]` index `GeneratorSelection`
-    /// requires — same `T` the promoted Suggestion's evidence already
-    /// carries, just exposed as a structured value rather than parsed
-    /// back out of a signature string.
-    public static func recoveredTypeName(
-        for lifted: LiftedSuggestion,
-        summariesByName: [String: FunctionSummary],
-        setupAnnotations: [String: String] = [:]
-    ) -> String? {
-        let (typeName, _) = recoverTypes(
-            for: lifted.pattern,
-            summariesByName: summariesByName,
-            setupAnnotations: setupAnnotations
-        )
-        return typeName
+    /// A call that a law makes, in the order of its evidence rows.
+    private struct Call {
+        let name: String
+        let written: WrittenCall?
+        let operandType: String?
+        /// The functions that it can mean, as far as `callees` can tell.
+        let candidates: [FunctionSummary]
+
+        var function: FunctionSummary? { candidates.count == 1 ? candidates.first : nil }
+
+        /// A free function may be the test's own, and its bare name is right. Any other call can't be written
+        /// without its function, and of several free ones the first is only a guess.
+        var unfoundText: String? {
+            guard function == nil, let written else { return nil }
+            let isGuess = operandType != nil && candidates.count > 1
+            return written.base != .nothing || isGuess ? written.text : nil
+        }
+    }
+
+    private static func calls(
+        in pattern: DetectedPattern,
+        callees: ScannedCallees,
+        setupAnnotations: [String: String],
+        literalTypes: [String: String]
+    ) -> [Call] {
+        func call(_ name: String, _ asWritten: WrittenCall?, operandType: String?) -> Call {
+            var written = asWritten
+            var receiverType = written?.receiverType
+            switch written?.base {
+            case .value(let text): receiverType = receiverType ?? setupAnnotations[text] ?? literalTypes[text]
+
+            case .type(let text):
+                // `let A = Matrix()` is a value, for all its capital letter.
+                guard let type = setupAnnotations[text], let asWritten else { break }
+                receiverType = type
+                written = WrittenCall(base: .value(text), labels: asWritten.labels, text: asWritten.text)
+
+            default: break
+            }
+            if receiverType == nil { written = written.map(callees.withoutModule) }
+            let candidates = callees.candidates(
+                named: name, called: written, operandType: operandType, receiverType: receiverType
+            )
+            return Call(name: name, written: written, operandType: operandType, candidates: candidates)
+        }
+        switch pattern {
+        case .idempotence(let law):
+            return [call(law.calleeName, law.call, operandType: setupAnnotations[law.inputBindingName])]
+
+        case .commutativity(let law):
+            let type = setupAnnotations[law.leftArgName] ?? setupAnnotations[law.rightArgName]
+            return [call(law.calleeName, law.call, operandType: type)]
+
+        case .roundTrip(let law):
+            let forward = call(
+                law.forwardCallee, law.forwardCall, operandType: setupAnnotations[law.inputBindingName]
+            )
+            let made = forward.function.flatMap(callees.resultType)
+            return [forward, call(law.backwardCallee, law.backwardCall, operandType: made)]
+
+        default:
+            return []
+        }
     }
 
     // MARK: - Per-pattern type recovery

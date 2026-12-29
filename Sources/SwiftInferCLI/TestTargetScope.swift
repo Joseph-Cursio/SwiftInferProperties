@@ -259,7 +259,7 @@ public enum TestTargetScope {
     ///
     /// An explicit `path` is resolved against the package root and may be relative
     /// or absolute, matching how SwiftPM itself reads it.
-    private static func directory(of target: DumpedTarget, packageRoot: URL) -> URL {
+    static func directory(of target: DumpedTarget, packageRoot: URL) -> URL {
         guard let path = target.path, !path.isEmpty else {
             return packageRoot
                 .appendingPathComponent("Tests")

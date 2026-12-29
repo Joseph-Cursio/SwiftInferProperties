@@ -208,7 +208,7 @@ public extension LiftedTestEmitter {
         invariantName: String,
         inputSource: String
     ) -> String {
-        let suffix = sanitizeKeyPathForRegressionIdentifier(invariantName)
+        let suffix = sanitizeKeyPathForIdentifier(invariantName)
         let testFunctionName = "\(funcName)_preservesInvariant_\(suffix)_regression_"
             + regressionFileHash(for: inputSource)
         return makeRegressionTestStub(
@@ -357,18 +357,6 @@ public extension LiftedTestEmitter {
             .replacingOccurrences(of: "\n", with: "\\n")
             .replacingOccurrences(of: "\t", with: "\\t")
         return "\"\(escaped)\""
-    }
-
-    /// Strip the leading `\.` from a key-path source-text and rewrite
-    /// `.` separators as `_` so the resulting fragment is a valid
-    /// Swift identifier — same shape as the non-regression arm's
-    /// `sanitizeKeyPathForIdentifier`.
-    private static func sanitizeKeyPathForRegressionIdentifier(_ keyPath: String) -> String {
-        var sanitized = keyPath
-        if sanitized.hasPrefix("\\.") {
-            sanitized = String(sanitized.dropFirst(2))
-        }
-        return sanitized.replacingOccurrences(of: ".", with: "_")
     }
 
     /// Operator-name → identifier-safe fragment, mirroring

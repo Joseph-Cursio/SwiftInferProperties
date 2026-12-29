@@ -115,6 +115,48 @@ struct StubNameTests {
         #expect(Set(superseded) == ["AnalysisProgress_progress_documented-range.swift", clashName])
     }
 
+    /// These two templates' files had no type in their name while the suggestion didn't record it.
+    @Test(arguments: ["identity-element", "invariant-preservation"])
+    func aFileNamedWithoutTheTypeIsSuperseded(template: String) throws {
+        let directory = try Self.scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suggestion = Self.suggestion("merge(_:_:)", template: template, owner: "Shop")
+        let kind = InteractiveTriage.upperCamelIdentifier([template])
+        let clashName = "Merge\(kind)\(suggestion.identity.normalized.prefix(8))Tests.swift"
+        let prefix = suggestion.identity.normalized.prefix(8)
+        let oldNames = [
+            "Merge\(kind)Tests.swift", clashName, "merge_\(template).swift", "merge_\(template)_\(prefix).swift",
+            "Shop_merge_\(template).swift", "ShopMerge\(kind)\(prefix)Tests.swift",
+        ]
+        for old in oldNames { try Self.write(suggestion, named: old, in: directory) }
+        let superseded = InteractiveTriage.supersededStubFiles(for: suggestion, in: directory).map(\.lastPathComponent)
+        #expect(Set(superseded) == Set(oldNames))
+    }
+
+    /// An older run named the file by the key path that the source writes, not by the full one.
+    @Test func aFileNamedByTheKeyPathOfTheSourceIsSuperseded() throws {
+        let directory = try Self.scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func adjusting(_ keyPath: String) -> Suggestion {
+            Self.suggestion(
+                "adjust(_:)", template: "invariant-preservation", owner: "Shop",
+                signature: "(Item) -> Item preserving \\\(keyPath).isOK"
+            )
+        }
+        let old = "AdjustItemIsOKInvariantPreservationTests.swift"
+        try Self.write(adjusting("Item"), named: old, in: directory)
+        let new = directory.appendingPathComponent("New.swift")
+        try InteractiveTriage.writeStubFile(
+            "", to: new, for: adjusting("Shop.Item"),
+            context: makeTriageContext(
+                prompt: TriageRecordingPromptInput(scriptedLines: []),
+                diagnostics: TriageRecordingDiagnosticOutput(), outputDirectory: directory
+            ),
+            discoveredAs: adjusting("Item")
+        )
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["New.swift"])
+    }
+
     /// **The guard.** A file at the legacy name that records a different identity — or none — is
     /// someone else's, and is never removed.
     @Test func anotherSuggestionsFileIsNotSuperseded() throws {

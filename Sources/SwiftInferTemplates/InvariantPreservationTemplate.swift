@@ -124,28 +124,9 @@ public enum InvariantPreservationTemplate {
 
     // MARK: - Suggestion construction
 
+    /// The key path travels at the end of the signature, where the stub writer reads it.
     private static func makeEvidence(_ summary: FunctionSummary, keyPath: String) -> Evidence {
-        Evidence(
-            displayName: summary.inferenceDisplayName,
-            signature: signature(for: summary, keyPath: keyPath),
-            location: summary.location,
-            genericParameters: summary.genericParameters
-        )
-    }
-
-    // MARK: - Display helpers
-
-    private static func signature(for summary: FunctionSummary, keyPath: String) -> String {
-        let paramTypes = summary.parameters.map(\.typeText).joined(separator: ", ")
-        var sig = "(\(paramTypes))"
-        if summary.isAsync {
-            sig += " async"
-        }
-        if summary.isThrows {
-            sig += " throws"
-        }
-        sig += " -> \(summary.returnTypeText ?? "Void")"
-        sig += " preserving \(keyPath)"
-        return sig
+        let evidence = summary.inferenceEvidence
+        return evidence.withSignature("\(evidence.signature) preserving \(keyPath)")
     }
 }

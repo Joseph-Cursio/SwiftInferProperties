@@ -31,6 +31,9 @@ public extension TestLifter {
         /// purely additive (FunctionSummary tier still runs first).
         public let setupAnnotationsByOrigin: [LiftedOrigin: [String: String]]
 
+        /// The same for bindings to a literal: see `SetupRegionTypeAnnotationScanner.literalTypes(in:)`.
+        public let literalTypesByOrigin: [LiftedOrigin: [String: String]]
+
         /// M4.3 — corpus-wide construction record built once per
         /// `discover(in:)` run by `SetupRegionConstructionScanner.
         /// record(over: testMethods)`. The CLI pipeline's mock-inferred
@@ -68,6 +71,7 @@ public extension TestLifter {
         public init(
             liftedSuggestions: [LiftedSuggestion],
             setupAnnotationsByOrigin: [LiftedOrigin: [String: String]] = [:],
+            literalTypesByOrigin: [LiftedOrigin: [String: String]] = [:],
             constructionRecord: ConstructionRecord = ConstructionRecord(entries: []),
             counterSignals: [LiftedCounterSignal] = [],
             domainCallSitesByConsumer: [String: [DomainCallSite]] = [:],
@@ -75,6 +79,7 @@ public extension TestLifter {
         ) {
             self.liftedSuggestions = liftedSuggestions
             self.setupAnnotationsByOrigin = setupAnnotationsByOrigin
+            self.literalTypesByOrigin = literalTypesByOrigin
             self.constructionRecord = constructionRecord
             self.counterSignals = counterSignals
             self.domainCallSitesByConsumer = domainCallSitesByConsumer
@@ -200,6 +205,7 @@ public extension TestLifter {
         var lifted: [LiftedSuggestion] = []
         var counterSignals: [LiftedCounterSignal] = []
         var annotationsByOrigin: [LiftedOrigin: [String: String]] = [:]
+        var literalTypesByOrigin: [LiftedOrigin: [String: String]] = [:]
         var sliceArtifactsList: [DomainCorpusScanner.SliceArtifacts] = []
         // M11.2 — streaming aggregator avoids retaining all `[SlicedTestBody]`
         // for the discover run (each slice carries SwiftSyntax tree refs).
@@ -232,6 +238,7 @@ public extension TestLifter {
             if !annotations.isEmpty {
                 annotationsByOrigin[origin] = annotations
             }
+            literalTypesByOrigin[origin] = SetupRegionTypeAnnotationScanner.literalTypes(in: slice)
             let detections = detections(in: slice, origin: origin)
             lifted += detections.lifted
             counterSignals += detections.counterSignals
@@ -249,6 +256,7 @@ public extension TestLifter {
         return Artifacts(
             liftedSuggestions: lifted,
             setupAnnotationsByOrigin: annotationsByOrigin,
+            literalTypesByOrigin: literalTypesByOrigin,
             constructionRecord: constructionRecord,
             counterSignals: counterSignals,
             domainCallSitesByConsumer: domainCallSitesByConsumer,

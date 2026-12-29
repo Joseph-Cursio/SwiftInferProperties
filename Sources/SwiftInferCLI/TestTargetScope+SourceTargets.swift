@@ -30,6 +30,18 @@ extension TestTargetScope {
         }
     }
 
+    /// The directories of the package's own targets that the target `origin` depends on, directly or not. A test
+    /// target can depend on another one.
+    static func sourceTargets(reachedFrom origin: String, packageRoot: URL) -> [URL] {
+        guard let dumped = dump(packageRoot: packageRoot) else { return [] }
+        let byName = Dictionary(dumped.targets.map { ($0.name, $0) }) { first, _ in first }
+        let sources = (sourceTargets(packageRoot: packageRoot) ?? []).map { ($0.name, $0.directory) }
+        let tests = dumped.targets.filter(\.isTest).map { ($0.name, directory(of: $0, packageRoot: packageRoot)) }
+        return (sources + tests)
+            .filter { $0.0 != origin && reaches($0.0, from: origin, in: byName) }
+            .map(\.1)
+    }
+
     /// Every target with code of the package's own whose directory exists, except tests and plugins,
     /// which nothing can call. `nil` when the manifest can't be read.
     static func sourceTargets(packageRoot: URL) -> [SourceTarget]? {

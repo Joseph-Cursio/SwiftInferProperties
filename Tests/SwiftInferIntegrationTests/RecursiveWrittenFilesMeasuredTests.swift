@@ -51,6 +51,35 @@ struct RecursiveWrittenFilesMeasuredTests {
             /// Returns the item itself.
             public static func normalized(_ item: Item) -> Item { item }
         }
+
+        public struct Shop {
+            public struct Coin: Equatable, Sendable { let cents: Int; var isOK: Bool { true } }
+            public static let identity: Coin = Coin(cents: 0)
+            public static func combine(_ lhs: Coin, _ rhs: Coin) -> Coin { Coin(cents: lhs.cents &+ rhs.cents) }
+            public static func stir(_ lhs: Coin, with rhs: Coin) -> Coin { Coin(cents: max(lhs.cents, rhs.cents)) }
+            \(mark) public static func polish(_ coin: Coin) -> Coin { coin }
+        }
+        public func wind(_ coin: Shop.Coin) -> Shop.Coin { Shop.Coin(cents: coin.cents &+ 1) }
+        public func unwind(_ coin: Shop.Coin) -> Shop.Coin { Shop.Coin(cents: coin.cents &- 1) }
+        """
+
+    /// The package that is built doesn't have the macro, so this is taken out again.
+    private static let mark = #"@CheckProperty(.preservesInvariant(\Coin.isOK))"#
+
+    /// Not every law that was written holds: `wind` isn't idempotent.
+    private static let filter = "[./]((normalize|normalized|canonicalize|areEquivalent)_"
+        + "|combine_hasIdentity|stir_isCommutative|polish_preservesInvariant|wind_unwind)"
+
+    private static let handWritten = """
+        import Testing
+        @testable import Trees
+
+        struct HandWritten {
+            @Test func stirring() {
+                let one = Shop.Coin(cents: 1); let two = Shop.Coin(cents: 2)
+                #expect(Shop.stir(one, with: two) == Shop.stir(two, with: one))
+            }
+        }
         """
 
     /// Two test targets hold the same files. In the second everything is on the main actor unless it
@@ -82,7 +111,9 @@ struct RecursiveWrittenFilesMeasuredTests {
     /// The accepted tests share a target, so three of them declare functions for `Node`. That of `House`
     /// is compiled and not run: through SwiftPropertyLaws 4.16.0 one `Person` can hold a million others.
     /// It names `House` only, and the types inside are public and don't say that they are `Sendable`.
-    /// `Outer.Item` is there for its name: the signature says `Item`, which no test file knows.
+    /// `Outer.Item` and `Shop.Coin` are there for their names: the signatures say `Item` and `Coin`, which no
+    /// test file knows. `Shop` has a law with a constant, one with a key path and one from a test, and `wind`
+    /// has an inverse.
     @Test("accepted tests, a filled-in scaffold and a filled-in oracle build together, and the tests pass")
     func writtenFilesBuildAndRun() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("recursive-files/\(UUID().uuidString)")
@@ -94,15 +125,18 @@ struct RecursiveWrittenFilesMeasuredTests {
         }
         try write(Self.manifest, to: root.appendingPathComponent("Package.swift"))
         try write(Self.source, to: sources.appendingPathComponent("Trees.swift"))
+        try write(Self.handWritten, to: tests.appendingPathComponent("HandWritten.swift"))
 
         // Before accepting: an accepted suggestion is not shown again.
         let oracle = try Self.filledInOracle(from: sources)
         try SwiftInferCommand.Discover.run(
-            directory: sources, output: Recorder(), explicitOutputDirectory: tests,
+            directory: sources, output: Recorder(), includePossible: true, explicitOutputDirectory: tests,
             interactive: true, promptInput: AcceptAll(), diagnostics: SilentDiagnostics()
         )
         let written = try FileManager.default.subpathsOfDirectory(atPath: tests.path).filter { $0.hasSuffix(".swift") }
-        #expect(written.count == 7, "six tests and the shims; wrote \(written)")
+        #expect(written.count == 18, "16 tests, the shims and the test written by hand; found \(written)")
+        let unmarked = Self.source.replacingOccurrences(of: Self.mark, with: "")
+        try write(unmarked, to: sources.appendingPathComponent("Trees.swift"))
 
         let scaffold = try SwiftInferCommand.Scaffold.scaffold(directory: sources, diagnostics: SilentDiagnostics())
         let stubs = try #require(scaffold.fileText)
@@ -112,12 +146,14 @@ struct RecursiveWrittenFilesMeasuredTests {
         // Only here: the oracle's own reference function is on the main actor in the other target.
         try write(oracle, to: tests.appendingPathComponent("Oracle.swift"))
 
-        let output = try Self.swiftTest(in: root, filter: "[./](normalize|normalized|canonicalize|areEquivalent)_")
+        let output = try Self.swiftTest(in: root, filter: Self.filter)
         let errors = output.split(separator: "\n").filter { $0.contains(".swift:") && $0.contains("error:") }
         try #require(errors.isEmpty, "the written files did not compile:\n\(errors.joined(separator: "\n"))")
         for (name, targets) in [
             ("normalize_isIdempotent", 2), ("canonicalize_isIdempotent", 2), ("normalized_isIdempotent", 2),
             ("areEquivalent_isAnEquivalence", 2), ("canonicalize_matchesReferenceDefinition", 1),
+            ("combine_hasIdentity_identity", 2), ("stir_isCommutative", 2),
+            ("polish_preservesInvariant_Shop_Coin_isOK", 2), ("wind_unwind_inversePair", 2),
         ] {
             let passes = output.components(separatedBy: "Test \(name)() passed").count - 1
             #expect(passes == targets, "\(name) should pass in \(targets) target(s); got:\n\(output.suffix(4_000))")

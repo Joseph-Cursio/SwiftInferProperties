@@ -26,6 +26,7 @@ extension FunctionScannerVisitor {
             line: sourceLocation.line,
             column: sourceLocation.column
         )
+        let owner = typeStandingForSelf(around: node) ?? (typeStack.isEmpty ? nil : typeStack.joined(separator: "."))
         for (index, binding) in bindings.enumerated() {
             guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self),
                   let typeText = inheritedTypeText(at: index, in: bindings) else {
@@ -40,10 +41,22 @@ extension FunctionScannerVisitor {
                     name: name,
                     typeText: typeText,
                     containingTypeName: typeStack.last,
-                    location: location
+                    location: location,
+                    qualifiedTypeName: owner,
+                    extendedTypeName: extendedTypeName
                 )
             )
         }
+    }
+
+    /// `T` in `extension P where Self == T`, for a member of that extension.
+    private func typeStandingForSelf(around node: VariableDeclSyntax) -> String? {
+        // Up from the member: its item, the list, the block, the extension.
+        guard let clause = node.parent?.parent?.parent?.parent?.as(ExtensionDeclSyntax.self)?.genericWhereClause else {
+            return nil
+        }
+        let sameTypes = clause.requirements.compactMap { $0.requirement.as(SameTypeRequirementSyntax.self) }
+        return sameTypes.first { $0.leftType.trimmedDescription == "Self" }?.rightType.trimmedDescription
     }
 
     private func inheritedTypeText(

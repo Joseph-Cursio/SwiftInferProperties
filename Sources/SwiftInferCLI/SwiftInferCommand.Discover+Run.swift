@@ -326,6 +326,10 @@ extension SwiftInferCommand.Discover {
         context.typeAliases = pipeline.typeAliases
         context.typeNames = pipeline.typeNames
         context.equalityOutsideInheritance = pipeline.equalityOutsideInheritance
+        context.equalityInTests = EqualityInTests(
+            packageRoot: packageRoot, generatedRoot: destination.generatedRoot, scannedDirectory: directory,
+            testDirectories: pipeline.testDirectories, typeNames: context.typeNames
+        )
         context.syntaxCorpus = SyntaxCorpusSource(
             packageRoot: packageRoot,
             generatedRoot: destination.generatedRoot,

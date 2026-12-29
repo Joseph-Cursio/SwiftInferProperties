@@ -1,4 +1,5 @@
 import Foundation
+import SwiftInferCore
 
 /// The module a source file belongs to, read from the package manifest before its path.
 ///
@@ -40,5 +41,11 @@ struct SourceModuleResolver {
             return owner.module
         }
         return InteractiveTriage.moduleName(fromSourceFile: path)
+    }
+
+    /// The modules that `typeDecls` and `summaries` are declared in.
+    func modules(of typeDecls: [TypeDecl], _ summaries: [FunctionSummary]) -> Set<String> {
+        let files = Set(typeDecls.map(\.location.file)).union(summaries.map(\.location.file))
+        return Set(files.compactMap(module(forSourceFile:)))
     }
 }

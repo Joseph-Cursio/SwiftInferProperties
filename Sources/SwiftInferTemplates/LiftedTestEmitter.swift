@@ -210,10 +210,12 @@ public enum LiftedTestEmitter {
     }
 
     /// Emit an identity-element test stub for `f: (T, T) -> T` paired
-    /// with a static identity element `T.\(identityName)`. The body
+    /// with a static identity element `\(identityOwner).\(identityName)`. The body
     /// draws a single `T` value and asserts both
     /// `f(value, T.identity) == value` and `f(T.identity, value) == value`.
-    /// `identityName` is the bare member name on `typeName` (e.g.
+    /// `identityOwner` is the type that declares the constant, which need not be `T`:
+    /// `enum Ops { static let empty: Thing }`. `nil` means `T`.
+    /// `identityName` is the bare member name on it (e.g.
     /// `"empty"`, `"zero"`, `"identity"`), extracted from the
     /// suggestion's evidence[1] displayName (`"\(typeName).\(identityName)"`)
     /// at dispatch time. M8.2 — retires the "no stub writeout available
@@ -223,15 +225,17 @@ public enum LiftedTestEmitter {
         typeName: String,
         identityName: String,
         seed: SamplingSeed.Value,
-        generator: String
+        generator: String,
+        identityOwner: String? = nil
     ) -> String {
         let testFunctionName = "\(callee.identifierName)_hasIdentity_\(identityName)"
         // Single-value sample — the identity is constant in the body
-        // (referenced via `\(typeName).\(identityName)`), so the
+        // (referenced via its declaring type), so the
         // canonical `{ rng in (generator).run(using: &rng) }` shape applies.
-        let identity = "\(typeName).\(identityName)"
-        let property = "\(callee.call("value", identity)) == value"
-            + " && \(callee.call(identity, "value")) == value"
+        let identity = "\(identityOwner ?? typeName).\(identityName)"
+        let property = callee.isolated(
+            "\(callee.call("value", identity)) == value && \(callee.call(identity, "value")) == value"
+        )
         let failureLabel = "\(callee.bareName)(_:_:) failed identity-element \(identity)"
         return makeTestStub(
             testFunctionName: testFunctionName,
@@ -257,11 +261,11 @@ public enum LiftedTestEmitter {
     ) -> String {
         _ = typeName
         let testFunctionName = "\(forward.identifierName)_\(inverse.identifierName)_inversePair"
-        let property = equalityExpression(
+        let property = inverse.isolated(equalityExpression(
             lhs: inverse.call(forward.call("value")),
             rhs: "value",
             kind: equalityKind
-        )
+        ))
         let failureLabel = "\(forward.bareName)/\(inverse.bareName) inverse-pair failed"
         return withEqualityHelpers(
             makeTestStub(
@@ -298,8 +302,10 @@ public enum LiftedTestEmitter {
         let suffix = sanitizeKeyPathForIdentifier(invariantName)
         let testFunctionName = "\(callee.identifierName)_preservesInvariant_\(suffix)"
         let sample = "{ rng in (\(generator)).run(using: &rng) }"
-        let property = "{ value in !value[keyPath: \(invariantName)] || "
-            + "\(callee.call("value"))[keyPath: \(invariantName)] }"
+        let implication = callee.isolated(
+            "!value[keyPath: \(invariantName)] || \(callee.call("value"))[keyPath: \(invariantName)]"
+        )
+        let property = "{ value in \(implication) }"
         let failureLabel = "\(callee.bareName)(_:) failed invariant preservation \(invariantName)"
         return makeTestStubExpression(
             testFunctionName: testFunctionName,

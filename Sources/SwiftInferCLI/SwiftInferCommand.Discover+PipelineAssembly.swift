@@ -78,6 +78,58 @@ extension SwiftInferCommand.Discover {
         return index
     }
 
+    private static func modules(of artifacts: TemplateRegistry.DiscoverArtifacts, setup: PipelineSetup) -> Set<String> {
+        SourceModuleResolver(packageRoot: setup.packageRoot).modules(of: artifacts.typeDecls, artifacts.summaries)
+    }
+
+    private static func typeNames(
+        of artifacts: TemplateRegistry.DiscoverArtifacts, modules: Set<String>
+    ) -> ScannedTypeNames {
+        ScannedTypeNames(typeDecls: artifacts.typeDecls, aliases: artifacts.qualifiedAliases, modules: modules)
+    }
+
+    /// The functions that a test can call, for the laws that `TestLifter` reads in it.
+    static func callees(of artifacts: TemplateRegistry.DiscoverArtifacts, setup: PipelineSetup) -> ScannedCallees {
+        let modules = modules(of: artifacts, setup: setup)
+        let types = ScannedCallees.Types(typeNames(of: artifacts, modules: modules))
+        return ScannedCallees(artifacts.summaries, modules: modules, types: types)
+    }
+
+    /// The suggestions without the identity elements whose constant is of another type than the function takes.
+    ///
+    /// The template pairs the two by the text of their types, so a `+` over `Money` also meets the `zero` of
+    /// `Cart.Money`. That pair shares its identity with the right one, and could be the copy that is kept. So
+    /// does the right pair inside `Cart`: of the two the one is kept that means what the text says at file scope.
+    static func withoutOtherIdentityTypes(
+        _ artifacts: TemplateRegistry.DiscoverArtifacts, setup: PipelineSetup
+    ) -> [Suggestion] {
+        let names = typeNames(of: artifacts, modules: modules(of: artifacts, setup: setup))
+        func operandType(_ suggestion: Suggestion) -> String? {
+            guard suggestion.templateName == "identity-element" else { return nil }
+            return InteractiveTriage.paramType(from: suggestion.evidence[0].signature)
+        }
+        let suggestions = artifacts.suggestions.filter { suggestion in
+            guard let operand = operandType(suggestion), suggestion.evidence.count >= 2,
+                  suggestion.evidence[1].signature.hasPrefix(": ") else { return true }
+            let constant = String(suggestion.evidence[1].signature.dropFirst(2))
+            let taken = names.fullName(of: operand, in: .init(of: suggestion.evidence[0]))
+            let given = names.fullName(of: constant, in: .init(of: suggestion.evidence[1]))
+            // A protocol's `static var zero: Self` is of each type that conforms to it. If the scan didn't read
+            // the protocol, such as `AdditiveArithmetic`, another one that it didn't read may lead there.
+            let conformance = names.conformance(
+                of: taken, to: [given],
+                unrelated: UnequatableResultGate.knownNotEquatable.union(["Equatable", "Hashable", "Comparable"])
+            )
+            return taken == given || conformance == .conforms
+                || conformance == .unknown && constant == "Self" && !names.isDeclared(given)
+        }
+        func isAtFileScope(_ suggestion: Suggestion) -> Bool {
+            operandType(suggestion).map { names.fullName(of: $0, in: .init(of: suggestion.evidence[0])) == $0 } ?? true
+        }
+        let plain = Set(suggestions.filter { operandType($0) != nil && isAtFileScope($0) }.map(\.identity))
+        return suggestions.filter { !plain.contains($0.identity) || isAtFileScope($0) }
+    }
+
     /// Build the result, applying the two corpus-dependent caveat passes on the way.
     ///
     /// Order matters and is not arbitrary: `withResolvedConformanceCaveats` *removes* lines
@@ -128,7 +180,7 @@ extension SwiftInferCommand.Discover {
             coverage: cut.coverage
         )
         result.isolatedConstructionFacts = IsolatedConstructionGate.facts(from: artifacts.typeDecls)
-        result.typeNames = ScannedTypeNames(typeDecls: artifacts.typeDecls, aliases: artifacts.qualifiedAliases)
+        result.typeNames = typeNames(of: artifacts, modules: modules(of: artifacts, setup: setup))
         result.everyCopy = cut.everyCopy
         result.testDirectories = setup.testDirectories
         return result

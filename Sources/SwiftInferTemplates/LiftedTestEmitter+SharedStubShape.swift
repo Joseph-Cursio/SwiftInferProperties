@@ -45,15 +45,11 @@ extension LiftedTestEmitter {
         """
     }
 
-    /// `\.isValid` → `isValid`; `\.account.balance` → `account_balance`.
+    /// `\.isValid` → `isValid`; `\.account.balance` → `account_balance`; `\Item.isValid` → `Item_isValid`.
     /// Used only for test-function-name suffixes; the keypath itself is
     /// emitted verbatim into the property closure.
     static func sanitizeKeyPathForIdentifier(_ keyPath: String) -> String {
-        var sanitized = keyPath
-        if sanitized.hasPrefix("\\.") {
-            sanitized = String(sanitized.dropFirst(2))
-        }
-        return sanitized.replacingOccurrences(of: ".", with: "_")
+        keyPath.split { !$0.isLetter && !$0.isNumber && $0 != "_" }.joined(separator: "_")
     }
 
     static func hex(_ word: UInt64) -> String {

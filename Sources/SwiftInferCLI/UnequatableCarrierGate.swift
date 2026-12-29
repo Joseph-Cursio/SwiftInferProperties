@@ -69,8 +69,13 @@ enum UnequatableCarrierGate {
         "idempotence", "involution", "normal-form"
     ]
 
-    /// It compares the two copies of the receiver. No type was judged for it before, so a top-level one is let
-    /// through on the same grounds as a nested one.
+    /// More such templates. No type was judged for them before, so a top-level one is let through on the same
+    /// grounds as a nested one.
+    static let armsAlsoComparingTheCarrier: Set<String> = [
+        "commutativity", "associativity", "identity-element", "inverse-pair", "round-trip", "binary-idempotence",
+    ]
+
+    /// It compares the two copies of the receiver, with the same benefit of the doubt.
     private static let dualStyle = "dual-style-consistency"
 
     /// Why no stub can be written, or `nil` when the carrier may have `==`.
@@ -86,11 +91,14 @@ enum UnequatableCarrierGate {
         guard let evidence = suggestion.evidence.first,
               let carrier = comparedType(of: suggestion, evidence: evidence)
         else { return nil }
+        let isParameter = suggestion.templateName != dualStyle
+            && InteractiveTriage.paramType(from: evidence.signature) != nil
         let name = ProtocolCoverageMap.strippingGenericParameters(
             carrier.trimmingCharacters(in: .whitespaces)
         )
         guard typeNames.isDeclared(name) else { return nil }
-        let getsBenefitOfDoubt = name.contains(".") || suggestion.templateName == dualStyle
+        let wasAlwaysJudged = armsComparingTheCarrier.contains(suggestion.templateName) && isParameter
+        let getsBenefitOfDoubt = name.contains(".") || !wasAlwaysJudged
         switch typeNames.conformance(
             of: name, to: equatableRefiners, unrelated: UnequatableResultGate.knownNotEquatable,
             unclear: equalityOutsideInheritance
@@ -107,15 +115,21 @@ enum UnequatableCarrierGate {
         case .unknown, .doesNot:
             break
         }
-        let role = suggestion.templateName == dualStyle ? "is a method of" : "takes"
+        let role = isParameter ? "takes" : "is a method of"
         return "\(evidence.displayName) \(role) \(carrier), which no scanned declaration makes "
             + "Equatable, and '\(suggestion.templateName)' compares its results with `==`"
     }
 
     /// The type whose values the law compares, or `nil` for a law that this gate doesn't judge.
+    ///
+    /// Nor for one read in a test: the test compares the same values with `==`, and it compiles. A test that
+    /// only confirms a law doesn't count, because it is matched by the function's bare name.
     private static func comparedType(of suggestion: Suggestion, evidence: Evidence) -> String? {
+        if suggestion.liftedOrigin != nil { return nil }
         if suggestion.templateName == dualStyle { return evidence.qualifiedTypeName ?? suggestion.carrier }
-        guard armsComparingTheCarrier.contains(suggestion.templateName) else { return nil }
-        return InteractiveTriage.paramType(from: evidence.signature)
+        guard armsComparingTheCarrier.union(armsAlsoComparingTheCarrier).contains(suggestion.templateName) else {
+            return nil
+        }
+        return InteractiveTriage.carrierType(for: evidence)
     }
 }

@@ -42,9 +42,12 @@ extension UnequatableResultGate {
             if let owner = summary.containingTypeName {
                 names += [owner, summary.qualifiedContainingTypeName ?? owner]
             } else {
-                names += summary.parameters.map(\.typeText)
-                names += summary.genericParameters.compactMap(\.constraint)
-                    .flatMap { $0.split(separator: "&").map(String.init) }
+                names += summary.parameters.flatMap { protocolNames(in: $0.typeText) }
+                names += summary.genericParameters.compactMap(\.constraint).flatMap(protocolNames)
+                // Its `where` clause, which the scan doesn't record, can name any protocol.
+                if summary.genericParameters.contains(where: { $0.constraint == nil }) {
+                    names += typeDecls.filter { $0.kind == .protocol }.map(\.qualifiedName)
+                }
             }
         }
         for decl in typeDecls where decl.attributeNames.contains(where: mayAddConformance) {
@@ -54,6 +57,56 @@ extension UnequatableResultGate {
             ProtocolCoverageMap.strippingGenericParameters($0.trimmingCharacters(in: .whitespaces))
         })
     }
+
+    /// `P` and `Q` for `some P & Q`, and for `any P & Q`.
+    private static func protocolNames(in typeText: String) -> [String] {
+        typeText.split { "&() ".contains($0) }.map(String.init).filter { $0 != "some" && $0 != "any" }
+    }
+
+    /// The types that the files in `directories` make `Equatable`, for `declineReason`'s
+    /// `equalityOutsideInheritance`, except by a `==` that is private to its file.
+    ///
+    /// A type counts too when one of these files makes it conform to a protocol that may lead to `Equatable`.
+    static func equalityInTests(_ directories: [URL], typeNames: ScannedTypeNames) -> Set<String> {
+        let files = directories.flatMap { SwiftSourceFiles.sorted(in: $0) }
+        let corpora = files.compactMap { try? FunctionScanner.scanCorpus(file: $0) }
+        var names: Set<String> = []
+        for corpus in corpora {
+            let hidden = corpus.restricted.filter { $0.restriction == .notVisibleToTests }.map(\.summary)
+            let visible = corpus.summaries.filter { !hidden.contains($0) }
+            names.formUnion(equalityOutsideInheritance(typeDecls: [], summaries: visible))
+        }
+        let aliases = TypeAliasMap.merged(corpora.map(\.qualifiedAliases))
+        let declarations = corpora.flatMap(\.typeDecls)
+        let protocols = Dictionary(grouping: declarations.filter { $0.kind == .protocol }, by: \.name)
+        func mayLeadToEquatable(_ name: String, below seen: Set<String> = []) -> Bool {
+            if names.contains(name) || UnequatableCarrierGate.equatableRefiners.contains(name) { return true }
+            guard !protocolsAddingNoEquality.contains(name), !seen.contains(name) else { return false }
+            if let target = aliases[name] ?? protocols[name]?.first?.inheritedTypes.joined(separator: "&") {
+                return conformances(in: target).contains { mayLeadToEquatable($0, below: seen.union([name])) }
+            }
+            return typeNames.conformance(
+                of: name, to: UnequatableCarrierGate.equatableRefiners, unrelated: protocolsAddingNoEquality
+            ) != .doesNot || !typeNames.isDeclared(name)
+        }
+        for decl in declarations where decl.kind == .extension {
+            let listed = decl.inheritedTypes.flatMap(conformances)
+            guard listed.contains(where: { mayLeadToEquatable($0) }) else { continue }
+            names.formUnion([decl.qualifiedName, aliases[decl.qualifiedName] ?? decl.qualifiedName])
+        }
+        return names
+    }
+
+    /// `Equatable` and `P` for `@retroactive Swift.Equatable & P`.
+    private static func conformances(in clause: String) -> [String] {
+        clause.split(separator: "&").compactMap { part in
+            part.split { $0.isWhitespace || $0 == "." }.last.map(String.init)
+        }
+    }
+
+    private static let protocolsAddingNoEquality = knownNotEquatable.union([
+        "Error", "LocalizedError", "CaseIterable", "CustomTestStringConvertible", "CustomTestArgumentEncodable",
+    ])
 
     /// Whether an attribute, written without `@`, may be a macro that adds a conformance.
     static func mayAddConformance(_ attribute: String) -> Bool {

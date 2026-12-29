@@ -131,6 +131,7 @@ public extension InteractiveTriage {
         /// the same name), so `UnequatableResultGate` does not withdraw a stub over them. Empty for
         /// every caller that does not supply it, which reads clauses alone.
         var equalityOutsideInheritance: Set<String> = []
+        var equalityInTests: EqualityInTests?
 
         /// Generators for SwiftSyntax node parameters, from snippets the package's tests parse.
         /// `nil` for every caller that does not supply one, which keeps the explained `.todo`.

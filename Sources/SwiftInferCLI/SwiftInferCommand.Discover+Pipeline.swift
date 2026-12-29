@@ -198,9 +198,11 @@ extension SwiftInferCommand.Discover {
             summaries: artifacts.summaries,
             typeDecls: artifacts.typeDecls,
             setupAnnotationsByOrigin: liftedArtifacts.setupAnnotationsByOrigin,
+            literalTypesByOrigin: liftedArtifacts.literalTypesByOrigin,
             constructionRecord: liftedArtifacts.constructionRecord,
             domainCallSitesByConsumer: liftedArtifacts.domainCallSitesByConsumer,
-            equivalenceClassCandidates: liftedArtifacts.equivalenceClassCandidates
+            equivalenceClassCandidates: liftedArtifacts.equivalenceClassCandidates,
+            callees: callees(of: artifacts, setup: setup)
         )
         let skipFiltered = applyLiftedSkipMarkerFilter(
             to: promotedLifted,
@@ -217,10 +219,8 @@ extension SwiftInferCommand.Discover {
             : skipFiltered.filter { !counterSignalKeys.contains($0.crossValidationKey) }
         // The impure-subject veto, for the rows that joined after `TemplateRegistry.discover`
         // ran it. By callee name, unanimously: see `applyImpureSubjectVetoByCallee`.
-        let everyCopy = artifacts.suggestions + TemplateRegistry.applyImpureSubjectVetoByCallee(
-            to: counterFiltered,
-            summaries: artifacts.summaries
-        )
+        let everyCopy = withoutOtherIdentityTypes(artifacts, setup: setup)
+            + TemplateRegistry.applyImpureSubjectVetoByCallee(to: counterFiltered, summaries: artifacts.summaries)
         // Collapse rows that are the same law about the same function before anything
         // downstream counts them. `crossValidationKey` suppression above catches the
         // TE-vs-lifted overlap; this catches copies whose identity is equal outright —
@@ -237,10 +237,7 @@ extension SwiftInferCommand.Discover {
         // matches — a measurement taken against a different body is not evidence about the
         // code in front of the reader, and `identityHash` cannot tell the difference because
         // it is deliberately blind to the body (PRD §7.5). Road test §10.2.
-        let currentFingerprints = fingerprintsByIdentity(
-            for: combined,
-            summaries: artifacts.summaries
-        )
+        let currentFingerprints = fingerprintsByIdentity(for: combined, summaries: artifacts.summaries)
         let verifyGraded = VerifyEvidenceScoring.applied(
             to: combined,
             evidenceByIdentity: evidence.verifyByIdentity,

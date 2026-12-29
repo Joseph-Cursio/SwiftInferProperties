@@ -102,13 +102,7 @@ enum StubApplicationArity {
         guard let arity else {
             return arityFreeDeclineReason(callee: callee, evidence: evidence)
         }
-        // A paired template needs both halves. One evidence row means the pair was never
-        // resolved, which is a fact about the SUBJECT rather than about the emitter.
-        if ["round-trip", "inverse-pair", "identity-element"].contains(suggestion.templateName),
-           suggestion.evidence.count < 2 {
-            return "'\(suggestion.templateName)' needs two subjects and this suggestion carries "
-                + "one, so the pair was never resolved"
-        }
+        if let reason = pairDeclineReason(for: suggestion) { return reason }
         // `monotonicity` sorts a drawn pair with `<`. An Optional carrier cannot be ordered, and
         // the compiler reports it as an inference failure on the closure parameter — so saying so
         // here is the difference between a reader looking at optionality and looking at the
@@ -124,6 +118,15 @@ enum StubApplicationArity {
         let receiver = callee.isInstanceMethod ? " (a receiver plus \(needs - 1))" : ""
         return "\(callee.displaySignature) needs \(needs) argument\(needs == 1 ? "" : "s")\(receiver), "
             + "but '\(suggestion.templateName)' applies \(arity)"
+    }
+
+    private static func pairDeclineReason(for suggestion: Suggestion) -> String? {
+        // A paired template needs both halves. One evidence row means the pair was never
+        // resolved, which is a fact about the SUBJECT rather than about the emitter.
+        guard ["round-trip", "inverse-pair", "identity-element"].contains(suggestion.templateName),
+              suggestion.evidence.count < 2 else { return nil }
+        return "'\(suggestion.templateName)' needs two subjects and this suggestion carries "
+            + "one, so the pair was never resolved"
     }
 
     /// Why a `comparator` subject cannot be written, or `nil` — its own rule, asked whatever the
