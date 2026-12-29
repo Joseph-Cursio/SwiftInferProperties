@@ -61,13 +61,10 @@ extension CurrentFingerprints {
         func target(of file: String) -> TestTargetScope.SourceTarget? {
             guard let target = targets.first(where: { $0.builds(file) }) else { return nil }
             let limit = target.directory.resolvingSymlinksInPath().path.count
-            var directory = URL(fileURLWithPath: file).deletingLastPathComponent()
-            while directory.path.count > limit {
-                // A package kept in the target's directory is not part of the target.
-                if ConstructionUniverse.holdsManifest(directory) { return nil }
-                directory.deleteLastPathComponent()
-            }
-            return target
+            let below = DirectoryAncestors.chain(from: URL(fileURLWithPath: file).deletingLastPathComponent())
+                .prefix { $0.path.count > limit }
+            // A package kept in the target's directory is not part of the target.
+            return below.contains(where: ConstructionUniverse.holdsManifest) ? nil : target
         }
 
         /// The directory to scan for the code in `directory`: `Sources`, or the package's own for a

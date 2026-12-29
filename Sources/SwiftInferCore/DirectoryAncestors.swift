@@ -31,6 +31,13 @@ import Foundation
 /// path.** A parent with no fewer path components than its child is not an ancestor, and the chain
 /// ends there. That makes the function total for every `URL`, which is what lets a law quantify
 /// over one.
+///
+/// ## Where the hang came back
+///
+/// Nine more copies stayed behind, and a relative URL isn't rare: once the working directory is deleted, `"."` has
+/// no absolute path, and outside a package ten commands never ended. An absolute path with a `..` in it grows in the
+/// same way unless it is standardized first. So no other `while` loop in this package climbs directories, and
+/// `OnlyOneDirectoryWalkTests` keeps it that way.
 public enum DirectoryAncestors {
 
     /// `directory` standardized, then each proper ancestor in turn, ending at the root.

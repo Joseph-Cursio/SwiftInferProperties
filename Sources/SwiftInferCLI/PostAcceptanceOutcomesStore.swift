@@ -52,7 +52,7 @@ public enum PostAcceptanceOutcomesStore {
         explicitPath: URL? = nil,
         fileSystem: FileSystemReader = DefaultFileSystemReader()
     ) -> Result {
-        let packageRoot = findPackageRoot(startingFrom: directory, fileSystem: fileSystem)
+        let packageRoot = DirectoryAncestors.packageRoot(above: directory, fileSystem: fileSystem)
         if let explicitPath {
             return loadExplicit(path: explicitPath, packageRoot: packageRoot, fileSystem: fileSystem)
         }
@@ -160,29 +160,4 @@ public enum PostAcceptanceOutcomesStore {
         decoder.dateDecodingStrategy = .iso8601
         return decoder
     }()
-
-    // MARK: - Walk-up
-
-    /// Walk up parent directories looking for `Package.swift`. Same
-    /// shape as `VerifyEvidenceStore.findPackageRoot` — kept as a
-    /// private helper so the loaders stay independent (each can be
-    /// invoked in isolation by tests without setting up the other's
-    /// fixture tree).
-    private static func findPackageRoot(
-        startingFrom directory: URL,
-        fileSystem: FileSystemReader
-    ) -> URL? {
-        var current = directory.standardizedFileURL
-        while true {
-            let manifest = current.appendingPathComponent("Package.swift")
-            if fileSystem.fileExists(atPath: manifest.path) {
-                return current
-            }
-            let parent = current.deletingLastPathComponent().standardizedFileURL
-            if parent == current {
-                return nil
-            }
-            current = parent
-        }
-    }
 }

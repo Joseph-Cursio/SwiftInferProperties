@@ -1,4 +1,5 @@
 import Foundation
+import SwiftInferCore
 
 /// The default actor isolation a SwiftPM target is compiled under, read from the manifest.
 ///
@@ -246,13 +247,7 @@ public enum TargetIsolation {
     /// Mirrors the walk `discover` already does for `.swiftinfer/` and config, rather than
     /// assuming `Sources/<target>/../..`: a manifest may place a target anywhere via `path`.
     public static func packageRoot(containing directory: URL) -> URL? {
-        var candidate = directory.standardizedFileURL
-        while candidate.path != "/" {
-            let manifest = candidate.appendingPathComponent("Package.swift")
-            if FileManager.default.fileExists(atPath: manifest.path) { return candidate }
-            candidate = candidate.deletingLastPathComponent()
-        }
-        return nil
+        DirectoryAncestors.packageRoot(above: directory)
     }
 
     // MARK: - Subprocess
