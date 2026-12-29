@@ -57,8 +57,11 @@ public enum CaseIterableMappingTemplate {
     /// sharing a human-readable label is ordinary code, not a bug — and neither
     /// do `tag` / `abbreviation`. An identifier that collides is either a bug or
     /// a lie about what the name promises; a label that collides is neither.
+    ///
+    /// `symbol` is absent for the same reason (#754): it usually names an icon, as in
+    /// `var symbol: String { … "xmark.octagon.fill" }`, and two cases may share an icon.
     public static let curatedKeyNouns: [String] = [
-        "key", "identifier", "id", "slug", "token", "code", "symbol"
+        "key", "identifier", "id", "slug", "token", "code"
     ]
 
     /// Scalar codomains a key can plausibly live in. A key mapping into a struct
