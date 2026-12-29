@@ -91,8 +91,19 @@ public struct SwiftInferCommand: AsyncParsableCommand {
     /// `main(_:)` with the whole command on large stacks. Reading a deeply nested source file on
     /// the stack an `async` command gets by default kills the process (`LargeStackExecutor`).
     public static func mainOnLargeStacks(_ arguments: [String]? = nil) async {
+        if let warning = workingFolderWarning(currentPath: FileManager.default.currentDirectoryPath) {
+            FileHandle.standardError.write(Data((warning + "\n").utf8))
+        }
         await withTaskExecutorPreference(LargeStackExecutor.shared) {
             await main(arguments)
         }
+    }
+
+    /// Without it a command would say that there is no index, or no decisions, in a package that has them. The
+    /// path is empty when the folder was deleted, also if there is a new one of its name, or can't be read.
+    static func workingFolderWarning(currentPath: String) -> String? {
+        guard currentPath.isEmpty else { return nil }
+        return "warning: the working folder was deleted or can't be read, so no package is found from it. "
+            + "Change to a folder that exists."
     }
 }

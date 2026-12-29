@@ -80,14 +80,9 @@ enum InactiveClauses {
     /// not on disk — an in-memory fixture's label must never pick up whatever package the process runs in.
     static func conditions(forFile file: String) -> ManifestConditions? {
         guard file.hasPrefix("/"), FileManager.default.fileExists(atPath: file) else { return nil }
-        var directory = URL(fileURLWithPath: file).deletingLastPathComponent()
-        while directory.path != "/" {
-            let manifest = directory.appendingPathComponent("Package.swift")
-            if FileManager.default.fileExists(atPath: manifest.path) {
-                return ManifestCache.shared.conditions(at: manifest.path)
-            }
-            directory.deleteLastPathComponent()
-        }
-        return nil
+        return DirectoryAncestors.chain(from: URL(fileURLWithPath: file).deletingLastPathComponent())
+            .map { $0.appendingPathComponent("Package.swift").path }
+            .first { FileManager.default.fileExists(atPath: $0) }
+            .flatMap(ManifestCache.shared.conditions(at:))
     }
 }

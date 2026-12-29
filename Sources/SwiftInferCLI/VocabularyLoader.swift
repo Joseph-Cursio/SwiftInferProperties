@@ -84,7 +84,7 @@ public enum VocabularyLoader {
     }
 
     private static func loadImplicit(startingFrom directory: URL, fileSystem: FileSystemReader) -> Result {
-        guard let packageRoot = findPackageRoot(startingFrom: directory, fileSystem: fileSystem) else {
+        guard let packageRoot = DirectoryAncestors.packageRoot(above: directory, fileSystem: fileSystem) else {
             return Result(vocabulary: .empty, warnings: [])
         }
         let path = packageRoot.appendingPathComponent(conventionalRelativePath)
@@ -104,25 +104,6 @@ public enum VocabularyLoader {
                 vocabulary: .empty,
                 warnings: ["could not parse vocabulary at \(path.path): \(error.localizedDescription)"]
             )
-        }
-    }
-
-    /// Walk up parent directories looking for `Package.swift`. Returns
-    /// `nil` if the walk reaches the filesystem root without finding one
-    /// — that's the "discover invoked outside a SwiftPM project" case
-    /// where the implicit-lookup path is silently disabled.
-    private static func findPackageRoot(startingFrom directory: URL, fileSystem: FileSystemReader) -> URL? {
-        var current = directory.standardizedFileURL
-        while true {
-            let manifest = current.appendingPathComponent("Package.swift")
-            if fileSystem.fileExists(atPath: manifest.path) {
-                return current
-            }
-            let parent = current.deletingLastPathComponent().standardizedFileURL
-            if parent == current {
-                return nil
-            }
-            current = parent
         }
     }
 }

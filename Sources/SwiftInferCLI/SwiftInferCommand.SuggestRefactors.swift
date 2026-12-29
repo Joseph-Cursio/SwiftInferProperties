@@ -142,7 +142,7 @@ public extension SwiftInferCommand {
         // Non-Injected Nondeterminism rule). Only feeds `IndexStore.load`'s
         // `.empty(at:)` staleness fallback, so any stable value works.
             let nowTimestamp = SwiftInferCommand.Index.isoTimestamp(from: now)
-            let resolvedPath = explicitPath ?? Self.resolveIndexPath(startingFrom: startDirectory)
+            let resolvedPath = explicitPath ?? IndexStore.existingPath(startingFrom: startDirectory)
             guard let resolvedPath else {
                 return SuggestRefactorsOutcome(
                     rendered: "No .swiftinfer/index.json found. Run `swift-infer index --target <X>` to build one.\n",
@@ -286,29 +286,6 @@ public extension SwiftInferCommand {
                 .sorted(by: CountOrdering.byCountDescendingThenName)
                 .map { "\($0.key) ×\($0.value)" }
                 .joined(separator: ", ")
-        }
-
-        // MARK: - Path resolution
-
-        /// Walk up from `directory` to find `Package.swift`, then read
-        /// `<package-root>/.swiftinfer/index.json`. Returns `nil` when
-        /// no package root is found OR the index file doesn't exist.
-        private static func resolveIndexPath(startingFrom directory: URL) -> URL? {
-            let fileSystem = DefaultFileSystemReader()
-            var current = directory.standardizedFileURL
-            while true {
-                let manifest = current.appendingPathComponent("Package.swift")
-                if fileSystem.fileExists(atPath: manifest.path) {
-                    let path = current.appendingPathComponent(IndexStore.conventionalRelativePath)
-                    if fileSystem.fileExists(atPath: path.path) {
-                        return path
-                    }
-                    return nil
-                }
-                let parent = current.deletingLastPathComponent().standardizedFileURL
-                if parent == current { return nil }
-                current = parent
-            }
         }
     }
 }

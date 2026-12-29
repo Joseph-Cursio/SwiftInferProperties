@@ -208,6 +208,16 @@ public enum IndexStore {
         packageRoot.appendingPathComponent(conventionalRelativePath)
     }
 
+    /// The index of the package that `directory` is in. `nil` outside a package, and when none was built yet.
+    static func existingPath(
+        startingFrom directory: URL,
+        fileSystem: FileSystemReader = DefaultFileSystemReader()
+    ) -> URL? {
+        DirectoryAncestors.packageRoot(above: directory, fileSystem: fileSystem)
+            .map(defaultPath(for:))
+            .flatMap { fileSystem.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
     // MARK: - Save
 
     /// Write `index` to `path` atomically. Creates the parent directory

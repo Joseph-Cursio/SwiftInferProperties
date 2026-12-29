@@ -29,7 +29,7 @@ public extension SwiftInferCommand {
         public func run() {
             let directoryURL = URL(fileURLWithPath: directory ?? ".")
             let explicitIndex = indexPath.map { URL(fileURLWithPath: $0) }
-            guard let resolvedIndex = explicitIndex ?? Self.resolveIndexPath(startingFrom: directoryURL) else {
+            guard let resolvedIndex = explicitIndex ?? IndexStore.existingPath(startingFrom: directoryURL) else {
                 print("No .swiftinfer/index.json found. Run `swift-infer index --target <X>` first.")
                 return
             }
@@ -54,23 +54,6 @@ public extension SwiftInferCommand {
                 ),
                 terminator: ""
             )
-        }
-
-        /// Walk up from `directory` to `Package.swift`, then the conventional
-        /// index path beneath it. `nil` when no package root or no index.
-        private static func resolveIndexPath(startingFrom directory: URL) -> URL? {
-            let fileSystem = DefaultFileSystemReader()
-            var current = directory.standardizedFileURL
-            while true {
-                let manifest = current.appendingPathComponent("Package.swift")
-                if fileSystem.fileExists(atPath: manifest.path) {
-                    let path = current.appendingPathComponent(IndexStore.conventionalRelativePath)
-                    return fileSystem.fileExists(atPath: path.path) ? path : nil
-                }
-                let parent = current.deletingLastPathComponent().standardizedFileURL
-                if parent == current { return nil }
-                current = parent
-            }
         }
     }
 }

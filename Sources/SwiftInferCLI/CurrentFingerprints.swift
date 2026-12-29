@@ -109,13 +109,13 @@ enum CurrentFingerprints {
     /// The components of `file` in one spelling. `spelling` reads the disk, so it is given the
     /// nearest directory that exists: `/private/tmp` loses its prefix only while the path is there.
     private static func components(of file: String, spelling: (URL) -> URL) -> [String] {
-        var existing = URL(fileURLWithPath: file)
-        var rest: [String] = []
-        while existing.path != "/", !FileManager.default.fileExists(atPath: existing.path) {
-            rest.insert(existing.lastPathComponent, at: 0)
-            existing.deleteLastPathComponent()
-        }
-        return spelling(existing).pathComponents + rest
+        let url = URL(fileURLWithPath: file)
+        // As it is written if it exists, so that `spelling` decides what a `..` after a symlink means.
+        if FileManager.default.fileExists(atPath: url.path) { return spelling(url).pathComponents }
+        let chain = DirectoryAncestors.chain(from: url)
+        let missing = chain.prefix { !FileManager.default.fileExists(atPath: $0.path) }
+        guard chain.indices.contains(missing.count) else { return url.pathComponents }
+        return spelling(chain[missing.count]).pathComponents + missing.reversed().map(\.lastPathComponent)
     }
 
     /// Not just any `Package.swift`: a target can have a source file of that name.
