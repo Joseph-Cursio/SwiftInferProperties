@@ -228,7 +228,7 @@ public struct FunctionSummary: Sendable, Equatable {
     /// functions alike, so nothing downstream could tell "reads the clock" from "throws its own error".
     ///
     /// **A warning before you count `.refuted` rows.** It is still three cases wearing one:
-    /// re-measured 2026-08-17, **54% of it names nothing in the source at all** and is the analyzer
+    /// re-measured 2026-12-29, **a third of it names nothing in the source at all** and is the analyzer
     /// reporting its own blindness rather than evidence (`docs/measurements/purity-refuted-bucket-census.md`).
     /// A count of `.refuted` is not a count of findings.
     ///

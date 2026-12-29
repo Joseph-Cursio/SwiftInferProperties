@@ -589,7 +589,8 @@ falsifier that has fired is worth more than one still waiting.
    *weaker* form, and it is still live: the ignorance share has fallen 54% → 45% → 43% across three
    SEI pins, because every refuter added anywhere moves rows out of it. **If it keeps falling, this
    falsifier fires late rather than never** — so re-take it before Family A ships, not before it
-   starts.
+   starts. **It has kept falling: 128 of 383, 33.4%, on 2026-12-29.** No test watches it since that day,
+   so the re-take is a manual step: `make batch2` prints the share.
 2. ~~**Phase 0.5 finds zero trips.**~~ **RESOLVED — the inferrer is demonstrably wrong on this
    corpus.** SEI `3ea25f2` refuted 7–8 functions that wrote to standard error and were judged
    `.pure`, including both of this package's own `writeDiagnostic(_:)`, and 17 hand-checked `.pure`

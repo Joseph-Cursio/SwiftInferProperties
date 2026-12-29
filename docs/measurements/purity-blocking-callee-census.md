@@ -1,6 +1,34 @@
 # What blocks a verdict, and who would read the answer?
 
-> **Status:** `measured` · **As of:** 2026-10-06
+> **Status:** `measured` · **As of:** 2026-12-29
+
+> **Re-taken 2026-12-29: the DECLINE stands, and it now rests on ground 2 alone** (`main` at
+> `2b4b7d35`, SEI `6062c13`). Every one of the 128 blocked rows `throws`, so the best any of them can
+> reach is `.pureButPartial`, which nothing reads. Freeing all of them still moves 0 advisory rows.
+> The impure-subject veto does read `.refuted`, but on a function that throws it fires only when the
+> function calls a refuted package function. That is a witness, not the ignorance a join would resolve.
+>
+> **Do not quote the older leverage figures below.** Two things that supported the decline have moved:
+>
+> | | 2026-10-06 | 2026-12-29 |
+> |---|---:|---:|
+> | blocked rows | 118 | 128 |
+> | freed, conservative: one hop / fixpoint | 13 / 27 | 18 / 37 |
+> | freed, optimistic: one hop / fixpoint | 17 / 31 | 24 / 42 |
+> | blocked by at least one foreign callee | 18 | 25 |
+>
+> - **Leverage is about a third of the population, not a fifth.** So ground 1 no longer decides
+>   anything alone.
+> - **The index's head is no longer `String(contentsOf:)`.** `String` and `Data` have left the top 25.
+>   It now opens `encode` 14, `write` 11, `emit` 10, `discover` 7. Those match refuted package
+>   functions **by name**, and many `encode` rows are really a coder's own method, so the head was not
+>   shown to be unmovable again. The first settled entry is `makeSeedHex`, at 4 rows.
+>
+> **`theLeverageIsAFractionOfThePopulation` lost its one-third bound that day**, at 42 of 128, where 43
+> would have failed. It was removed, not raised. The ratio cannot reopen item 31 while the tier has no
+> reader, and it moves on spelling: it failed at 43 of 128 on PR #831's branch because a closure
+> parameter was called `files`, and passed once that was renamed. What is left of the test is
+> `mostUnfreedRowsAreBlockedInsideThePackage`.
 
 > ⚠ **Re-taken 2026-10-06 with construction facts wired in.** (head `c432f691` · SEI `f2ea8d6` · before = main `67f77e54`, same pin) **The DECLINE stands.** The ignorance-only
 > denominator is 116 at main → 120 head unconfigured → **118 configured** (the two re-witnessed
@@ -13,8 +41,8 @@
 Re-derivable at any time — `PurityBlockingCalleeCensusMeasuredTests` *is* the
 harness, and `make batch2` runs it.
 
-Answers open-threads item 31. **The verdict is DECLINE, on two independent
-grounds, either of which alone would be enough.**
+Answers open-threads item 31. **The verdict is DECLINE.** As first measured it had two
+independent grounds, either enough alone; since 2026-12-29 it rests on the second.
 
 ---
 
@@ -206,11 +234,16 @@ would deliver it at the point the fact is known.
 
 - **A consumer for `.pureButPartial` appears** (item 34). That is the precondition
   this census discovered; `thePartialTierHasNoConsumer` fires when it happens.
-- **The freed count reaches a third of the population.** Today 31/133.
-  `theLeverageIsAFractionOfThePopulation` is the guard.
-- **The index's head changes character** — if the top blockers become package
+
+**The other two conditions were withdrawn on 2026-12-29**, because neither can matter until
+the first one is met. Take both again then:
+
+- ~~**The freed count reaches a third of the population.**~~ It was 31 of 133 when written and
+  is 42 of 128 now.
+- ~~**The index's head changes character**~~ — if the top blockers become package
   functions that annotation could legitimately settle, the ranking starts
-  recommending true things. Today the first such entry is eleventh.
+  recommending true things. The first settled entry was eleventh and is now about ninth.
+  This condition never had a guard.
 
 ### What this census does NOT claim
 

@@ -100,13 +100,12 @@ public struct SoundPurity: Sendable {
     /// is: `ReducerPurityAnalyzer` refutes first, and only then does the
     /// syntactic inferrer get to distinguish partial from refuted.
     ///
-    /// **What is in the `.refuted` third is measured, and a third of it is not
-    /// evidence.** Re-taken 2026-10-06 over `Sources/`, with construction facts:
-    /// 341 refutations of 3,217 functions, of which **223 carry a witness and 118
+    /// **What is in `.refuted` is measured, and about a third of it is not
+    /// evidence.** Re-taken 2026-12-29 over `Sources/`, with construction facts:
+    /// 383 refutations of 4,118 functions, of which **255 carry a witness and 128
     /// name nothing in the source at all** — a `throws` whose `try` reaches a
     /// callee this leaf cannot resolve. (First taken 2026-08-17: 152 of 284, the
-    /// majority. The construction table moved 2 rows out of that half, re-witnessed
-    /// as constructions, and flipped no verdict.)
+    /// majority. No test asserts the share; re-take it before quoting it.)
     /// `docs/measurements/purity-refuted-bucket-census.md` has the split, and
     /// one thing a caller reading this should know before counting it: the
     /// *"could not be inspected at all"* half of `PurityVerdict.refuted`'s own
