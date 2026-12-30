@@ -92,7 +92,7 @@ BATCH1 := TCAVerifyCorpusMeasuredTests|TCACarrierMeasuredTests|MobiusVerifyCorpu
 # corpus, so it belongs in the SAME batch — split them and the second batch pays
 # for the whole scan again.
 BATCH2 := CardinalityVerifyCorpusMeasuredTests|BiconditionalVerifyCorpusMeasuredTests|RefIntVerifyCorpusMeasuredTests|TrapAttributionCensusMeasuredTests|PurityRefutationCensusMeasuredTests|PurityAllowlistCensusMeasuredTests|PurityBlockingCalleeCensusMeasuredTests|PurityHigherOrderCensusMeasuredTests|PurityFixpointCensusMeasuredTests|OwnershipPremiseCensusMeasuredTests|ModuleStateCensusMeasuredTests|ModuleStateCorpusCensusMeasuredTests|PurityBacktestMeasuredTests|BlindSpotBaseRateCensusMeasuredTests|PartialPurityConsumerMeasuredTests|PureAdvisoryRoundTripMeasuredTests|SoundnessArmReachCensusMeasuredTests|SandboxDetectorMechanismMeasuredTests|PurityRefactoringReachMeasuredTests|PackagePurityJoinMeasuredTests|PurityVetoPrecisionMeasuredTests|ModifyAccessorCensusMeasuredTests|SoundnessArmProbeMeasuredTests|LiftCallerReachMeasuredTests|ParameterRoleCensusMeasuredTests|CrossTypePairCensusMeasuredTests
-BATCH3 := VerifyPipeline
+BATCH3 := VerifyPipeline|BuildingFeatureMeasuredTests
 BATCH4 := InteractionVerifyMeasuredExecutionTests|IdempotenceCorpusMeasuredTests|IdempotenceSurveyCorpusMeasuredTests|VerifyInteractionSurveyMeasuredTests|PromotionDeterminismMeasuredTests|ConservationSurveyCorpusMeasuredTests|AlgebraicSurveyCorpusMeasuredTests
 # MVVM-carrier verify suites (dependency-free builds — light; one batch is fine).
 BATCH5 := ResultCarrierReachMeasuredTests|ViewModelVerifyCorpusMeasuredTests|ViewModelRefintVerifyCorpusMeasuredTests|ViewModelKeyedRefintVerifyMeasuredTests|VMStateInvariantVerifyMeasuredTests|ViewModelFakedDepVerifyMeasuredTests|ViewModelPackageVerifyMeasuredTests|ViewModelVerifyEvidenceJoinMeasuredTests|ViewModelM1PrimeVerifyMeasuredTests
@@ -269,7 +269,7 @@ batch1: ## Subprocess batch 1 — TCA carrier + verify-ready corpus (heaviest)
 batch2: ## Subprocess batch 2 — cardinality/biconditional/refint corpus surveys
 	$(SWIFT_TEST) --filter '$(BATCH2)'
 
-batch3: ## Subprocess batch 3 — VerifyPipeline* integration suites
+batch3: ## Subprocess batch 3 — VerifyPipeline* integration suites, and the specs that build a package
 	$(SWIFT_TEST) --filter '$(BATCH3)'
 
 batch4: ## Subprocess batch 4 — interaction/idempotence/conservation/determinism
@@ -303,7 +303,7 @@ dead-code: ## Report source files no other Sources file reaches (test-only or un
 	@python3 scripts/dead_public_api.py
 
 clean-temp: ## Remove leftover verifier/corpus/measured build dirs (from killed runs + verify surveys)
-	find "$${TMPDIR:-/tmp}" -maxdepth 1 \( -name '*verify-pipeline-integration*' -o -name '*verify-interaction*' -o -name '*-corpus*' -o -name '*-survey-corpus*' -o -name '*measured*' -o -name 'tca-*' -o -name 'vm-*' -o -name 'TemporaryDirectory.*' -o -name '*.lock' \) -exec rm -rf {} + 2>/dev/null || true
+	find "$${TMPDIR:-/tmp}" -maxdepth 1 \( -name '*verify-pipeline-integration*' -o -name '*verify-interaction*' -o -name '*-corpus*' -o -name '*-survey-corpus*' -o -name '*measured*' -o -name 'tca-*' -o -name 'vm-*' -o -name 'InferSpecs-*' -o -name 'TemporaryDirectory.*' -o -name '*.lock' \) -exec rm -rf {} + 2>/dev/null || true
 # `verify --all-from-index` does NOT use $TMPDIR — it synthesizes one workdir per
 # suggestion under <packageRoot>/.swiftinfer/verify-workdir/, each with its own
 # .build/. A survey of the repo's own 85-entry index left 3.4 GB there. Gitignored,

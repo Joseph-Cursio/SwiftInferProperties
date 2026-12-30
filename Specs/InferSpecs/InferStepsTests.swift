@@ -165,7 +165,7 @@ struct InferStepsTests {
         ),
     ]
 
-    @Test(arguments: failing + failingForIdempotence + failingForTestLifter + failingForDrift)
+    @Test(arguments: failing + failingForIdempotence + failingForTestLifter + failingForDrift + failingForCommands)
     func theStepFails(_ glue: Case) async throws {
         let result = try await Self.run(glue.steps)
         let failure = try #require(result.failure, "It passed: \(result.steps.map(\.step.text))")
@@ -177,7 +177,7 @@ struct InferStepsTests {
         #expect(message.contains(glue.message), "\(message)")
     }
 
-    @Test(arguments: passing)
+    @Test(arguments: passing + passingForCommands)
     func theScenarioPasses(_ glue: Case) async throws {
         let result = try await Self.run(glue.steps)
         #expect(result.passed, "\(String(describing: result.failure))")

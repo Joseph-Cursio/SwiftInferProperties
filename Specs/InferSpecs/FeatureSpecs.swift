@@ -10,13 +10,10 @@ struct FeatureSpecs {
         FeatureFiles.shared.recordErrors()
     }
 
-    /// One scenario. A `@wip` one is expected not to pass yet, and fails once it does, so the tag comes off.
-    @Test(arguments: FeatureFiles.shared.scenarios)
+    /// One scenario, but for those that build a package, which `BuildingFeatureMeasuredTests` runs. A `@wip` one is
+    /// expected not to pass yet, and fails once it does, so the tag comes off.
+    @Test(arguments: FeatureFiles.shared.scenarios.filter { !$0.buildsPackage })
     func scenario(_ scenario: FeatureScenario) async throws {
-        let runner = ScenarioRunner(registry: try InferSteps.registry()) { InferWorld() }
-        scenario.record(
-            await runner.run(scenario.pickle),
-            addStepsTo: "Specs/InferSpecs/InferSteps.swift, and the phrase to Specs/STEPS.md"
-        )
+        try await scenario.runAndRecord()
     }
 }

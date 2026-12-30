@@ -41,6 +41,7 @@ enum InferSteps {
         try defineIdempotenceSteps(in: &registry)
         try defineTestLifterSteps(in: &registry)
         try defineDriftSteps(in: &registry)
+        try defineCommandSteps(in: &registry)
         return registry
     }
 

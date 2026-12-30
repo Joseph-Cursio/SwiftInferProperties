@@ -64,13 +64,7 @@ extension InferSteps {
             output: recorder,
             diagnostics: recorder
         )
-        // On macOS the temporary directory is a link to one under /private, which is how files in it are found.
-        let warnings = recorder.diagnostics.map { line in
-            ["/private\(package.root.path)/", "\(package.root.path)/"].reduce(line) { shortened, prefix in
-                shortened.replacingOccurrences(of: prefix, with: "")
-            }
-        }
-        return (warnings, recorder.output.joined(separator: "\n"))
+        return (recorder.diagnostics.map(package.withoutRoot), recorder.output.joined(separator: "\n"))
     }
 
     /// Records a decision on a suggestion in `.swiftinfer/decisions.json`, as `discover --interactive` does.

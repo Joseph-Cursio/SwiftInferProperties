@@ -118,6 +118,29 @@ Feature: When `swift-infer drift` warns
         """
       Then `swift-infer drift` warns of nothing
 
+    # All targets share one file, and updating it for one target replaces the whole of it. The guide doesn't say so.
+    # `discover --update-baseline` without `--target` covers them all. Should each target keep its own entries?
+    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/891
+    @undecided
+    Scenario: Updating the baseline for one target makes drift warn about another
+      Given the Swift file:
+        """swift
+        public struct Path {
+            var parts: [String]
+            public func normalized() -> Path { self }
+        }
+        """
+      And the file "Sources/Shop/Shop.swift":
+        """swift
+        public func isFree(_ cents: Int) -> Bool { cents == 0 }
+        """
+      When I run "swift-infer discover --target Demo --update-baseline"
+      And I run "swift-infer drift --target Demo"
+      Then it says "No drift detected."
+      When I run "swift-infer discover --target Shop --update-baseline"
+      And I run "swift-infer drift --target Demo"
+      Then it says "warning: drift: new Strong suggestion 0x0F72CD900ED8CEBC for normalized()"
+
   Rule: Once someone has decided on a suggestion, it is not a warning
 
     # §9 says "a recorded decision after the baseline date". The date makes no difference: any recorded decision counts.
