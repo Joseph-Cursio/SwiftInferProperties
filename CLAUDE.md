@@ -83,7 +83,7 @@ corpus-surveying batches assert floors (`> 1_000` rows), so green is not an A/B;
 root. (The shared cases file's 29th `isManifest` case, taken after this run, adds a case to an
 existing test, not a test; `make test-fast` is green on it.)
 **Timings** (an M5 Pro; swift-testing's own per-stage durations, which EXCLUDE the build): `batch3`
-116s; `batch2` 452s; `batch5` 785s; `batch1` 101s, `batch4` 87s, `batch6` 53s, `batch7` 81s, `batch8`
+116s, before it also ran the `@builds` specs, which took 442s on their own; `batch2` 452s; `batch5` 785s; `batch1` 101s, `batch4` 87s, `batch6` 53s, `batch7` 81s, `batch8`
 308s; fast suite 104s (the Makefile's own clock), whole run **2,145s** wall. Another session was
 building on the same machine (load above 12 at the start), so read the times as loaded.
 **Every earlier reading is SUPERSEDED HISTORY and lives in `docs/reference/index-annotations.md` § *Superseded test-count readings*** — kept there because each records what its verdict was decided on; read it for the reasoning behind a past verdict, never for a current count.
@@ -258,7 +258,7 @@ decline, because the hook states the verdict and the annotation states what was 
 | **Kit results feeding back into inference** | `KitEvidence` / `KitEvidenceScoring` / `KitEvidenceStore` | Kit refutation demotes −45, never vetoes; passing is score-neutral provenance. Three measured exclusions |
 | Command docs | `docs/reference/report-command.md`, `census-command.md`, `insights-command.md`, `docc-generation.md`, `prove-then-show.md`, `known-properties.md`, `stdlib-anchor.md`, `interaction-semantic-index.md` | — |
 | End-user docs | `docs/user/{tutorial,guide,reference}.md` | — |
-| **What does the tool do today, as scenarios that run as tests?** | `Specs/README.md` (phrases: `Specs/STEPS.md`) | Gherkin features run by the `InferSpecs` target: score → tier, idempotence, TestLifter's round trips and preconditions, drift. **Four scenarios are `@undecided`**, listed there. A new step phrase goes in `STEPS.md` too |
+| **What does the tool do today, as scenarios that run as tests? What falls short, and what is next?** | `Specs/OUTCOMES.md` · `Specs/README.md` (phrases: `Specs/STEPS.md`) | Gherkin features run by the `InferSpecs` target. **A fix that makes a `@wip` scenario pass must take its tag off, and update `OUTCOMES.md`.** A new feature goes on that page, and a new step phrase in `STEPS.md`. `@builds` scenarios run in `make batch3` only |
 | Dogfood findings (own + sibling repos) | `docs/measurements/dogfood-new-templates-findings.md` | — |
 | **swift.org property-style-test study** | `docs/archive/swiftorg-property-test-study-scope.md` · `docs/measurements/swiftorg-property-test-study-findings.md` | Seeded stratified sampler; frozen answer key committed **before** any `discover` run. Every number carries its SHA |
 | **A legible end-to-end example** — what does the tool actually do to a sort? | `fixtures/leaderboard-sort/README.md` | ⚠ Scorecards **WITHDRAWN** — read the header. The mutant matrix, the `next()` template defect and the comparator name gate stand |

@@ -184,8 +184,8 @@ struct SubprocessBatchCoverageTests {
         return found
     }
 
-    /// Every test-suite type name under `Tests/`, optionally only those carrying
-    /// `.tags(.subprocess)`.
+    /// Every test-suite type name under `Tests/` and `Specs/InferSpecs/`, optionally only
+    /// those carrying `.tags(.subprocess)`.
     ///
     /// Read from the `@Suite` attribute's own declaration rather than from a list:
     /// the tag and the type name must travel together, and a list would be one more
@@ -196,12 +196,10 @@ struct SubprocessBatchCoverageTests {
     /// precisely the failure this test exists to catch, so it must not be able to
     /// commit it internally.
     static func declaredSuiteTypeNames(taggedSubprocessOnly: Bool = false) throws -> [String] {
-        let testsRoot = repositoryRoot.appendingPathComponent("Tests")
+        let folders = ["Tests", "Specs/InferSpecs"].map(repositoryRoot.appendingPathComponent)
         var names: [String] = []
-        let enumerator = FileManager.default.enumerator(
-            at: testsRoot, includingPropertiesForKeys: nil
-        )
-        while let url = enumerator?.nextObject() as? URL {
+        let files = folders.compactMap { FileManager.default.enumerator(at: $0, includingPropertiesForKeys: nil) }
+        for case let url as URL in files.joined() {
             guard url.pathExtension == "swift" else { continue }
             let text = try String(contentsOf: url, encoding: .utf8)
             names.append(

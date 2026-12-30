@@ -394,6 +394,8 @@ let package = Package(
             name: "InferSpecs",
             dependencies: [
                 "SwiftInferCore", "SwiftInferTemplates", "SwiftInferTestLifter", "SwiftInferCLI",
+                // Built with the specs, which run it as a program of its own.
+                "swift-infer",
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "Gherkin", package: "SwiftGherkin"),
                 .product(name: "GherkinTesting", package: "SwiftGherkin")
