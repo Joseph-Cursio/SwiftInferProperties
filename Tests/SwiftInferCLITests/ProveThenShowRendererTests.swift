@@ -30,10 +30,22 @@ struct ProveThenShowRendererTests {
         )
     }
 
-    @Test("V1.144 — empty index → guidance line")
+    /// The index can hold other targets' suggestions, so it isn't said to be empty.
+    @Test("V1.144 — nothing to test → says that the target has none")
     func emptyRecords() {
-        let rendered = ProveThenShowRenderer.render([])
-        #expect(rendered.contains("index is empty"))
+        #expect(ProveThenShowRenderer.render([]).hasPrefix("No picks to verify — the target has no suggestion"))
+    }
+
+    @Test("the first line counts the rules a run answered, not those that never ran or ended in an error")
+    func firstLineCountsAnswers() {
+        let outcomes: [(Outcome, Int)] = [
+            (.measuredBothPass, 1), (.measuredDefaultFails, 1), (.measuredEdgeCaseAdvisory, 1),
+            (.architecturalCoveragePending, 0), (.measuredError, 0),
+        ]
+        for (outcome, tested) in outcomes {
+            let out = ProveThenShowRenderer.render([record("Level", "commutativity", "join(_:_:)", outcome)])
+            #expect(out.hasPrefix("Prove-then-show — \(tested) of 1 pick(s) tested\n"), "\(outcome): \(out)")
+        }
     }
 
     @Test("a counterexample on several lines stays in its row")
@@ -66,7 +78,7 @@ struct ProveThenShowRendererTests {
             record("Flaky", "idempotence", "wobble()", .measuredError, detail: "build-failed"),
         ]
         let out = ProveThenShowRenderer.render(records)
-        #expect(out.contains("Prove-then-show — 5 pick(s) tested"))
+        #expect(out.contains("Prove-then-show — 3 of 5 pick(s) tested"))
         // Expected-to-hold is 0 here: these rows carry no tier, and an untiered
         // refutation stays in DISPROVEN rather than being promoted on missing
         // information.

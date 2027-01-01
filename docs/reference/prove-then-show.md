@@ -1,6 +1,6 @@
 # Prove-then-show (`swift-infer prove-then-show`, V1.144)
 
-> **Status:** `reference` · **As of:** 2026-12-23
+> **Status:** `reference` · **As of:** 2027-01-01
 
 
 The one-shot **inversion of the conservative default**. Normally `discover`
@@ -14,9 +14,13 @@ Three steps in one command:
 
 1. **Index** the target *with* `Possible`-tier picks included (the whole point
    is to test the low-confidence ones the default view hides).
-2. **Prove** — run the measured verify survey over every pick (`verify
-   --all-from-index` internally, quietly).
+2. **Prove** — run the measured verify survey over every pick of the target
+   (`verify --all-from-index` internally, quietly). The index also keeps the picks
+   of targets indexed before, and those are left out.
 3. **Show** — classify the live results into five honest buckets.
+
+A `--target` that isn't there is an error, which names the targets there are and exits
+with 64, as for `discover` and `index`.
 
 ```
 swift-infer prove-then-show --target <T> --corpus-module <T>
@@ -51,6 +55,10 @@ interaction surveys already speak the same 5-outcome vocabulary.
 | **Disproven** | `measured-defaultFails` on a lower-confidence pick, or on a stronger one that misses a condition above; its row says which | a guess that did not survive |
 | **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
+
+**The first line counts the picks that were tested**, out of all: `3 of 5 pick(s) tested`. A
+pick was tested when its run gave an answer. An Unverifiable one wasn't, and neither was one that
+is Inconclusive because of an error, such as a build that failed or a run that crashed.
 
 **A partial pass says so.** On the interaction surface a run can pass without trying every
 action, because the verifier can't build some payloads. The row stays in Proven and names what
@@ -104,7 +112,7 @@ falsely-"commutative" left-biased `combine`:
 ```
 $ swift-infer prove-then-show --target LoopDemo --corpus-module LoopDemo --template commutativity
 
-Prove-then-show — 2 pick(s) tested
+Prove-then-show — 2 of 2 pick(s) tested
 
   Proven 1 · Expected-to-hold 0 · Disproven 1 · Unverifiable 0 · Inconclusive 0
 
@@ -138,6 +146,9 @@ swift-infer prove-then-show --target SwiftInferCore --budget small --max-paralle
     --retain-run fixtures/verify-runs/2026-08-14-SwiftInferCore.json \
     --retain-label "SwiftInferCore @ c998752 (kit 3.28.0)"
 ```
+
+**A run from before #881 can hold rows of other targets**, indexed earlier in the same tree. In a
+diff they show up as gone.
 
 **Write it somewhere committed.** `.swiftinfer/` is gitignored and swept by `make clean-temp`
 by design, and that is how the four earlier surveys of this repo were lost — see

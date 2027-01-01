@@ -1,4 +1,14 @@
 import Foundation
+import SwiftInferCore
+
+/// What one indexing pass made, from `Index.runPass`.
+struct IndexPass {
+    /// The merged index, other targets' rows included.
+    let index: IndexStore.Index
+    let summary: String
+    /// The algebraic rows that this pass found.
+    let found: [SemanticIndexEntry]
+}
 
 /// V1.42.C.5 — inputs to `Index.performIndex`. Bundled into one struct
 /// (rather than a 7-parameter function) so the static reindex entry

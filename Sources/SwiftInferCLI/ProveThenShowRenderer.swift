@@ -44,8 +44,7 @@ enum ProveThenShowRenderer {
         tiers: [String: Tier] = [:]
     ) -> String {
         guard !records.isEmpty else {
-            return "No picks to verify — the index is empty. "
-                + "Run `swift-infer index --target <X>` first.\n"
+            return "No picks to verify — the target has no suggestion, or none from the --template given.\n"
         }
         let copies = Dictionary(grouping: records, by: \.identityHash)
         return renderRows(records.map { record in
@@ -163,7 +162,7 @@ enum ProveThenShowRenderer {
         let partial = proven.filter { $0.partialNote != nil }.count
         let partialTally = partial == 0 ? "" : " (\(partial) partial)"
 
-        var lines = ["Prove-then-show — \(rows.count) pick(s) tested", ""]
+        var lines = [firstLine(rows), ""]
         lines.append(
             "  Proven \(proven.count)\(partialTally) · Expected-to-hold \(expectedToHold.count) "
                 + "· Disproven \(disproven.count) · Unverifiable \(unverifiable.count) "
@@ -195,6 +194,13 @@ enum ProveThenShowRenderer {
             lines.append("")
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// A pick was tested when its run gave an answer (#881). An error gave none: the build failed, or
+    /// the run trapped or ran out of time before it reached a verdict.
+    private static func firstLine(_ rows: [Row]) -> String {
+        let tested = rows.filter { $0.outcome != .architecturalCoveragePending && $0.outcome != .measuredError }
+        return "Prove-then-show — \(tested.count) of \(rows.count) pick(s) tested"
     }
 
     /// The EXPECTED TO HOLD section, which differs from the others in one way that is the

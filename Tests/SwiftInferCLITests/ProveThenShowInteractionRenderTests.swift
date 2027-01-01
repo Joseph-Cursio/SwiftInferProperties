@@ -56,7 +56,7 @@ struct ProveThenShowInteractionRenderTests {
             entry(.conservation, "CartFeature.reduce", .measuredError, detail: "build-failed"),
         ]
         let out = ProveThenShowRenderer.render(interactionEntries: entries)
-        #expect(out.contains("Prove-then-show — 4 pick(s) tested"))
+        #expect(out.contains("Prove-then-show — 2 of 4 pick(s) tested"))
         // Expected-to-hold is 0 here because these fixture rows carry no
         // invariant-check attribution, not because the surface is excluded — the
         // interaction fold is built (scope note §13).
