@@ -20,7 +20,8 @@ extension InteractiveTriage {
     static func entailedTemplateStub(
         for suggestion: Suggestion,
         customGenerator: ((String) -> String?)? = nil,
-        receiverExpression: ((String) -> String?)? = nil
+        receiverExpression: ((String) -> String?)? = nil,
+        testingLacksWarnings: Bool = false
     ) -> String? {
         switch suggestion.templateName {
         // Both state the same law — the subject returns or throws for every input its parameter
@@ -34,7 +35,8 @@ extension InteractiveTriage {
                 receiverExpression: receiverExpression,
                 // #665 4b: only a predicate's answer is a `Bool` whose reach can be read, and the
                 // census decided W for predicates alone (`docs/measurements/predicate-reach-check-reopen.md`).
-                reach: suggestion.templateName == "predicate"
+                reach: suggestion.templateName == "predicate",
+                testingLacksWarnings: testingLacksWarnings
             )
 
         // Same call as totality, and a predicate on what it returns: a count is never negative.
@@ -191,7 +193,8 @@ extension InteractiveTriage {
         customGenerator: ((String) -> String?)?,
         receiverExpression: ((String) -> String?)? = nil,
         law: ArityFreeLaw = .totality,
-        reach: Bool = false
+        reach: Bool = false,
+        testingLacksWarnings: Bool = false
     ) -> String? {
         guard let evidence = suggestion.evidence.first,
               let parsed = CalleeReference(evidence: evidence),
@@ -251,7 +254,8 @@ extension InteractiveTriage {
             generators: generators,
             subjectLabel: parsed.displaySignature,
             inoutArguments: inoutArguments,
-            pairings: pairings
+            pairings: pairings,
+            testingLacksWarnings: testingLacksWarnings
         )
     }
 

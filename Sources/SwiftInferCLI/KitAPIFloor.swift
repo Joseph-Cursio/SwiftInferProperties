@@ -66,13 +66,21 @@ enum KitAPIFloor {
             + "`swift package update SwiftPropertyLaws`"
     }
 
-    /// The `swiftpropertylaws` version `Package.resolved` under `packageRoot` pins, or `nil`.
-    static func resolvedVersion(packageRoot: URL) -> [Int]? {
+    /// Whether the package builds a swift-testing from before `Issue.record(_:severity:)`, which 6.3 made
+    /// public (#763). `false` where no version can be read, as for the kit: most packages use the
+    /// toolchain's library, and the compiler's version then says what it has.
+    static func testingLacksWarnings(packageRoot: URL) -> Bool {
+        guard let resolved = resolvedVersion(packageRoot: packageRoot, of: "swift-testing") else { return false }
+        return isOlder(resolved, than: [6, 3])
+    }
+
+    /// The version of `package` that `Package.resolved` under `packageRoot` pins, or `nil`.
+    static func resolvedVersion(packageRoot: URL, of package: String = "swiftpropertylaws") -> [Int]? {
         let url = packageRoot.appendingPathComponent("Package.resolved")
         guard let data = try? Data(contentsOf: url),
               let resolved = try? JSONDecoder().decode(ResolvedFile.self, from: data) else { return nil }
         let pins = resolved.pins ?? resolved.object?.pins ?? []
-        guard let pin = pins.first(where: { ($0.identity ?? $0.package)?.lowercased() == "swiftpropertylaws" }),
+        guard let pin = pins.first(where: { ($0.identity ?? $0.package)?.lowercased() == package }),
               let version = pin.state.version else { return nil }
         let parts = version.split(separator: ".").compactMap { Int($0) }
         return parts.isEmpty ? nil : parts
