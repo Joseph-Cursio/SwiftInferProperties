@@ -26,13 +26,18 @@ public enum GeneratorSelection {
     /// commutativity / associativity / identity-element's `(T, T) -> T`).
     /// `shapesByName` is the result of folding `corpus.typeDecls` via
     /// `TypeShapeBuilder.shapes(from:)`, keyed by `TypeShape.name`.
+    /// `typeNames` tells what a spelling means where the function is, and `typeAliases` is
+    /// `ScannedCorpus.typeAliases`: the accepted test is written from the same two.
     public static func apply(
         to suggestions: [Suggestion],
         generatorTypeByIdentity: [SuggestionIdentity: String],
         shapesByName: [String: TypeShape],
-        registeredGenerators: [String: RegisteredGenerator] = [:]
+        registeredGenerators: [String: RegisteredGenerator] = [:],
+        typeNames: ScannedTypeNames = ScannedTypeNames(),
+        typeAliases: [String: String] = [:]
     ) -> [Suggestion] {
-        if shapesByName.isEmpty || generatorTypeByIdentity.isEmpty {
+        // No shapes is no reason to stop: a standard type needs none, and the accepted test does draw one.
+        if generatorTypeByIdentity.isEmpty {
             return suggestions
         }
         // WS-6 Slice 1 — recursive nested-type resolution at discover time. Build a
@@ -44,7 +49,10 @@ public enum GeneratorSelection {
         // the corpus still resolve to nil → `.todo`, unchanged. This affects only
         // the `discover` command's generated output — verify re-derives from the
         // persisted shape (WS-6 Slice 2 threads the resolver there separately).
-        let resolver = GeneratorResolver(types: Array(shapesByName.values))
+        let resolver = GeneratorResolver(
+            types: TypeAliasMap.resolvingNestedAliases(in: Array(shapesByName.values), aliases: typeAliases),
+            aliases: typeAliases
+        )
         // Road-test #10 — a project-registered generator for an external type the
         // resolver can't reach (Yams `Node`) is consulted *before* the corpus
         // resolver, so a carrier gated at `.todo` solely by that member composes
@@ -53,14 +61,18 @@ public enum GeneratorSelection {
         // resolver only ever returns `Type.gen()` for its own `hasUserGen` shapes).
         let resolve = registeredResolve(base: resolver.customTypeGenerator, registeredGenerators)
         return suggestions.map { suggestion in
-            guard let typeName = generatorTypeByIdentity[suggestion.identity] else {
+            guard let spelling = generatorTypeByIdentity[suggestion.identity] else {
                 return suggestion
             }
+            let typeName = fullName(of: spelling, in: suggestion, typeNames)
             if let shape = shapesByName[typeName] {
                 let strategy = DerivationStrategist.strategy(
                     for: shape,
                     resolve: resolve
                 )
+                // A nested type called by its last name stays as it was if nothing derives a generator for it,
+                // so that one that is Codable still gets the test's JSON scaffold.
+                if case .todo = strategy, typeName.hasSuffix(".\(spelling)") { return suggestion }
                 return rebuild(
                     suggestion,
                     withGenerator: makeMetadata(strategy: strategy, sampling: suggestion.generator.sampling)
@@ -93,6 +105,13 @@ public enum GeneratorSelection {
             // suggestions. Attach the recipe instead of dead-ending.
             return withProxyRecipe(suggestion, typeName: typeName)
         }
+    }
+
+    /// The full name of the type that `spelling` means where the function is: the name that shapes go by.
+    private static func fullName(
+        of spelling: String, in suggestion: Suggestion, _ typeNames: ScannedTypeNames
+    ) -> String {
+        suggestion.evidence.first.map { typeNames.fullName(of: spelling, in: .init(of: $0)) } ?? spelling
     }
 
     /// Attach a proxy-construction recipe when the carrier has one, leaving the
@@ -227,7 +246,7 @@ public enum GeneratorSelection {
     /// `TypeDecl.inheritedTypes` is a verbatim trimmed source name
     /// list (e.g. `["Codable"]`, `["Encodable", "Decodable"]`), and
     /// extensions emit their own `TypeDecl` per the M3 plan OD #2.
-    /// `codableTypeNames(in:)` unions every `TypeDecl.name`'s
+    /// `codableTypeNames(in:)` unions every `TypeDecl.qualifiedName`'s
     /// inheritance lists across all matching primary + extension
     /// records, then matches `"Codable"` or `"Encodable" + "Decodable"`.
     ///
@@ -239,7 +258,8 @@ public enum GeneratorSelection {
     public static func applyCodableRoundTripFallback(
         to suggestions: [Suggestion],
         generatorTypeByIdentity: [SuggestionIdentity: String],
-        typeDecls: [TypeDecl]
+        typeDecls: [TypeDecl],
+        typeNames: ScannedTypeNames = ScannedTypeNames()
     ) -> [Suggestion] {
         if generatorTypeByIdentity.isEmpty || typeDecls.isEmpty {
             return suggestions
@@ -250,8 +270,8 @@ public enum GeneratorSelection {
         }
         return suggestions.map { suggestion in
             guard suggestion.generator.source == .notYetComputed,
-                  let typeName = generatorTypeByIdentity[suggestion.identity],
-                  codableNames.contains(typeName) else {
+                  let spelling = generatorTypeByIdentity[suggestion.identity],
+                  codableNames.contains(fullName(of: spelling, in: suggestion, typeNames)) else {
                 return suggestion
             }
             return rebuildWithCodableRoundTrip(suggestion)
@@ -264,7 +284,7 @@ public enum GeneratorSelection {
     static func codableTypeNames(in typeDecls: [TypeDecl]) -> Set<String> {
         var unionedConformances: [String: Set<String>] = [:]
         for decl in typeDecls {
-            unionedConformances[decl.name, default: []].formUnion(decl.inheritedTypes)
+            unionedConformances[decl.qualifiedName, default: []].formUnion(decl.inheritedTypes)
         }
         var codableNames: Set<String> = []
         for (name, conformances) in unionedConformances where isCodable(conformances) {

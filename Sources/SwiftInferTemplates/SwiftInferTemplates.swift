@@ -29,6 +29,8 @@ public enum TemplateRegistry {
     /// either half's domain or codomain classifies `.notEquatable` get
     /// dropped per PRD §5.6 contradictions #2 / #3.
     ///
+    /// `typeAliases` and `qualifiedAliases` are those of `ScannedCorpus`, for the generator of each suggestion.
+    ///
     /// `diagnostic` is a stderr sink for the dropped-contradiction
     /// stream (M3 plan open decision #4 default `(b)`).
     ///
@@ -49,6 +51,8 @@ public enum TemplateRegistry {
         in summaries: [FunctionSummary],
         identities: [IdentityCandidate] = [],
         typeDecls: [TypeDecl] = [],
+        typeAliases: [String: String] = [:],
+        qualifiedAliases: [String: String] = [:],
         vocabulary: Vocabulary = .empty,
         diagnostic: (String) -> Void = { _ in /* no-op */ },
         crossValidationFromTestLifter: Set<CrossValidationKey> = [],
@@ -96,17 +100,16 @@ public enum TemplateRegistry {
             typesToCheck: collector.contradictionTypes,
             resolver: resolver
         )
-        for drop in outcome.dropped {
-            diagnostic("contradiction: " + drop.reason)
-        }
-        let shapesByName = Dictionary(
-            uniqueKeysWithValues: TypeShapeBuilder.shapes(from: typeDecls).map { ($0.name, $0) }
-        )
+        for drop in outcome.dropped { diagnostic("contradiction: " + drop.reason) }
+        let shapes = TypeShapeBuilder.shapes(from: typeDecls)
+        let typeNames = ScannedTypeNames(typeDecls: typeDecls, aliases: qualifiedAliases)
         let withGenerators = GeneratorSelection.apply(
             to: outcome.kept,
             generatorTypeByIdentity: collector.generatorTypes,
-            shapesByName: shapesByName,
-            registeredGenerators: vocabulary.registeredGenerators
+            shapesByName: Dictionary(uniqueKeysWithValues: shapes.map { ($0.name, $0) }),
+            registeredGenerators: vocabulary.registeredGenerators,
+            typeNames: typeNames,
+            typeAliases: typeAliases
         )
         // M5.4 — Codable round-trip fallback runs after the strategist
         // pass. The TemplateEngine main path doesn't run the M4 mock
@@ -117,7 +120,8 @@ public enum TemplateRegistry {
         let withCodableFallback = GeneratorSelection.applyCodableRoundTripFallback(
             to: withGenerators,
             generatorTypeByIdentity: collector.generatorTypes,
-            typeDecls: typeDecls
+            typeDecls: typeDecls,
+            typeNames: typeNames
         )
         // The impure-subject veto runs LAST among the content passes and before the
         // finalisation ones, for the reason `TemplateRegistry+PurityVeto.swift` gives:
@@ -297,6 +301,8 @@ public enum TemplateRegistry {
             in: analysed,
             identities: corpus.identities,
             typeDecls: corpus.typeDecls,
+            typeAliases: corpus.typeAliases,
+            qualifiedAliases: corpus.qualifiedAliases,
             vocabulary: vocabulary,
             diagnostic: diagnostic,
             crossValidationFromTestLifter: crossValidationFromTestLifter,

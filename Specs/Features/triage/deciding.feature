@@ -141,18 +141,18 @@ Feature: Deciding on suggestions one by one
         | rule        | decision |
         | idempotence | rejected |
 
-    # The help still names Tests/Generated, a folder that no test target builds. Tests stopped going there when the tool
-    # began to read Package.swift: see written_test.feature. The space in front matters below: the right folder,
-    # Tests/DemoTests/Generated/SwiftInfer, ends in the same words.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/837
-    @wip
-    Scenario: The help doesn't send you to a folder where the test won't be
+    Scenario: The help names the folder that the test then goes to
       Given the Swift file:
         """swift
         func normalize(_ text: String) -> String { text.lowercased() }
         """
       When I run "swift-infer discover --target Demo --interactive" and answer "?, a"
-      Then it doesn't say " Tests/Generated/SwiftInfer"
+      Then it says " Tests/DemoTests/Generated/SwiftInfer/<TemplateName>/<Suite>.swift"
+      And it doesn't say " Tests/Generated/SwiftInfer"
+      And it changes these files:
+        | file                                                                             | change |
+        | .swiftinfer/decisions.json                                                       | new    |
+        | Tests/DemoTests/Generated/SwiftInfer/idempotence/NormalizeIdempotenceTests.swift | new    |
 
     Scenario: A word that isn't an answer
       Given the Swift file:

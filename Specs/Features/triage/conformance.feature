@@ -78,7 +78,7 @@ Feature: Accepting several rules at once, as a protocol
         }
         """
       When I run "swift-infer discover --target Demo --interactive" and answer "b'"
-      Then it says "Conformance (B) / Conformance' (B')"
+      Then it says "B (CommutativeMonoid) / B' (Group)"
       And it changes these files:
         | file                                                            | change |
         | .swiftinfer/decisions.json                                      | new    |
@@ -125,11 +125,7 @@ Feature: Accepting several rules at once, as a protocol
         | commutativity | acceptedAsConformance |
         | associativity | rejected              |
 
-    # docs/user/guide.md shows "B (Semigroup)". The prompt says only "Conformance (B)", and nothing else on the screen
-    # names the protocol, so you learn which one you have accepted when the file is there.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/837
-    @wip
-    Scenario: The question names the protocol
+    Scenario: The question names the protocol, and so does the help
       Given the Swift file:
         """swift
         struct Tally: Equatable {
@@ -139,8 +135,9 @@ Feature: Accepting several rules at once, as a protocol
           }
         }
         """
-      When I run "swift-infer discover --target Demo --interactive" and answer "s"
-      Then it says "B (Semigroup)"
+      When I run "swift-infer discover --target Demo --interactive" and answer "?, s"
+      Then it says "[2/2] Accept (A) / B (Semigroup) / Skip (s) / Reject (n) / Help (?)"
+      And it says "B — accept Option B (RefactorBridge conformance to Semigroup)."
 
     # Today it makes a Semilattice, which promises that merging a tally with itself changes nothing. Two votes and two
     # votes make four. The tool takes that rule from `normalize`, another function, which only keeps its own result.

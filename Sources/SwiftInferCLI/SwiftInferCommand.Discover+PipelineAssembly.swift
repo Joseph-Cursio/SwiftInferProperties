@@ -186,3 +186,17 @@ extension SwiftInferCommand.Discover {
         return result
     }
 }
+
+extension ScannedCallees.Types {
+
+    init(_ names: ScannedTypeNames) {
+        self.init(
+            fullName: { text, function in
+                let scope = function.map { ScannedTypeNames.Scope(of: $0.inferenceEvidence) }
+                return names.fullName(of: text, in: scope ?? ScannedTypeNames.Scope(owner: nil))
+            },
+            isDeclared: { names.isDeclared($0) },
+            inherits: { names.conformance(of: $0, to: [$1], unrelated: []) == .conforms }
+        )
+    }
+}

@@ -10,7 +10,7 @@ import SwiftInferCore
 /// - `A` — accept Option A. For `idempotence` / `round-trip` /
 ///   `monotonicity` / `invariant-preservation` suggestions, emit a
 ///   peer `@Test func` via `LiftedTestEmitter` (M6.3 + M7.3) and
-///   write it to `Tests/Generated/SwiftInfer/<TemplateName>/<Suite>.swift`, the file named for
+///   write it to `<generatedRoot>/SwiftInfer/<TemplateName>/<Suite>.swift`, the file named for
 ///   the suite it declares (`stubFileName(for:)`).
 ///   In every case the suggestion's identity-derived seed (M4.3,
 ///   widened to 256 bits in M5.2.a) is used so re-running the
@@ -20,7 +20,7 @@ import SwiftInferCore
 ///   for the suggestion's type AND the suggestion contributed signals
 ///   to it (its identity is in `proposal.relatedIdentities`). Emits a
 ///   conformance extension via `LiftedConformanceEmitter` (M7.4) and
-///   writes to `Tests/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`.
+///   writes to `<generatedRoot>/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`.
 ///   Per the M7 plan's per-type aggregation rule, once the user picks
 ///   `B` for type `T`, subsequent suggestions on `T` collapse back to
 ///   `[A/s/n/?]` — the conformance is written, the type is "decided."
@@ -121,14 +121,13 @@ public enum InteractiveTriage {
         context.output.write(promptLine(
             position: position,
             total: total,
-            primaryAvailable: !activeProposals.isEmpty,
-            secondaryAvailable: activeProposals.count >= 2
+            protocols: activeProposals.map(\.protocolName)
         ))
         let choice = readChoice(
             prompt: context.prompt,
             output: context.output,
-            primaryAvailable: !activeProposals.isEmpty,
-            secondaryAvailable: activeProposals.count >= 2
+            generatedFolder: displayPath(context.generatedRoot.path, packageRoot: context.outputDirectory),
+            protocols: activeProposals.map(\.protocolName)
         )
         let decision = try resolveChoice(
             choice: choice,

@@ -126,11 +126,11 @@ The four primary gestures:
 When the suggestion belongs to a type that has accumulated enough algebraic evidence for a protocol conformance, two extra arms appear:
 
 ```
-[3/12] Accept (A) / B (Equatable) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)
+[3/12] Accept (A) / B (Semilattice) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)
 ```
 
 - `b` — accept the **primary** RefactorBridge conformance proposal. Writes `<test-target>/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`. Once chosen for a type, subsequent suggestions on that type collapse back to `[A/s/n/?]` — you only get one conformance choice per type per run. A later run offers them again, for the suggestions you skipped: two that both declare `combine`, such as `CommutativeMonoid` and `Group`, don't compile together, so delete the first file before you take the second.
-- `b'` (alias `c`) — accept the **secondary** conformance proposal (used when the primary and secondary are incomparable, e.g. `Equatable` vs. `SetAlgebra` on a set-like type, or when the kit-defined `Semigroup` and the stdlib `AdditiveArithmetic` both apply).
+- `b'` (alias `c`) — accept the **secondary** conformance proposal (used when two protocols apply and neither includes the other, e.g. `CommutativeMonoid` and `Group`, or when a standard library protocol fits beside the kit's, e.g. `SetAlgebra` beside `Semilattice` on a set-like type).
 
 Input is case-insensitive; an empty line is treated as `s`.
 
@@ -414,17 +414,17 @@ Why two arms:
 - **Property test (A)** is conservative — proves one law on one function. Use this when you're not yet confident the type satisfies the full protocol.
 - **Conformance extension (B)** is broader — declares the type conforms to the protocol and lets `SwiftPropertyLaws` verify *all* of the protocol's laws (associativity + identity for `Monoid`, etc.) automatically. Use this when discover surfaces enough suggestions on the type to cover the protocol's full law set.
 
-When two protocols apply incomparably (e.g., `Equatable` and `SetAlgebra`), a `B'` arm appears alongside `B`:
+When two protocols apply (e.g., `Semilattice` and `SetAlgebra`), a `B'` arm appears alongside `B`:
 
 ```
-[3/12] Accept (A) / B (Equatable) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)
+[3/12] Accept (A) / B (Semilattice) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)
 ```
 
 The two arms write to different paths and are independent — accepting `B` does not commit you to or against `B'`.
 
 Once you accept `B` for a type in a single discover run, subsequent suggestions on that same type collapse back to `[A/s/n/?]`. RefactorBridge issues at most one conformance-write per type per run; the bookkeeping prevents you from accepting both `B` (Semigroup) and `B'` (Monoid) on the same type if they conflict.
 
-The protocols RefactorBridge can propose against (as of v1.4): `Equatable`, `Comparable`, `Numeric`, `SetAlgebra`, and the kit-defined `Semigroup`, `Monoid`, `CommutativeMonoid`, `Group`, `Semilattice`. For exhaustive law-cluster mapping, see [reference.md → RefactorBridge](reference.md#refactorbridge).
+The protocols RefactorBridge can propose against (as of v1.4): `Numeric`, `SetAlgebra`, and the kit-defined `Semigroup`, `Monoid`, `CommutativeMonoid`, `Group`, `Semilattice`. For exhaustive law-cluster mapping, see [reference.md → RefactorBridge](reference.md#refactorbridge).
 
 ## Reading advisory suggestions
 
