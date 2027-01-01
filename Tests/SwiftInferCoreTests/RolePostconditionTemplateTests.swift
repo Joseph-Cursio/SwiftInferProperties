@@ -8,7 +8,7 @@ import Testing
 ///
 /// Every gate here was measured on real corpora rather than argued
 /// (`docs/measurements/postcondition-law-declined.md` §4, and a hand-check of all 38
-/// exact-name declarations across the 17 corpora).
+/// exact-name declarations when there were 17 corpora; there are 20 since 2026-08-23).
 @Suite("Role postcondition — the catalogue supplies the predicate")
 struct RolePostconditionTemplateTests {
 

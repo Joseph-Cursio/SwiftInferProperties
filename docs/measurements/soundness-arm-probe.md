@@ -1,6 +1,6 @@
 # Phase 0.5's soundness arm — does the sandbox separate the trip list from pure controls?
 
-> **Status:** `measured` · **As of:** 2026-08-18
+> **Status:** `measured` · **As of:** 2027-01-01
 
 Re-derivable at any time — `SoundnessArmProbeMeasuredTests` *is* the harness, and
 `make batch2` runs it. The probe is `Sources/soundness-probe`, built by `swift build`.
@@ -13,6 +13,12 @@ control set of genuinely pure functions, it does not work and nothing else matte
 
 **And the arm's most useful finding is why the other five do not** — which is not that they
 are pure.
+
+**Re-taken 2027-01-01 (#770): 3 of 9 in a clean checkout, and the fourth needs a file the
+repository doesn't track.** `loadDecisions` had stopped tripping because its fixture file was
+never committed, and trips again now that it is. `KitEvidenceStore.load` trips only where the
+repository root holds a `.swiftinfer/kit-evidence.json`. Neither function changed what it does:
+see *What the count depends on*. The figures below are the first run's.
 
 ---
 
@@ -72,6 +78,34 @@ So its result depends on ambient filesystem state *outside its argument*. That i
 stronger impurity than "reads a file": the same call, with the same argument, returns
 different evidence depending on what happens to sit in an ancestor directory. A law
 generated over it would pass or fail on where the test process was launched from.
+
+### What the count depends on (2027-01-01, #770)
+
+Run in a checkout with no `.swiftinfer/` at its root:
+
+| | open | denied | |
+|---|---|---|---|
+| `loadDecisions`, fixture as first committed | `warnings=0` | `warnings=0` | — |
+| `loadDecisions`, with `interaction-decisions.json` in the fixture | `warnings=1` | `warnings=0` | **TRIP** |
+| `KitEvidenceStore.load`, either fixture | `outcomes=0` | `outcomes=0` | — |
+
+**`loadDecisions` warns only about a file that is there and can't be read.** It reads
+`.swiftinfer/interaction-decisions.json`, and the fixture was committed with only
+`decisions.json`. `.gitignore` names the other file, so git said nothing, and the loader's code
+for a missing or malformed file is the same now as it was then. So August's `warnings=1` most
+likely came from a local copy that never reached the repository. That is inferred: the file is
+gone. A copy of the fixture's `decisions.json`, which that loader can't parse, gives August's
+reading, and is now tracked. Without it the probe called the function and exercised nothing,
+which was a fault in the fixture and not news about the function.
+
+**`KitEvidenceStore.load` can't be made to trip from tracked files**, because what it finds when
+denied is the repository's own evidence. 590, then 386 in PR #535, and nothing here are three
+states of an untracked file. Putting a one-row `kit-evidence.json` at the root gave `outcomes=0`
+open and `outcomes=1` denied, a trip.
+
+The suite now names what tracked files decide: `standardOutputViaEnv` and `scanRestricted` must
+trip, and `loadDecisions` must read a warning in the open arm. It asserted only that something
+tripped, which is why the loss was silent.
 
 ---
 

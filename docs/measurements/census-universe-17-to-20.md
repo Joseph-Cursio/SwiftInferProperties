@@ -57,6 +57,8 @@ work**, deliberately not bundled with a figures re-take.
 
 **13 sites in `Sources/` and `Tests/` hardcode "17 corpora" in doc comments.** Four are in
 shipped source (`TemplateName.swift`, `RolePostcondition.swift`). They are now false.
+**Since 2027-01-01 those left in `RolePostcondition.swift`, `TemplateName.swift` and the two
+`RolePostcondition*` test files say "when there were 17 corpora" (#770)**; no figure was re-taken.
 
 **`RolePostcondition`'s "401 rows across the 17 corpora" is not re-taken here** — that figure
 needs its own census run, and this document does not guess at it.

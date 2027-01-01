@@ -70,6 +70,25 @@ struct SoundnessArmProbeMeasuredTests {
         #expect(readings.tripped.allSatisfy { !$0.hasPrefix("control/") })
     }
 
+    /// **The trips by name, because a count of "more than none" hid one that went missing (#770).**
+    ///
+    /// Only what this repository's tracked files decide. The denied arm of the two loaders walks up
+    /// to this package's root and reads its untracked `.swiftinfer/`, so for `loadDecisions` the
+    /// check is the open arm: that the fixture still exercises it. `KitEvidenceStore.load` finds
+    /// nothing in the fixture, and trips only where that root holds a `kit-evidence.json`, so no
+    /// check can name it.
+    @Test("the subjects the fixture exercises are exercised")
+    func theExpectedSubjectsTrip() throws {
+        let readings = try #require(Self.readings, Self.unavailable)
+        for name in ["DrainedProcess.standardOutputViaEnv", "SpeculativeRefactorRunner.scanRestricted"] {
+            #expect(readings.tripped.contains(name), "`\(name)` no longer trips")
+        }
+        #expect(readings.open["MetricsInteraction.loadDecisions"] == "records=0 sources=1 warnings=1", """
+        The fixture's `.swiftinfer/interaction-decisions.json` is missing or no longer malformed, so \
+        `loadDecisions` reads nothing in either arm and can't trip.
+        """)
+    }
+
     @Test("census — which of the nine trip")
     func census() throws {
         let readings = try #require(Self.readings, Self.unavailable)

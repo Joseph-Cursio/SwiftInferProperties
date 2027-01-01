@@ -14,10 +14,9 @@
 ///
 /// The route that works was already shipping. **`MeasureTemplate` does not discover
 /// `>= 0`** — it recognises the role `count` / `size` / `magnitude` and the catalogue
-/// supplies the law, at **401 rows across the 17 corpora**. This is that pattern widened:
-/// Measured at the **17** corpora resolving then; `CorpusManifest`
-/// resolves **20** since 2026-08-23 and this has NOT been re-taken —
-/// see `docs/measurements/census-universe-17-to-20.md`.
+/// supplies the law, at **401 rows when there were 17 corpora** (20 since
+/// 2026-08-23, and NOT re-taken — see `docs/measurements/census-universe-17-to-20.md`).
+/// This is that pattern widened:
 ///
 /// > role recognised by name → predicate supplied here → asserted of the output
 ///
@@ -134,7 +133,7 @@ public enum RolePostcondition: String, Sendable, Equatable, Hashable, CaseIterab
     /// - **`sorted` was attempted and declined, and the reason is not the one expected.**
     ///   `SemanticIndexEntry` carries no return type, so the element type — and whether it
     ///   is `Comparable` — is unknowable at emit time. But adding that field would not
-    ///   help: walking the 8 exact sites across the 17 corpora, **not one would take a
+    ///   help: walking the 8 exact sites when there were 17 corpora, **not one would take a
     ///   natural-order check that is both compilable and true.** Two are
     ///   `sorted(using comparator:)` and one is `sorted(by:)`, where the ordering is the
     ///   **caller's** and natural order is a *false law*; `Leaderboard.sorted()` sorts by
@@ -177,8 +176,8 @@ public enum RolePostcondition: String, Sendable, Equatable, Hashable, CaseIterab
     /// Requires an exact name — a prefix match is a different operation whose suffix
     /// narrows the law. Measured: `trimmingLeadingWhitespace` leads with `trimming` and
     /// does **not** guarantee the trailing half, and `trimmingSuperfluousNewlines` does
-    /// not touch whitespace at all. **14 of the 16 trim-family sites across the 17 corpora
-    /// were prefix matches**, so this single rule moved the usable population from 62 to
+    /// not touch whitespace at all. **14 of the 16 trim-family sites, when there were 17
+    /// corpora, were prefix matches**, so this single rule moved the usable population from 62 to
     /// 36 — and every row it removed would have carried a false or over-strong law.
     public static func matches(name: String, parameterLabels: [String?]) -> Self? {
         guard let role = Self(rawValue: name) else { return nil }
