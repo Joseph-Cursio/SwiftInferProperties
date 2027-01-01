@@ -13,17 +13,19 @@ import SwiftInferCore
 ///     see `comparableCodomains`)
 ///
 /// Tier policy (PRD §5.2 caveat + M7 plan open decision #4): monotonicity
-/// suggestions stay in the **Possible** tier by default. Without an
-/// explicit `@CheckProperty(.monotonic(over:))` annotation or TestLifter
-/// corroboration, the template's signal weights are sized so that even the
-/// fully-fired type-pattern + curated-name combination keeps total score
-/// in `20..<40`. Escalation to `.likely` lands when:
+/// suggestions stay in the **Possible** tier by default. Without a doc
+/// comment that claims the law or TestLifter corroboration, the template's
+/// signal weights are sized so that even the fully-fired type-pattern +
+/// curated-name combination keeps total score in `20..<40`. Escalation to
+/// `.likely` lands when:
 ///
-///   - the M5 macro extension recognises `@CheckProperty(.monotonic(over:))`
-///     and adds a `+15` `discoverableAnnotation` signal, or
+///   - the function's doc comment says that it is monotonic, which adds the
+///     `+15` `docstringCorroboration` signal, or
 ///   - TestLifter cross-validation contributes the `+20` `crossValidation`
-///     signal (gated on TestLifter M1 — currently dormant per the M7
-///     plan).
+///     signal.
+///
+/// The M7 plan had an annotation, `@CheckProperty(.monotonic(over:))`, for
+/// this. It was never built, so the caveat advises the doc comment (#853).
 ///
 /// Body signal (accumulator/reduce-usage as a structural hint that the
 /// function aggregates rather than summarises trivially) is reserved for
@@ -160,7 +162,7 @@ public enum MonotonicityTemplate {
             signals.append(accumulator)
         }
         // Corroborate-only (+15): a documented monotone projection. Lifts the
-        // Possible-by-default shape-match to Likely, like the annotation path.
+        // Possible-by-default shape-match to Likely.
         if let docstring = docstringCorroborationSignal(for: summary) {
             signals.append(docstring)
         }
@@ -179,9 +181,9 @@ public enum MonotonicityTemplate {
                 + "that don't satisfy strict order; the curated codomain set "
                 + "(Int, Double, Float, Date, Duration) is the only one "
                 + "M7.1 recognises.",
-            "Possible-tier by default per the §5.2 caveat — explicit "
-                + "@CheckProperty(.monotonic(over:)) annotation escalates to Likely "
-                + "(M5 macro extension is the opt-in path).",
+            "Possible-tier by default per the §5.2 caveat — if the function is "
+                + "meant to be monotonic, say so in its doc comment "
+                + "(`/// Monotonic.`), which usually escalates it to Likely.",
         ]
     }
 

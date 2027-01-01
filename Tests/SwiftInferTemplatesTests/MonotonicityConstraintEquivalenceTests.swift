@@ -113,6 +113,8 @@ struct MonotonicityConstraintEquivalenceTests {
         // 2 caveats, both stable across Subject inputs (unlike Commutativity).
         #expect(suggestion.explainability.whyMightBeWrong.count == 2)
         #expect(suggestion.explainability.whyMightBeWrong[0].contains("Comparable"))
-        #expect(suggestion.explainability.whyMightBeWrong[1].contains("@CheckProperty"))
+        #expect(suggestion.explainability.whyMightBeWrong[1].contains("`/// Monotonic.`"))
+        // The annotation it once advised was never built (#853).
+        #expect(suggestion.explainability.whyMightBeWrong.allSatisfy { !$0.contains("@CheckProperty") })
     }
 }

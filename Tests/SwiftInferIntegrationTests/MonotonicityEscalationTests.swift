@@ -7,8 +7,8 @@ import Testing
 /// TestLifter M5.6 acceptance bar item (g) — `MonotonicityTemplate`
 /// Possible→Likely escalation works end-to-end. A function whose
 /// pre-cross-validation score lands in `.possible` (codomain-only:
-/// `(Int) -> Int` shape with no curated-verb name match, no
-/// `@CheckProperty(.monotonic(...))` annotation) lands in `.likely`
+/// `(Int) -> Int` shape with no curated-verb name match, no doc
+/// comment that claims the law) lands in `.likely`
 /// after M5.5's discover wiring threads the +20 signal through.
 @Suite("MonotonicityTemplate — Possible→Likely escalation via TestLifter +20 (M5.6)")
 struct MonotonicityEscalationTests {

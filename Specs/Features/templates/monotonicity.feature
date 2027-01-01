@@ -76,22 +76,22 @@ Feature: Which functions get a monotonicity suggestion
         | rule         | functions | score | tier   |
         | monotonicity | fee(_:)   | 45    | Likely |
 
-    # Each monotonicity suggestion says that this annotation "escalates to Likely". It changes nothing: the score stays
-    # at 25, hidden. The annotation doesn't exist either, so a file with it doesn't compile.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/853
-    @wip
-    Scenario: The annotation that the suggestion advises shows it by default
+    Scenario: The comment that the suggestion advises shows it by default
       Given the Swift file:
         """swift
-        import SwiftInferMacro
-
-        @CheckProperty(.monotonic(over: String.self))
         func fee(_ text: String) -> Int { 300 + text.count * 10 }
         """
-      When I run "swift-infer discover --target Demo"
+      When I run "swift-infer discover --target Demo --include-possible"
+      Then the doubts about the monotonicity of "fee(_:)" include "say so in its doc comment (`/// Monotonic.`)"
+      When the Swift file is changed to:
+        """swift
+        /// Monotonic.
+        func fee(_ text: String) -> Int { 300 + text.count * 10 }
+        """
+      And I run "swift-infer discover --target Demo"
       Then it suggests:
-        | rule         | functions | tier   |
-        | monotonicity | fee(_:)   | Likely |
+        | rule         | functions | score | tier   |
+        | monotonicity | fee(_:)   | 40    | Likely |
 
   Rule: The result must be an Int, a Double, a Float, a Date or a Duration, by that name
     So `TimeInterval`, which is another name for Double, doesn't count.
