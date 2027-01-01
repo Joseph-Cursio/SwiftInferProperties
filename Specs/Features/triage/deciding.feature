@@ -249,11 +249,6 @@ Feature: Deciding on suggestions one by one
         | rule        | functions     |
         | idempotence | normalize(_:) |
 
-    # The guide, the tutorial and the prompt's own help all say that a skipped suggestion comes back. Today it says "No
-    # new suggestions to triage.", for ever: `--interactive` leaves out every suggestion with a record, whatever the
-    # record says. Pressing Enter to move on, or input that ends early, does the same.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/835
-    @wip
     Scenario: The next interactive run asks about a skipped suggestion again
       Given the Swift file:
         """swift
@@ -267,11 +262,8 @@ Feature: Deciding on suggestions one by one
 
   Rule: Plain `discover` lists only what nobody has accepted or rejected
 
-    # The tutorial's last step shows "0 suggestions." after accepting, and the guide says that rejecting hides a
-    # suggestion from future runs. Today plain `discover` never reads the decisions, so both are listed for ever.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/835
-    @wip
-    Scenario Outline: A suggestion answered with "<answer>" is no longer listed
+    # Otherwise an empty list could be taken for "nothing found".
+    Scenario Outline: A suggestion answered with "<answer>" is no longer listed, but it says that one is hidden
       Given the Swift file:
         """swift
         func normalize(_ text: String) -> String { text.lowercased() }
@@ -279,8 +271,28 @@ Feature: Deciding on suggestions one by one
       When I run "swift-infer discover --target Demo --interactive" and answer "<answer>"
       And I run "swift-infer discover --target Demo"
       Then it suggests nothing
+      And it says "1 suggestion is hidden, as already accepted or rejected in .swiftinfer/decisions.json."
 
       Examples:
         | answer |
         | a      |
         | n      |
+
+    Scenario: The others are still listed
+      Given the Swift file:
+        """swift
+        struct Tally: Equatable {
+          var votes: Int
+          static let empty: Tally = Tally(votes: 0)
+          static func merge(_ first: Tally, _ second: Tally) -> Tally {
+            Tally(votes: first.votes + second.votes)
+          }
+        }
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "a, n, s"
+      And I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule          | functions   |
+        | associativity | merge(_:_:) |
+      And it says "2 suggestions are hidden, as already accepted or rejected in .swiftinfer/decisions.json."
+      And it changes no file

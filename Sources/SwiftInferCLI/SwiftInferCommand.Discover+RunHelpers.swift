@@ -41,6 +41,16 @@ extension SwiftInferCommand.Discover {
         output.write("Wrote baseline to \(path.path) (\(suggestions.count) entries).")
     }
 
+    /// The decisions that the plain list is made without. A file that can't be read gives a warning and
+    /// hides nothing.
+    static func loadDecisions(for packageRoot: URL, diagnostics: any DiagnosticOutput) -> Decisions {
+        let loaded = DecisionsLoader.load(startingFrom: packageRoot)
+        for warning in loaded.warnings {
+            diagnostics.writeDiagnostic("warning: \(warning)")
+        }
+        return loaded.decisions
+    }
+
     /// Drive the M6.4 `--interactive` triage session: load the
     /// existing decisions, walk surviving suggestions through the
     /// `[A/s/n/?]` prompt loop, persist each decision as it is made

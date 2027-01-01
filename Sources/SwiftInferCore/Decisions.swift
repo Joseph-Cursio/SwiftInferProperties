@@ -38,6 +38,9 @@ public enum Decision: String, Sendable, Equatable, Codable, CaseIterable {
     case acceptedAsConformance
     case rejected
     case skipped
+
+    /// Whether it answers the question for good. A skip only means "not now".
+    public var isSettled: Bool { self != .skipped }
 }
 
 /// Per-signal weight snapshot recorded at decision time. PRD §17.1
@@ -196,9 +199,15 @@ public struct Decisions: Sendable, Equatable, Codable {
 
     /// Look up a decision by suggestion-identity hash. Used by the
     /// `--interactive` flow ("has this been triaged?") and `drift`
-    /// ("does this new suggestion already have a decision?").
+    /// ("does this new suggestion already have a decision?"). A file can hold two, as after a merge that
+    /// kept both sides: the newest counts, and of two of the same time the later one in the file.
     public func record(for identityHash: String) -> DecisionRecord? {
-        records.first { $0.identityHash == identityHash }
+        records.reversed().filter { $0.identityHash == identityHash }.max { $0.timestamp < $1.timestamp }
+    }
+
+    /// Whether `suggestion` was accepted or rejected, rather than skipped or never asked about.
+    public func isSettled(_ suggestion: Suggestion) -> Bool {
+        record(for: suggestion.identity.normalized)?.decision.isSettled == true
     }
 
     /// Append-or-overwrite by identity (open decision #7). Returns a

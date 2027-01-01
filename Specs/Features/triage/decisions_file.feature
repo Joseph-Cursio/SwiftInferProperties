@@ -64,6 +64,43 @@ Feature: The file that remembers decisions
         | rule        | decision |
         | idempotence | accepted |
 
+    Scenario: Of two records for the same suggestion, the newest counts
+      Somebody skipped it on one branch and rejected it on another, and the merge kept both.
+
+      Given the Swift file:
+        """swift
+        func normalize(_ text: String) -> String { text.lowercased() }
+        """
+      And the file ".swiftinfer/decisions.json":
+        """json
+        {
+          "schemaVersion": 2,
+          "records": [
+            {
+              "identityHash": "429B009882E39F40",
+              "template": "idempotence",
+              "scoreAtDecision": 70,
+              "tier": "likely",
+              "decision": "skipped",
+              "timestamp": "2026-05-01T10:30:00Z",
+              "signalWeights": []
+            },
+            {
+              "identityHash": "429B009882E39F40",
+              "template": "idempotence",
+              "scoreAtDecision": 70,
+              "tier": "likely",
+              "decision": "rejected",
+              "timestamp": "2026-06-01T10:30:00Z",
+              "signalWeights": []
+            }
+          ]
+        }
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "s"
+      Then it says "No new suggestions to triage."
+      And it changes no file
+
   Rule: A file that can't be read is reported, and the decisions in it are not lost
 
     Scenario: `drift` says that it can't read the file, and warns as if nothing had been decided

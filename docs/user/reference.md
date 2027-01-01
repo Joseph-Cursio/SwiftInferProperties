@@ -87,7 +87,7 @@ Scan a target for inferred property candidates. Read-only by default; `--interac
 
 **Precedence** (most → least specific): CLI flag > `config.toml` > built-in default.
 
-**Output.** `discover` writes to stdout (the rendered suggestion stream) and stderr (warnings: vocabulary load failures, config parse warnings, missing test directory, etc.). Stdout is byte-stable as a function of (target sources, vocabulary, config) per PRD §16 #6.
+**Output.** `discover` writes to stdout (the rendered suggestion stream) and stderr (warnings: vocabulary load failures, config parse warnings, missing test directory, etc.). A suggestion accepted or rejected in `.swiftinfer/decisions.json` is left out, and a line says how many are; `--update-baseline` still records them all. Stdout is byte-stable as a function of (target sources, vocabulary, config, decisions) per PRD §16 #6.
 
 ### `drift`
 

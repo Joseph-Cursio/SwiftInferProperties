@@ -11,6 +11,8 @@ extension SwiftInferCommand.Discover {
     /// so the orchestrator body stays under SwiftLint's 50-line cap.
     /// V1.64.C annotation behavior unchanged: when `evidenceByIdentity`
     /// is empty, blocks render byte-identically to the pre-v1.64 output.
+    /// - Parameter decidedCount: how many suggestions `visible` leaves out because they were accepted or
+    ///   rejected. It is printed, so that an empty list isn't taken for "nothing found".
     /// - Parameter coverage: what PropertyLawKit covers on this corpus. Rendered as the first
     ///   line, **always**, including when it is zero. A `discover` count read on its own is
     ///   close to meaningless — a perfect kit would leave nothing to discover, so `0
@@ -21,6 +23,7 @@ extension SwiftInferCommand.Discover {
         statsOnly: Bool,
         evidenceByIdentity: [String: VerifyEvidence],
         output: any DiscoverOutput,
+        decidedCount: Int = 0,
         effectAnnotations: [EffectAnnotationAdvice] = [],
         docstringAdvice: DocstringAdvice = DocstringAdvice(),
         refutedLaws: [Suggestion] = [],
@@ -46,6 +49,12 @@ extension SwiftInferCommand.Discover {
                 anchored,
                 verifyEvidenceByIdentity: evidenceByIdentity
             )
+        }
+
+        if decidedCount > 0 {
+            let hidden = decidedCount == 1 ? "1 suggestion is" : "\(decidedCount) suggestions are"
+            rendered += "\n\n\(hidden) hidden, as already accepted or rejected in "
+                + Decisions.conventionalRelativePath + "."
         }
 
         // Separate advisory channel — appended (never property-test suggestions)

@@ -140,7 +140,7 @@ The same suggestion block appears, followed by a prompt:
 Type `a` and press Enter:
 
 - `a` (accept) writes a property-test stub to disk **and** records the decision in `.swiftinfer/decisions.json`.
-- `s` (skip) records nothing permanent — the suggestion will re-surface on the next run.
+- `s` (skip) records only that you skipped it — the suggestion will re-surface on the next run.
 - `n` (reject) records a negative decision; the suggestion will not surface again.
 - `?` shows the full help block (including the `b` / `b'` arms used for RefactorBridge protocol-conformance proposals — not relevant for round-trip).
 
@@ -217,7 +217,7 @@ and `PropertyLawKit` for those imports to resolve.
 }
 ```
 
-This file is the source of truth for "which suggestions has the developer already triaged?" Future `discover` runs read it and suppress already-decided suggestions; `swift-infer drift` reads it to decide which new Strong-tier candidates to warn on; `swift-infer metrics` reads it to compute acceptance / rejection rates.
+This file is the source of truth for "which suggestions has the developer already triaged?" Future `discover` runs read it and hide the suggestions that were accepted or rejected; `swift-infer drift` reads it to decide which new Strong-tier candidates to warn on; `swift-infer metrics` reads it to compute acceptance / rejection rates.
 
 Both files are intended to be committed. The decisions.json is your project's audit log of inferred-property judgements.
 
@@ -250,9 +250,11 @@ Output:
 
 ```
 0 suggestions.
+
+1 suggestion is hidden, as already accepted or rejected in .swiftinfer/decisions.json.
 ```
 
-The decisions.json suppresses already-accepted suggestions, so re-running discover is idempotent — it only ever surfaces *new* candidates the developer hasn't triaged yet. This is what makes discover safe to run on every PR.
+The decisions.json suppresses suggestions you have accepted or rejected, so re-running discover is idempotent — it only ever surfaces *new* candidates the developer hasn't triaged yet. This is what makes discover safe to run on every PR.
 
 ## What you've seen
 

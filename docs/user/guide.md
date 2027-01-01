@@ -129,7 +129,7 @@ When the suggestion belongs to a type that has accumulated enough algebraic evid
 [3/12] Accept (A) / B (Equatable) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)
 ```
 
-- `b` — accept the **primary** RefactorBridge conformance proposal. Writes `<test-target>/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`. Once chosen for a type, subsequent suggestions on that type collapse back to `[A/s/n/?]` — you only get one conformance choice per type per run.
+- `b` — accept the **primary** RefactorBridge conformance proposal. Writes `<test-target>/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`. Once chosen for a type, subsequent suggestions on that type collapse back to `[A/s/n/?]` — you only get one conformance choice per type per run. A later run offers them again, for the suggestions you skipped: two that both declare `combine`, such as `CommutativeMonoid` and `Group`, don't compile together, so delete the first file before you take the second.
 - `b'` (alias `c`) — accept the **secondary** conformance proposal (used when the primary and secondary are incomparable, e.g. `Equatable` vs. `SetAlgebra` on a set-like type, or when the kit-defined `Semigroup` and the stdlib `AdditiveArithmetic` both apply).
 
 Input is case-insensitive; an empty line is treated as `s`.
@@ -163,7 +163,7 @@ This file is the audit log of every triage decision. It lives at the package roo
 
 Three things future `discover` runs do with this file:
 
-1. **Suppress already-decided suggestions** so the discover output stays focused on what's new.
+1. **Hide what you accepted or rejected**, so the discover output stays focused on what's new. A line under the list says how many are hidden. A skipped suggestion stays in the list, and the next `--interactive` run asks about it again.
 2. **Feed the metrics command** — `swift-infer metrics` aggregates these records into per-template adoption rates.
 3. **Inform drift detection** — only Strong-tier suggestions *not* already in this file qualify as drift.
 
@@ -172,10 +172,10 @@ Three things future `discover` runs do with this file:
 The file is plain JSON; reverting a triage decision is as simple as deleting the relevant `records[]` entry. Common edits:
 
 - **Re-surface a rejected suggestion** — delete the entry. The next discover run will offer it again.
-- **Re-record a different decision** — change `decision` from `"rejected"` to `"skipped"` (or vice versa). Note that re-recording from `"accepted"` does *not* delete the previously written test file; that's a separate manual cleanup.
+- **Re-record a different decision** — change `decision` from `"rejected"` to `"skipped"` (or vice versa). Note that re-recording from `"accepted"` does *not* delete the previously written test file; that's a separate manual cleanup. If you then accept it again, the file is written anew, over any edits.
 - **Manually capture a decision made outside the tool** — append an entry. Identity hashes are 16-char uppercase hex; the `Suppress:` line in any rendered suggestion gives you the canonical form.
 
-If the file can't be read, because of an unresolved merge conflict for example, `discover --interactive` stops before its first question and leaves the file as it is. `drift` and `metrics` only warn, and go on as if nothing had been decided. A slip in a single record, such as `"reject"` for `"rejected"`, leaves the others standing: a warning names the record, which stays in the file, and its suggestion isn't asked about until you mend or delete it.
+If the file can't be read, because of an unresolved merge conflict for example, `discover --interactive` stops before its first question and leaves the file as it is. Plain `discover`, `drift` and `metrics` only warn, and go on as if nothing had been decided. A slip in a single record, such as `"reject"` for `"rejected"`, leaves the others standing: a warning names the record, which stays in the file, and its suggestion isn't asked about until you mend or delete it.
 
 Decisions are de-duplicated by `identityHash`. If you create a duplicate manually, the merge logic keeps the most recent one (per `Decisions.upserting(...)`).
 
@@ -185,7 +185,7 @@ Decisions are de-duplicated by `identityHash`. If you create a duplicate manuall
 |---|---|
 | `accepted` | Property-test stub was written. |
 | `acceptedAsConformance` | RefactorBridge conformance extension was written instead of (or alongside) a property test. |
-| `rejected` | The user judged this is *not* a property of the function. Hidden permanently. |
+| `rejected` | The user judged this is *not* a property of the function. Hidden for as long as the record is there. |
 | `skipped` | "Not now." Re-surfaces on future runs. Tracked separately so metrics can distinguish "haven't decided yet" from "decided no." |
 
 Per-record `signalWeights` is what made up the score at the time of the decision. The metrics command uses this to answer "is signal X paying off across the corpus, or is it surfacing too many false positives?"
@@ -539,7 +539,7 @@ Anatomy:
 
 ### Editing the generated test
 
-The generated stub is a starting point, not a contract. You can edit it freely — change the trial count, swap the generator, add `setUp` logic. The stub does not get re-emitted on subsequent discover runs (the decision record marks the identity as `accepted`), so your edits survive.
+The generated stub is a starting point, not a contract. You can edit it freely — change the trial count, swap the generator, add `setUp` logic. The stub does not get re-emitted on subsequent discover runs (the decision record marks the identity as `accepted`), so your edits survive. Only if you delete that record, or change it to `skipped`, and accept again is the file written anew.
 
 ### Counterexample regression tests
 

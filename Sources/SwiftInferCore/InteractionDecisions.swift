@@ -150,9 +150,9 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
     /// Look up a decision by suggestion-identity hash. Used by the
     /// drift detector ("does this suggestion already have a
     /// recorded decision?") and the accept-check rerun ("which
-    /// records are `accepted` / `acceptedAsConformance`?").
+    /// records are `accepted` / `acceptedAsConformance`?"). Of two, the newest counts, as in `Decisions`.
     public func record(for identityHash: String) -> InteractionDecisionRecord? {
-        records.first { $0.identityHash == identityHash }
+        records.reversed().filter { $0.identityHash == identityHash }.max { $0.timestamp < $1.timestamp }
     }
 
     /// Append-or-overwrite by identity. Mirrors v1's upserting

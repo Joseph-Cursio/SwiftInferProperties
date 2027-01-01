@@ -24,14 +24,13 @@ import SwiftInferCore
 ///   Per the M7 plan's per-type aggregation rule, once the user picks
 ///   `B` for type `T`, subsequent suggestions on `T` collapse back to
 ///   `[A/s/n/?]` — the conformance is written, the type is "decided."
-/// - `s` — skip. Record `Decision.skipped`. `drift` (M6.5) will not
+/// - `s` — skip. Record `Decision.skipped`. The next run asks again. `drift` (M6.5) will not
 ///   warn on skipped suggestions.
 /// - `n` — reject. Record `Decision.rejected`. Future runs hide the
 ///   suggestion entirely.
 /// - `?` — help. Show the legend, re-prompt without advancing.
 ///
-/// Suggestions whose identity already has a recorded decision are
-/// skipped silently. Per the M6 plan, M5.5's `--dry-run` flag flips
+/// Suggestions already accepted or rejected are left out silently. Per the M6 plan, M5.5's `--dry-run` flag flips
 /// meaningful here: when set, `A` shows the would-be file path on
 /// stdout but skips both the file write and the decisions update.
 public enum InteractiveTriage {
@@ -61,7 +60,8 @@ public enum InteractiveTriage {
         var conformanceWrittenForTypes: Set<String>
     }
 
-    /// Prompts for each suggestion with no decision yet; returns the updated decisions and files written.
+    /// Prompts for each suggestion with no decision yet, or only skipped. Returns the updated decisions and
+    /// the files written.
     ///
     /// `save` gets each record as soon as its question is answered, so that stopping part way, or an
     /// error at a later one, doesn't lose it. It isn't called in a dry run.
@@ -73,8 +73,7 @@ public enum InteractiveTriage {
     ) throws -> Result {
         let unread = existingDecisions.unreadIdentities
         let pending = suggestions.filter { suggestion in
-            existingDecisions.record(for: suggestion.identity.normalized) == nil
-                && !unread.contains(suggestion.identity.normalized)
+            !existingDecisions.isSettled(suggestion) && !unread.contains(suggestion.identity.normalized)
         }
         if pending.isEmpty {
             context.output.write("No new suggestions to triage.")
