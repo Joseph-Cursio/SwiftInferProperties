@@ -118,11 +118,11 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 |---|---|
 | `--template <name>` | **Required.** Template name. See valid values below. |
 | `--callee <name>` | **Required.** Function being tested. |
-| `--type <name>` | **Required.** Type of the counterexample value. |
+| `--type <name>` | **Required.** Type of the counterexample value. For `commutativity`, `associativity` and `monotonicity`, whose counterexample is a pair or a triple, the type of **one** value: `--type String --counterexample '("a", "b")'`, not `--type '(String, String)'`. |
 | `--counterexample <source>` | **Required.** Swift expression source for the failing input. Quoted as a single argument. |
 | `--operand <source>` | Second value, for an idempotence law on a method that takes one: `a.merge(b).merge(b) == a.merge(b)`. `idempotence` only. Give `--callee` with its label, e.g. `'merge(with:)'`. |
 | `--reverse-callee <name>` | **Required for round-trip and inverse-pair.** Inverse function. |
-| `--identity-element <source>` | **Required for identity-element.** Swift expression for the identity value. |
+| `--identity-element <source>` | **Required for identity-element.** Swift expression for the identity value, such as `IntSet.empty` or `0`, written into the test as it is given. A bare name, such as `empty`, is taken as a member of `--type`. |
 | `--seed-source <source>` | **Required for reduce-equivalence.** Swift expression for the reducer's seed value. |
 | `--reduce-element-type <name>` | **Required for reduce-equivalence and count-invariance.** Element type of the collection being reduced. |
 | `--invariant-keypath <keypath>` | **Required for invariant-preservation.** KeyPath expression naming the preserved invariant. |
@@ -130,7 +130,7 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 
 **Valid `--template` values:** `idempotence`, `round-trip`, `monotonicity`, `invariant-preservation`, `commutativity`, `associativity`, `identity-element`, `inverse-pair`, `count-invariance`, `reduce-equivalence`.
 
-**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`, or of both values when `--operand` is given. Prints the path to stdout. The emitted test runs `trials: 1` against the pinned input with the seed derived from the hash, so re-runs are byte-stable.
+**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`, or of both values when `--operand` is given. Prints the path to stdout. The emitted test makes no values of its own, so it has no generator, trials or seed: it binds the given input to a constant and checks the rule for it with one `#expect`, such as `#expect(decode(encode(value)) == value)`.
 
 Re-running the command with the same `--counterexample` value is idempotent — the file path is a function of the input hash. Different counterexamples for the same callee produce different files.
 
@@ -157,7 +157,7 @@ JSON output mode and per-corpus breakdowns are also deferred (table-only, single
 
 ### `scaffold`
 
-Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be fully auto-derived.
+Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be fully auto-derived. A type that the tool knows no way to build gets no stub: the output names it, with the reason.
 
 | Flag | Description |
 |---|---|
@@ -396,14 +396,16 @@ Surface candidate interaction invariants on reducer-shaped functions (PRD v2.0 �
 | `--sources <sources>` | Path to a source directory to scan directly, bypassing the Sources/<target>/ convention. The Xcode escape hatch: an app has no SwiftPM target, so point this at the folder your .swift files live in. Repeatable, and mixable with --target — a workspace can hold a package and an app, and a survey should not have to choose. |
 | `--reducer <reducer>` | Optional `<typeName>.<funcName>` (or `<funcName>`) pin selecting which reducer to analyze. When omitted, the engine runs against every detected reducer in the target. Module-prefixed pins (`MyModule.Inbox.body`) defer to M2+ when multi-module plumbing lands. |
 | `--include-possible/--no-include-possible` | Surface .possible-tier suggestions in the output stream. PRD §3.5 corollary: every new family ships at default Possible visibility through three calibration cycles — pass --include-possible to see them before calibration promotes them to .likely / .strong. (default: --no-include-possible) |
-| `--update-baseline` | Snapshot the current run's Strong-tier-or-Verified interaction-invariant suggestions to .swiftinfer/interaction-baseline.json. Used by `swift-infer drift-interaction` to compute "what's new since the last snapshot" — only Strong-tier-or-Verified suggestions added after this snapshot (and lacking a recorded decision) earn a drift warning. Filter is symmetric with InteractionDriftDetector + InteractionInvariantBridge — Possible / Likely / Suppressed are deliberately excluded so baseline + drift stay aligned. Honors --dry-run by skipping the write. Additive: the suggestion stream is still rendered. |
+| `--update-baseline` | Snapshot the current run's Strong-tier-or-Verified interaction-invariant suggestions to .swiftinfer/interaction-baseline.json. Used by `swift-infer drift-interaction` to compute "what's new since the last snapshot" — only Strong-tier-or-Verified suggestions added after this snapshot (and lacking a recorded decision) earn a drift warning. A rule reaches those tiers only by passing its check, so run `verify-interaction --all` first: a rule that wasn't checked since its file last changed is left out. The file is replaced, so name every target in one run. Filter is symmetric with InteractionDriftDetector + InteractionInvariantBridge — Possible / Likely / Suppressed are deliberately excluded so baseline + drift stay aligned. Honors --dry-run by skipping the write. Additive: the suggestion stream is still rendered. |
 | `--interactive` | Walk surviving suggestions one at a time, prompting [A/C/s/n/?]: Accept records `accepted` in .swiftinfer/interaction-decisions.json; Conformance records `accepted-as-conformance` (signals the invariant should be expressed as a SwiftPropertyLaws-side protocol); Skip / Reject behave as in v1 (skip re-surfaces, reject hides from future drift warnings). Mutually exclusive with --update-baseline; honors --dry-run by skipping the decisions write. (V1.98 cycle-95, PRD §9.4 per-suggestion form.) |
 | `--interactive-bridges` | Run the M9 bridge-level N-arm interactive triage loop. Groups Strong-tier suggestions per reducer via InteractionInvariantBridge, then walks each bridge with a `[A/1/2/.../s/n/?]` prompt: A=accept all peers as kit-side conformance; numeric arms accept individual peers; n rejects all; s skips. Records decisions to .swiftinfer/interaction-decisions.json per-invariant. Mutually exclusive with --interactive and --update-baseline; warns + falls back to per-suggestion triage if --interactive is also set. Bridges only fire at Strong tier (calibration-gated), so the loop is a no-op until calibration promotes a family. (V1.109 cycle-103c, PRD §9.4 full N-arm form.) |
 | `--dry-run` | Suppress writes during --update-baseline, --interactive, or --interactive-bridges. For --update-baseline the would-be file path is reported on stdout; for the interactive triages the loop runs but the decisions JSON write is skipped. No-op without one of those flags. |
 
 ### `drift-interaction`
 
-Diff current interaction-invariant suggestions against an interaction-baseline; warn (non-fatally) on new Strong-tier candidates.
+Diff current interaction-invariant suggestions against an interaction-baseline; warn (non-fatally) on new Strong-tier candidates. A rule about state is that only once it has passed its check, so this needs the results `verify-interaction --all` keeps in `.swiftinfer/verify-evidence.json`; without them it never warns.
+
+On a build server, run `verify-interaction --all` before it, or give it that file. A result counts only until the reducer's file changes. "No drift detected." covers only the rules that were checked.
 
 | Flag | Description |
 |---|---|
@@ -418,7 +420,7 @@ Record a decision against an interaction-invariant suggestion identity (`.swifti
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target. Mirrors `discover-interaction`. |
-| `--identity <identity>` | 16-char uppercase hex identity hash of the suggestion to record a decision against. Find this via `discover-interaction`. |
+| `--identity <identity>` | 16-char uppercase hex identity hash of the suggestion to record a decision against, with or without the `0x` it is printed with. Find this via `discover-interaction`. |
 | `--decision <decision>` | Decision to record: `accepted`, `accepted-as-conformance`, `rejected`, or `skipped`. Matches `InteractionDecision`'s rawValues. |
 | `--decisions <decisions> Optional path to` | `.swiftinfer/interaction-decisions.json`. When omitted, walks up from the target directory to find Package.swift. |
 
@@ -449,7 +451,7 @@ Record a decision against a BridgeSuggestion identity (`.swiftinfer/interaction-
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target. Mirrors `discover-interaction`. |
-| `--identity <identity>` | 16-char uppercase hex identity hash of the BridgeSuggestion. Find via `discover-interaction --interactive-bridges`. |
+| `--identity <identity>` | 16-char uppercase hex identity hash of the BridgeSuggestion, with or without the `0x` it is printed with. Find via `discover-interaction --interactive-bridges`. |
 | `--decision <decision>` | Decision to record: `accepted-as-conformance` or `rejected`. Plain `accepted` / `skipped` are NOT valid for bridges (bridges imply protocol conformance commitment per PRD §9.4). |
 | `--peer <peer>` | Optional 1-based peer index. When present, scopes the decision to that peer's invariants only. When omitted, applies the decision to every peer's invariants in the bridge. |
 | `--decisions <decisions> Optional path to` | `.swiftinfer/interaction-decisions.json`. When omitted, walks up from the target directory to find Package.swift. |

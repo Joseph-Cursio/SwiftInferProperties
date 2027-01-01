@@ -303,7 +303,7 @@ dead-code: ## Report source files no other Sources file reaches (test-only or un
 	@python3 scripts/dead_public_api.py
 
 clean-temp: ## Remove leftover verifier/corpus/measured build dirs (from killed runs + verify surveys)
-	find "$${TMPDIR:-/tmp}" -maxdepth 1 \( -name '*verify-pipeline-integration*' -o -name '*verify-interaction*' -o -name '*-corpus*' -o -name '*-survey-corpus*' -o -name '*measured*' -o -name 'tca-*' -o -name 'vm-*' -o -name 'InferSpecs-*' -o -name 'TemporaryDirectory.*' -o -name '*.lock' \) -exec rm -rf {} + 2>/dev/null || true
+	find "$${TMPDIR:-/tmp}" -maxdepth 1 \( -name '*verify-pipeline-integration*' -o -name '*verify-interaction*' -o -name '*-corpus*' -o -name '*-survey-corpus*' -o -name '*measured*' -o -name 'tca-*' -o -name 'vm-*' -o -name 'InferSpecs-*' -o -name 'swift-infer-manifest-scratch*' -o -name 'TemporaryDirectory.*' -o -name '*.lock' \) -exec rm -rf {} + 2>/dev/null || true
 # `verify --all-from-index` does NOT use $TMPDIR — it synthesizes one workdir per
 # suggestion under <packageRoot>/.swiftinfer/verify-workdir/, each with its own
 # .build/. A survey of the repo's own 85-entry index left 3.4 GB there. Gitignored,

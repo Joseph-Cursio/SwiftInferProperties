@@ -80,7 +80,7 @@ extension InteractiveTriage {
 
     /// Says so when `stub` calls a kit API newer than the package resolves — see `KitAPIFloor`.
     static func noteKitFloor(for stub: String, context: Context) {
-        let resolved = context.packageRoot.flatMap(KitAPIFloor.resolvedVersion(packageRoot:))
+        let resolved = context.packageRoot.flatMap { KitAPIFloor.resolvedVersion(packageRoot: $0) }
         guard let note = KitAPIFloor.note(stub: stub, resolved: resolved) else { return }
         context.diagnostics.writeDiagnostic("note: \(note)")
     }
@@ -115,7 +115,8 @@ extension InteractiveTriage {
             marked, receiverExpression: receiverExpression, customGenerator: customGenerator
         )
         let stub = liftedTestStub(
-            for: writable, customGenerator: customGenerator, receiverExpression: receiverExpression
+            for: writable, customGenerator: customGenerator, receiverExpression: receiverExpression,
+            testingLacksWarnings: context.packageRoot.map(KitAPIFloor.testingLacksWarnings(packageRoot:)) ?? false
         )
         return (writable, stub)
     }

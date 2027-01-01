@@ -81,6 +81,42 @@ struct BuildDiagnosticsTests {
         #expect(BuildDiagnostics.summary(from: Self.output()).contains("none captured"))
     }
 
+    // MARK: - A coloured log (#878)
+
+    /// What `swift build` of Swift 6.4.1 printed into a file, paths and the command shortened. It colours its
+    /// messages wherever they go, so `error:` has a colour code on each side.
+    private static let colouredBuildLog = """
+    error: SwiftCompile normal arm64 /w/Sources/Demo/Demo.swift failed with a nonzero exit code. Command line: …
+        builtin-SwiftPerFileCompile Demo.swift
+    /w/Sources/Demo/Demo.swift:2:53: \u{1B}[1;31merror: \u{1B}[1;39mcannot convert return expression of type \
+    'Int' to return type 'UInt'\u{1B}[0;0m
+    \u{1B}[0;36m1 |\u{1B}[0;0m public enum ZigZag {
+    \u{1B}[0;36m2 |\u{1B}[0;0m   public static func encode(_ value: Int) -> UInt { \u{1B}[4;39mvalue\u{1B}[0;0m }
+      \u{1B}[0;36m|\u{1B}[0;0m                `- \u{1B}[1;31merror: \u{1B}[1;39mcannot convert return \
+    expression of type 'Int' to return type 'UInt'\u{1B}[0;0m
+    \u{1B}[0;36m3 |\u{1B}[0;0m   public static func decode(_ raw: UInt) -> Int { Int(truncatingIfNeeded: raw) }
+    \u{1B}[0;36m4 |\u{1B}[0;0m }
+    Failed frontend command:
+    /t/usr/bin/swift-frontend -frontend -c -primary-file /w/Sources/Demo/Demo.swift …
+    error: Build failed
+    """
+
+    private static let plainError = "/w/Sources/Demo/Demo.swift:2:53: error: "
+        + "cannot convert return expression of type 'Int' to return type 'UInt'"
+
+    @Test("an error in colour is found, and shown without the colour codes")
+    func colouredErrorsAreFound() {
+        let output = Self.output(stderr: Self.colouredBuildLog)
+        #expect(BuildDiagnostics.summary(from: output) == Self.plainError)
+        #expect(BuildDiagnostics.surveyDetail(from: output) == "build-failed: exit=1: \(Self.plainError)")
+    }
+
+    @Test("a coloured log without an error line is shown without the codes too")
+    func colouredTailIsPlain() {
+        let summary = BuildDiagnostics.summary(from: Self.output(stderr: "\u{1B}[1;31mld:\u{1B}[0m no such framework"))
+        #expect(summary == "ld: no such framework")
+    }
+
     // MARK: - The two call sites that were dropping it
 
     @Test("the buildFailed error message includes the compiler's diagnosis")

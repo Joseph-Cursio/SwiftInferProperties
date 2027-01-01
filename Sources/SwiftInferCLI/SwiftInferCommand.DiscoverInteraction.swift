@@ -111,7 +111,12 @@ public extension SwiftInferCommand {
             `swift-infer drift-interaction` to compute "what's new \
             since the last snapshot" — only Strong-tier-or-Verified \
             suggestions added after this snapshot (and lacking a \
-            recorded decision) earn a drift warning. Filter is \
+            recorded decision) earn a drift warning. A rule reaches \
+            those tiers only by passing its check, so run \
+            `verify-interaction --all` first: a rule that wasn't \
+            checked since its file last changed is left out. The \
+            file is replaced, so name every target in one run. \
+            Filter is \
             symmetric with InteractionDriftDetector + \
             InteractionInvariantBridge — Possible / Likely / \
             Suppressed are deliberately excluded so baseline + drift \

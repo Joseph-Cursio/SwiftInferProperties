@@ -367,7 +367,7 @@ swift run swift-infer convert-counterexample \
     --counterexample 'Document(text: "")'
 ```
 
-This writes `Tests/Generated/SwiftInfer/round-trip/encode_decode_regression_<hash>.swift` (`convert-counterexample` still writes to the package-root path, and stamps a NOT COMPILED WHERE IT SITS banner into the file; only `discover --interactive` resolves a test target so far) — a self-contained `@Test` function that runs exactly one trial against the counterexample input, with the seed pinned so re-runs are byte-stable.
+This writes `Tests/Generated/SwiftInfer/round-trip/encode_regression_<hash>.swift` (`convert-counterexample` still writes to the package-root path, and stamps a NOT COMPILED WHERE IT SITS banner into the file; only `discover --interactive` resolves a test target so far) — a self-contained `@Test` function that checks the rule for the counterexample input and nothing else. See [Counterexample regression tests](#counterexample-regression-tests) for what it looks like.
 
 The `<hash>` is the first 8 characters of `SHA256(counterexample-source)`, so re-running the same conversion is idempotent. Two different counterexamples for the same callee land in two different files.
 
@@ -380,7 +380,10 @@ The required flags vary by template:
 | `commutativity` / `associativity` | `--callee`, `--type`, `--counterexample` |
 | `identity-element` | `--callee`, `--type`, `--counterexample`, `--identity-element` |
 | `invariant-preservation` | `--callee`, `--type`, `--counterexample`, `--invariant-keypath` |
-| `count-invariance` / `reduce-equivalence` | `--callee`, `--type`, `--counterexample`, `--reduce-element-type`, `--seed-source` |
+| `count-invariance` | `--callee`, `--type`, `--counterexample`, `--reduce-element-type` |
+| `reduce-equivalence` | `--callee`, `--type`, `--counterexample`, `--reduce-element-type`, `--seed-source` |
+
+For `monotonicity`, `commutativity` and `associativity`, the counterexample is a pair or a triple, and `--type` is the type of one of its values: `--type String --counterexample '("a", "b")'`.
 
 For exhaustive flag tables and template→flags coverage, see [reference.md → convert-counterexample](reference.md#convert-counterexample).
 
@@ -538,13 +541,12 @@ The generated stub is a starting point, not a contract. You can edit it freely �
 
 ### Counterexample regression tests
 
-Files written by `convert-counterexample` have the same shape but `trials: 1` and an explicit value rather than a generator:
+Files written by `convert-counterexample` are simpler. There is one value, the counterexample, so there is no generator, seed or number of trials:
 
 ```swift
-@Test func encode_decode_roundTrip_regression_a1b2c3d4() async {
-    ...
-    sample: { _ in Document(text: "") },  // pinned counterexample
-    property: { value in decode(encode(value)) == value }
+@Test func encode_decode_roundTrip_regression_a1b2c3d4() {
+    let value: Document = Document(text: "")
+    #expect(decode(encode(value)) == value)
 }
 ```
 

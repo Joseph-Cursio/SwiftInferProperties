@@ -41,8 +41,14 @@ extension SwiftInferCommand.DiscoverInteraction {
             updateBaseline: updateBaseline,
             diagnostics: diagnostics
         )
+        let graded = gradedByVerifyEvidence(
+            suggestions,
+            workingDirectory: workingDirectory,
+            diagnostics: diagnostics
+        )
         try dispatchSideOrchestrator(
             suggestions: suggestions,
+            graded: graded,
             inputs: SideOrchestratorInputs(
                 effectiveFlags: effectiveFlags,
                 workingDirectory: workingDirectory,
@@ -53,11 +59,6 @@ extension SwiftInferCommand.DiscoverInteraction {
                 dryRun: dryRun,
                 firstSeenAt: firstSeenAt
             )
-        )
-        let graded = gradedByVerifyEvidence(
-            suggestions,
-            workingDirectory: workingDirectory,
-            diagnostics: diagnostics
         )
         let rendered = InteractionSuggestionRenderer.render(
             graded,

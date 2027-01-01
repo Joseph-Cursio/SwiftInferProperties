@@ -176,6 +176,10 @@ public extension SwiftInferCommand {
             let survey = try resolveSurvey()
 
             if surface == "interaction" {
+                // Only for its error when there is no such target (#881). The survey itself finds no
+                // folder then, and says that the target has nothing to verify. It looks only in
+                // `Sources/<target>`, so it still says that of a target the manifest puts elsewhere.
+                _ = try TargetDirectory.resolve(survey.target, relativeTo: survey.directory)
                 guard let corpusModule else {
                     throw VerifyError.invalidArguments(
                         reason: "--surface interaction requires --corpus-module "
@@ -236,24 +240,29 @@ public extension SwiftInferCommand {
             return tiers
         }
 
+        /// The directory to scan for `target`, or the error that `discover` and `index` end with too
+        /// when there is none (#881).
+        ///
+        /// `Sources/<target>` is SwiftPM's DEFAULT, not a rule. GRDB declares `path: "GRDB"` and was
+        /// unreachable entirely, so the manifest is asked first. `TargetDirectory.resolve` asks it
+        /// last, and `Sources/<target>` can be the folder of another target.
+        static func scanDirectory(target: String, packageRoot: URL) throws -> URL {
+            let declared = TargetIsolation.sourceDirectory(packageRoot: packageRoot, targetName: target)
+            if TargetDirectory.isDirectory(declared) { return declared }
+            return try TargetDirectory.resolve(target, relativeTo: packageRoot)
+        }
+
         private func runAlgebraic(survey: ResolvedSurvey) throws {
             let workingDirectory = survey.directory
             let surveyTarget = survey.target
+            let packageRoot = SwiftInferCommand.Verify
+                .findPackageRoot(startingFrom: workingDirectory) ?? workingDirectory
 
             // 1. Index WITH Possible — the whole point is to test the
             //    low-confidence picks the default view hides.
-            // `Sources/<target>` is SwiftPM's DEFAULT, not a rule. GRDB declares
-            // `path: "GRDB"` and was unreachable entirely — see
-            // `TargetIsolation.sourceDirectory`, which falls back to exactly this path
-            // whenever the manifest cannot answer.
-            let scanDirectory = TargetIsolation.sourceDirectory(
-                packageRoot: SwiftInferCommand.Verify
-                    .findPackageRoot(startingFrom: workingDirectory) ?? workingDirectory,
-                targetName: surveyTarget
-            )
-            _ = try SwiftInferCommand.Index.performIndex(
+            let pass = try SwiftInferCommand.Index.runPass(
                 IndexInputs(
-                    scanDirectory: scanDirectory,
+                    scanDirectory: try Self.scanDirectory(target: surveyTarget, packageRoot: packageRoot),
                     includePossible: true,
                     explicitVocabularyPath: nil,
                     explicitConfigPath: nil,
@@ -281,6 +290,7 @@ public extension SwiftInferCommand {
                 workingDirectory: workingDirectory,
                 maxParallel: maxParallel,
                 templateFilter: template,
+                scope: SurveyScope(target: surveyTarget, found: pass.found, packageRoot: packageRoot),
                 corpusModuleName: corpusModule,
                 quiet: true
             )

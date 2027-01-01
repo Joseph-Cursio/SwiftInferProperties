@@ -110,6 +110,21 @@ struct LiftedTestEmitterRegressionTests {
         #expect(source.contains("union(IntSet.empty, value) == value"))
     }
 
+    /// Only a bare name is a member of the type. Anything else is the expression the reference says
+    /// it is, so `IntSet.empty`, the help's own example, doesn't become `IntSet.IntSet.empty`.
+    @Test(arguments: [
+        ("IntSet.empty", "IntSet.empty"), ("0", "0"), ("-1", "-1"), ("\"\"", "\"\""), ("[]", "[]"),
+        (".zero", ".zero"), ("IntSet()", "IntSet()"), ("nil", "nil"), ("true", "true"), ("false", "false"),
+        ("empty", "IntSet.empty"), ("_empty2", "IntSet._empty2"), ("`default`", "IntSet.`default`"),
+    ])
+    func identityElementIsWrittenAsGivenUnlessItIsABareName(given: String, written: String) {
+        let source = LiftedTestEmitter.identityElementRegression(
+            funcName: "union", typeName: "IntSet", identityName: given, inputSource: "IntSet([1])"
+        )
+        #expect(source.contains("#expect(union(value, \(written)) == value && union(\(written), value) == value)"))
+        #expect(source.contains(#/@Test func union_hasIdentity_(\w+_)?regression_[0-9A-F]{8}\(\)/#))
+    }
+
     @Test
     func inversePairRegressionEmitsByteStableStub() {
         let source = LiftedTestEmitter.inversePairRegression(

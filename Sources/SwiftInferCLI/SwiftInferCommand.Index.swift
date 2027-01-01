@@ -179,6 +179,12 @@ public extension SwiftInferCommand {
             _ inputs: IndexInputs,
             diagnostics: any DiagnosticOutput
         ) throws -> (index: IndexStore.Index, summary: String) {
+            let pass = try runPass(inputs, diagnostics: diagnostics)
+            return (pass.index, pass.summary)
+        }
+
+        /// `performIndex`, for a caller that also needs the rows this pass found.
+        static func runPass(_ inputs: IndexInputs, diagnostics: any DiagnosticOutput) throws -> IndexPass {
             let pipeline = try Discover.collectVisibleSuggestions(
                 directory: inputs.scanDirectory,
                 diagnostics: diagnostics,
@@ -236,7 +242,7 @@ public extension SwiftInferCommand {
                 ),
                 dryRun: inputs.dryRun
             )
-            return (merged.index, summary)
+            return IndexPass(index: merged.index, summary: summary, found: algebraic.freshEntries)
         }
 
         // MARK: - V1.43 cleanup helpers — split out of `run()` to

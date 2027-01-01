@@ -3,8 +3,8 @@ import SwiftInferCore
 // Corroborate-only docstring signal for monotonicity. Monotonicity is
 // Possible-tier by default (§5.2); a docstring that asserts it ("monotone",
 // "order-preserving", "non-decreasing", …) earns +15 and lifts a documented
-// shape-match to Likely — the prose analog of the @CheckProperty(.monotonic)
-// escalation. Negation-gated; the ordered-codomain shape still gates.
+// shape-match to Likely, which is what the template's caveat advises.
+// Negation-gated; the ordered-codomain shape still gates.
 extension MonotonicityTemplate {
 
     static func docstringCorroborationSignal(for summary: FunctionSummary) -> Signal? {

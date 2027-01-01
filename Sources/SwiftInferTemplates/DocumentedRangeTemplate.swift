@@ -29,6 +29,7 @@ import SwiftInferCore
 /// The bounds are read from the shapes doc comments use — `(0.0 to 1.0)`, `0...1`, `[0, 1]`,
 /// `between 0 and 100`, `from 0 to 100` — and only when exactly one range is stated, with the
 /// lower bound below the upper. A half-open `0..<1` states a different law and is not read.
+/// Nor is a range given for an argument, or one that its own sentence denies (#850).
 public enum DocumentedRangeTemplate {
 
     /// The name this template's suggestions carry: `documented-range`.
@@ -85,25 +86,47 @@ public enum DocumentedRangeTemplate {
         #"\bfrom\s+"# + number + #"\s+(?:to|through)\s+"# + number,
     ]
 
-    /// The one range `doc` states, or `nil` for none or several.
+    /// The one range `doc` states for the result, or `nil` for none or several.
+    ///
+    /// When an argument has a different range, one in the prose may be another argument's: "Maps a
+    /// progress of 0...1 to a width." beside `- Parameter scale: from 1 to 300`. Then only `- Returns:`
+    /// says which is the result's.
     public static func statedRange(in doc: String) -> DocumentedRange? {
-        guard !doc.contains("..<") else { return nil }
-        var found: Set<[Double]> = []
-        var first: DocumentedRange?
-        for shape in shapes {
-            guard let regex = try? NSRegularExpression(pattern: shape) else { continue }
-            let range = NSRange(doc.startIndex..., in: doc)
-            for match in regex.matches(in: doc, range: range) {
-                guard let lowRange = Range(match.range(at: 1), in: doc),
-                      let highRange = Range(match.range(at: 2), in: doc) else { continue }
-                let lower = String(doc[lowRange])
-                let upper = String(doc[highRange])
-                guard let low = Double(lower), let high = Double(upper), low < high else { continue }
-                found.insert([low, high])
-                if first == nil { first = DocumentedRange(lower: lower, upper: upper) }
+        let prose = withoutArgumentItems(doc)
+        guard !prose.contains("..<"), let stated = onlyRange(in: ranges(in: prose)) else { return nil }
+        let ofArguments = Set(ranges(in: argumentItems(of: doc)).map(\.bounds))
+        guard ofArguments.isSubset(of: [stated.bounds]) else {
+            return onlyRange(in: ranges(in: returnsItem(of: prose)))?.range
+        }
+        return stated.range
+    }
+
+    /// A range as the comment writes it, with its bounds as numbers.
+    private struct StatedRange {
+        let range: DocumentedRange
+        let bounds: [Double]
+    }
+
+    private static func onlyRange(in stated: [StatedRange]) -> StatedRange? {
+        Set(stated.map(\.bounds)).count == 1 ? stated.first : nil
+    }
+
+    /// The ranges `prose` states and doesn't deny.
+    private static func ranges(in prose: String) -> [StatedRange] {
+        shapes.flatMap { shape -> [StatedRange] in
+            guard let regex = try? NSRegularExpression(pattern: shape, options: .caseInsensitive) else { return [] }
+            return regex.matches(in: prose, range: NSRange(prose.startIndex..., in: prose)).compactMap { match in
+                guard let statedAt = Range(match.range, in: prose),
+                      let lowRange = Range(match.range(at: 1), in: prose),
+                      let highRange = Range(match.range(at: 2), in: prose),
+                      let low = Double(prose[lowRange]), let high = Double(prose[highRange]), low < high,
+                      !isDenied(statedAt, in: prose) else { return nil }
+                return StatedRange(
+                    range: DocumentedRange(lower: String(prose[lowRange]), upper: String(prose[highRange])),
+                    bounds: [low, high]
+                )
             }
         }
-        return found.count == 1 ? first : nil
     }
 
     static func signals(for summary: FunctionSummary) -> [Signal] {

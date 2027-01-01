@@ -108,8 +108,9 @@ public extension SwiftInferCommand {
         @Option(
             name: .long,
             help: """
-            16-char uppercase hex identity hash of the BridgeSuggestion. \
-            Find via `discover-interaction --interactive-bridges`.
+            16-char uppercase hex identity hash of the BridgeSuggestion, \
+            with or without the `0x` it is printed with. Find via \
+            `discover-interaction --interactive-bridges`.
             """
         )
         public var identity: String
@@ -209,11 +210,11 @@ public extension SwiftInferCommand {
             now: Date = Date()
         ) throws {
             let parsedDecision = try parseDecision(request.decisionRaw)
-            let normalizedHash = request.identity.uppercased()
+            let normalizedHash = VerifyEvidenceRecorder.normalizedIdentityHash(request.identity)
             guard let matched = bridges.first(where: {
                 $0.identity.normalized == normalizedHash
             }) else {
-                throw AcceptBridgeError.unknownBridgeIdentity(hash: request.identity)
+                throw AcceptBridgeError.unknownBridgeIdentity(hash: normalizedHash)
             }
             let invariantsToRecord = try resolveScope(
                 bridge: matched,

@@ -43,11 +43,8 @@ Feature: Starting the code that makes up values of a type
       And it says "scaffold: no partially-derivable types — nothing to write."
       And it changes no file
 
-    # Values of Money can't be made up, and `scaffold-kit-suites` says to write a `gen()` for it. Someone who then runs
-    # `scaffold` to get a start is told the same as if every type were fine. Should it name the types it can't help with?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/888
-    @undecided
-    Scenario: A type it can't help with at all isn't mentioned
+    # Its only way to be made can fail, so there is nothing to start from. `scaffold-kit-suites` gives the same reason.
+    Scenario: A type it can't help with at all is named, with the reason
       Given the Swift file:
         """swift
         public struct Money: Equatable {
@@ -60,9 +57,26 @@ Feature: Starting the code that makes up values of a type
         """
       When I run "swift-infer scaffold --target Demo"
       Then it exits with 0
-      And it says "scaffold: no partially-derivable types — nothing to write."
-      And it doesn't say "Money"
+      And it says:
+        """
+        scaffold: wrote nothing.
+        scaffold: 1 type(s) need a gen() written by hand, as there is nothing to start one from:
+          Cannot derive a generator for `Money`: the type's user `init(...)` declarations don't support derivation
+        """
+      And it doesn't say "no partially-derivable types"
       And it changes no file
+
+    # An enum that only groups functions has no values, so nobody needs to write anything for it.
+    Scenario: An enum without cases isn't named
+      Given the Swift file:
+        """swift
+        public enum Slug {
+            public static func normalize(_ text: String) -> String { text.lowercased() }
+        }
+        """
+      When I run "swift-infer scaffold --target Demo"
+      Then it says "scaffold: no partially-derivable types — nothing to write."
+      And it doesn't say "Slug"
 
   Rule: The file is written afresh each time
 

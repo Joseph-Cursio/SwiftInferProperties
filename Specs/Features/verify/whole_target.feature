@@ -123,9 +123,6 @@ Feature: Finding out which of a target's suggested rules the code keeps
           · 1 — add `static func gen() -> Generator<T, some SendableSequenceType>` for that carrier
         """
 
-    # Today the first line says "1 pick(s) tested", and the list below it "NOT tested".
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/881
-    @wip
     Scenario: The first line doesn't count a suggestion that couldn't be tested
       Given the Swift file:
         """swift
@@ -144,10 +141,7 @@ Feature: Finding out which of a target's suggested rules the code keeps
 
   Rule: Only the target that was asked for is tested
 
-    # `--target` is the one "to index + verify". Today every suggestion in the index is tested, so Demo's is there too,
-    # and nothing in a row says which target it is from.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/881
-    @wip
+    # The index keeps what every target was found to have, and the first command puts Demo's in it.
     Scenario: The suggestions of a target that was looked at before are left out
       Given the file "Package.swift":
         """swift
@@ -182,10 +176,7 @@ Feature: Finding out which of a target's suggested rules the code keeps
       Then it says "unsupported-carrier: Receipt"
       And it doesn't say "unsupported-carrier: Session"
 
-    # `discover` ends with 64 for the same slip, and lists the targets there are. Today this ends with 0 and says that
-    # the folder Sources/Demmo exists but has no Swift files in it, which isn't so.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/881
-    @wip
+    # As `discover` does for the same slip.
     Scenario: A target that isn't there is an error
       Given the Swift file:
         """swift
@@ -194,5 +185,8 @@ Feature: Finding out which of a target's suggested rules the code keeps
         }
         """
       When I run "swift-infer prove-then-show --target Demmo"
+      Then it exits with 64
+      And it says "Available target(s): Demo."
+      When I run "swift-infer prove-then-show --target Demmo --surface interaction --corpus-module Demo"
       Then it exits with 64
       And it says "Available target(s): Demo."

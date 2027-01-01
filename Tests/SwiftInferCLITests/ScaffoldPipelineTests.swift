@@ -68,6 +68,76 @@ struct ScaffoldPipelineTests {
             diagnostics: SilentDiagnostics()
         )
         #expect(outcome.fileText == nil)
+        #expect(outcome.unscaffoldable.isEmpty)
+    }
+
+    /// `Money` can only be built by an initializer that may fail, so there is no stub to start. It is
+    /// named, beside the stub `Doc` gets. The others need nothing written: `Slug` has no values, and
+    /// `String` is another module's type.
+    @Test func aTypeWithNothingToStartFromIsNamedWithItsReason() throws {
+        let dir = try makeFixtureDir([
+            "Models.swift": """
+                struct Doc: Equatable { let widget: Widget }
+                struct Money: Equatable {
+                    let cents: Int
+                    init?(cents: Int) { guard cents >= 0 else { return nil }; self.cents = cents }
+                }
+                enum Slug { static func tidy(_ text: String) -> String { text } }
+                extension String: Labelled {}
+                """,
+        ])
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+
+        let outcome = try SwiftInferCommand.Scaffold.scaffold(
+            directory: URL(fileURLWithPath: dir),
+            diagnostics: SilentDiagnostics()
+        )
+        #expect(outcome.scaffoldedTypeNames == ["Doc"])
+        #expect(outcome.unscaffoldable.map(\.typeName) == ["Money"])
+        let reason = try #require(outcome.unscaffoldable.last?.reason)
+        #expect(reason.hasPrefix("Cannot derive a generator for `Money`: the type's user `init(...)` declarations"))
+    }
+
+    /// The kit can't build `Cents`, as its initializer traps, nor `Bill`, which holds one. The tests show
+    /// how, so both get a whole `gen()`. `Hidden` can't be named by a test, and nothing checks `Store`.
+    @Test func aTypeTheTestsBuildGetsAWholeGenerator() throws {
+        let sources = try makeFixtureDir([
+            "Models.swift": """
+                struct Cents: Equatable {
+                    let value: Int
+                    init(value: Int) { precondition(value >= 0); self.value = value }
+                }
+                struct Bill: Equatable { let cents: Cents }
+                private struct Hidden: Equatable {
+                    let value: Int
+                    init?(value: Int) { guard value >= 0 else { return nil }; self.value = value }
+                }
+                actor Store { var count = 0 }
+                """,
+        ])
+        let tests = try makeFixtureDir([
+            "CentsTests.swift": """
+                import Testing
+                struct CentsTests {
+                    @Test func one() { _ = Cents(value: 1) }
+                    @Test func two() { _ = Cents(value: 2) }
+                    @Test func three() { _ = Cents(value: 3) }
+                }
+                """,
+        ])
+        defer { [sources, tests].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+
+        let outcome = try SwiftInferCommand.Scaffold.scaffold(
+            directory: URL(fileURLWithPath: sources),
+            testDirectory: URL(fileURLWithPath: tests),
+            diagnostics: SilentDiagnostics()
+        )
+        #expect(outcome.scaffoldedTypeNames == ["Bill", "Cents"])
+        #expect(outcome.unscaffoldable.isEmpty, "\(outcome.unscaffoldable)")
+        let text = try #require(outcome.fileText)
+        #expect(text.contains("static func gen() -> Generator<Cents, some SendableSequenceType> {"))
+        #expect(text.contains("Bill(cents: $0)"))
+        #expect(!text.contains("<#Generator"))
     }
 
     // MARK: - Increment C: user-init structs + payload enums scaffold

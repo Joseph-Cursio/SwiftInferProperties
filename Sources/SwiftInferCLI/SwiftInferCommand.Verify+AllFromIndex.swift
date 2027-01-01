@@ -4,7 +4,8 @@ import SwiftInferCore
 /// V1.50.B — survey driver for `swift-infer verify --all-from-index`.
 ///
 /// Loads the SemanticIndex (default path or via `--index-path`),
-/// iterates every entry (optionally filtered by `--template`), runs
+/// iterates every entry (optionally filtered by `--template`, and for
+/// `prove-then-show` by target), runs
 /// the verify pipeline per-entry, and emits a per-line JSON record
 /// to stdout. Parallelism is bounded by `--max-parallel` via a
 /// `TaskGroup`-based concurrency scheduler.
@@ -23,7 +24,8 @@ extension SwiftInferCommand.Verify {
     /// including `architecturalCoveragePending` — which is NOT recoverable
     /// from the persisted evidence, where it collapses to `measuredError`).
     /// `quiet` suppresses the JSON stream for callers that render their own
-    /// summary (`prove-then-show`).
+    /// summary (`prove-then-show`). `scope` leaves out the rows of targets that
+    /// the caller wasn't asked about; `nil` verifies the whole index.
     @discardableResult
     static func runAllFromIndex(
         indexPathOverride: String?,
@@ -31,6 +33,7 @@ extension SwiftInferCommand.Verify {
         workingDirectory: URL,
         maxParallel: Int,
         templateFilter: String?,
+        scope: SurveyScope? = nil,
         persistEvidence: Bool = true,
         scanDependencies: Bool = false,
         corpusModuleName: String? = nil,
@@ -44,7 +47,7 @@ extension SwiftInferCommand.Verify {
             packageRoot: packageRoot,
             scanDependencies: scanDependencies
         )
-        let entries = filtered(entries: index.entries, templateFilter: templateFilter)
+        let entries = filtered(entries: index.entries, templateFilter: templateFilter, scope: scope)
         if entries.isEmpty {
             FileHandle.standardError.write(
                 Data("warning: --all-from-index found 0 entries to verify\n".utf8)
@@ -125,11 +128,14 @@ extension SwiftInferCommand.Verify {
         return resolved.index
     }
 
-    private static func filtered(
+    static func filtered(
         entries: [SemanticIndexEntry],
-        templateFilter: String?
+        templateFilter: String?,
+        scope: SurveyScope?
     ) -> [SemanticIndexEntry] {
-        IndexStore.surveyOrder(entries.filter { templateFilter == nil || $0.templateName == templateFilter })
+        IndexStore.surveyOrder(entries.filter {
+            (templateFilter == nil || $0.templateName == templateFilter) && scope?.covers($0) != false
+        })
     }
 
     /// Bounded-parallel survey loop. Uses a `TaskGroup` with a

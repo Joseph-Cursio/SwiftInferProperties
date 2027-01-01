@@ -160,7 +160,9 @@ public extension LiftedTestEmitter {
 
     /// Regression-stub for identity-element. The user supplies a
     /// single value `T`; body asserts both
-    /// `f(value, T.identity) == value` and `f(T.identity, value) == value`.
+    /// `f(value, identity) == value` and `f(identity, value) == value`.
+    /// `identityName` is written as it is given, except that a bare name such
+    /// as `empty` is a member of `T`, and is written `T.empty`.
     static func identityElementRegression(
         funcName: String,
         typeName: String,
@@ -169,15 +171,21 @@ public extension LiftedTestEmitter {
     ) -> String {
         let testFunctionName = "\(funcName)_hasIdentity_\(identityName)_regression_"
             + regressionFileHash(for: inputSource)
+        let identity = isBareName(identityName) ? "\(typeName).\(identityName)" : identityName
         return makeRegressionTestStub(
             testFunctionName: testFunctionName,
             inputBinding: "value",
             inputType: typeName,
             inputSource: inputSource,
             propertyExpression:
-                "\(funcName)(value, \(typeName).\(identityName)) == value"
-                + " && \(funcName)(\(typeName).\(identityName), value) == value"
+                "\(funcName)(value, \(identity)) == value"
+                + " && \(funcName)(\(identity), value) == value"
         )
+    }
+
+    /// Whether `source` is one name, as `empty` is, and not a literal or a longer expression.
+    private static func isBareName(_ source: String) -> Bool {
+        source.wholeMatch(of: /`?[\p{L}_][\p{L}\p{N}_]*`?/) != nil && !["true", "false", "nil"].contains(source)
     }
 
     /// Regression-stub for inverse-pair. Same shape as round-trip.

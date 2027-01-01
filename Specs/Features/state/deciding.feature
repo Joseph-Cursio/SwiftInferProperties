@@ -35,10 +35,6 @@ Feature: Deciding on the rules suggested about an app's state
         | rule        | decision |
         | idempotence | rejected |
 
-    # The identity is printed as `0x458CE3CB615CCD5D`. Today, copied like that, it is refused: "no current suggestion
-    # matches identity 0x0x458CE3CB615CCD5D. Re-run discover-interaction to see the current set."
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/869
-    @wip
     Scenario: The identity can be given just as it is printed
       Given the Swift file:
         """swift

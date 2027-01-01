@@ -48,17 +48,17 @@ enum BuiltTool {
         try Data(input.utf8).write(to: typed)
         try Data().write(to: output)
         try Data().write(to: errors)
+        let temporary = logs.appendingPathComponent("temporary")
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
 
         let before = try package.files()
         let process = Process()
         process.executableURL = try url()
         process.arguments = arguments
         process.currentDirectoryURL = package.root
-        // A folder of its own for SwiftPM's lock files too: all runs of the tool read manifests with one scratch
-        // folder, so with one lock they would wait for each other. See
-        // https://github.com/Joseph-Cursio/SwiftInferProperties/issues/744.
+        // A folder of its own, so that what it leaves behind can be told from what others do.
         var environment = ProcessInfo.processInfo.environment
-        environment["TMPDIR"] = logs.path
+        environment["TMPDIR"] = temporary.path
         // `swift test` sets this when it doesn't print to a terminal. A user's shell seldom has it, and it changes the
         // messages of the builds that `verify` starts.
         environment["NO_COLOR"] = nil
@@ -80,7 +80,8 @@ enum BuiltTool {
             output: package.withoutRoot(try String(contentsOf: output, encoding: .utf8)),
             errors: said,
             before: before,
-            after: try package.files()
+            after: try package.files(),
+            temporaryFiles: try FileManager.default.contentsOfDirectory(atPath: temporary.path).sorted()
         )
     }
 }

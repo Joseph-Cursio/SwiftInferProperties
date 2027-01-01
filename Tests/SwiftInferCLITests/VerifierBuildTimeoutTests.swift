@@ -154,6 +154,7 @@ struct VerifierBuildTimeoutTests {
         #expect(output.exitCode == 3)
         #expect(output.stdout.hasPrefix("build --package-path"))
         #expect(output.stdout.contains("--product Law"))
+        #expect(output.stdout.contains("--no-color-diagnostics"), "Swift 6.4 colours what it prints to a pipe (#878)")
     }
 
     /// A cold build compiles swift-syntax, which takes minutes, so the run's limit is too short for it.

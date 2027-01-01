@@ -259,7 +259,9 @@ The scope's W row, unchanged:
   parallel runs passed with the census's true-side note. #665 §9's normalisation now also drops that one line.
 - **A known limitation, recorded and not fixed:** the helper's `#if compiler(>=6.3)` reads the compiler, not the
   Testing library linked. So a test target that builds the swift-testing package below 6.3 from source cannot compile
-  the predicate files. #665 §7 fixes the W form as this helper and is not amendable.
+  the predicate files. #665 §7 fixes the W form as this helper and is not amendable. **Fixed since (#763):** for a
+  package whose `Package.resolved` pins swift-testing below 6.3, accept writes the helper with its `withKnownIssue`
+  line alone. Every other package's file keeps the W form to the byte.
 - **Checked end to end on the V1 toy:**
   - all 20 stubs built under `-warnings-as-errors`;
   - each of the 20 equals `main`'s after #665 §9's normalisation (`normalised_predicate`), as do SwiftAssist's 225

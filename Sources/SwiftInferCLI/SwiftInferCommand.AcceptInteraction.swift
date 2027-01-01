@@ -85,7 +85,8 @@ public extension SwiftInferCommand {
             name: .long,
             help: """
             16-char uppercase hex identity hash of the suggestion to \
-            record a decision against. Find this via `discover-interaction`.
+            record a decision against, with or without the `0x` it is \
+            printed with. Find this via `discover-interaction`.
             """
         )
         public var identity: String
@@ -149,11 +150,11 @@ public extension SwiftInferCommand {
                 target: target,
                 workingDirectory: workingDirectory
             )
-            let normalizedHash = request.identity.uppercased()
+            let normalizedHash = VerifyEvidenceRecorder.normalizedIdentityHash(request.identity)
             guard let matched = suggestions.first(where: {
                 $0.identity.normalized == normalizedHash
             }) else {
-                throw AcceptInteractionError.unknownIdentity(hash: request.identity)
+                throw AcceptInteractionError.unknownIdentity(hash: normalizedHash)
             }
             let decisionsResult = InteractionDecisionsLoader.load(
                 startingFrom: directory,

@@ -39,11 +39,12 @@ import SwiftInferCore
 /// 6.3, Swift Testing has no warning severity, so the note is recorded inside `withKnownIssue`,
 /// which reports it without failing the test.
 ///
-/// ⚠ **The guard reads the compiler, not the Testing library linked.** A test target that builds the
+/// **The guard reads the compiler, not the Testing library linked.** A test target that builds the
 /// swift-testing package below 6.3 from source gets a 6.3+ compiler and an `Issue.record(_:severity:)`
-/// that is still SPI there, so every predicate file in it stops compiling. #665 §7, which is not
-/// amendable, fixes the W form as exactly this helper, so the case is recorded rather than changed.
-/// No corpus package builds swift-testing from source.
+/// that is still SPI there, so this helper doesn't compile. For a package that resolves such a version
+/// the accept path passes `testingLacksWarnings`, and the helper is the `withKnownIssue` line alone
+/// (#763). Everywhere else it is #665 §7's W form to the byte. No corpus package builds swift-testing
+/// from source.
 extension LiftedTestEmitter {
 
     /// The reach test and its `reachNote` helper, to follow a predicate's `_isTotal` inside the suite.
@@ -52,13 +53,16 @@ extension LiftedTestEmitter {
     /// (#665 N5), and the answer is read as a plain `Bool`.
     /// - Parameter subjectLabel: the parsed signature the note names, never a constructed receiver's
     ///   expression, for the reason `failureLabel` gives in the accept path.
+    /// - Parameter testingLacksWarnings: whether the package builds a swift-testing without
+    ///   `Issue.record(_:severity:)`, whatever the compiler.
     public static func reachesBothOutcomes(
         callee: CalleeReference,
         seed: SamplingSeed.Value,
         generators: [String],
         subjectLabel: String,
         inoutArguments: Set<Int> = [],
-        pairings: [Int: DrawPairing] = [:]
+        pairings: [Int: DrawPairing] = [:],
+        testingLacksWarnings: Bool = false
     ) -> String {
         let lawTest = "\(callee.identifierName)_isTotal"
         let call = TotalityCall(
@@ -98,14 +102,23 @@ extension LiftedTestEmitter {
         }
 
         nonisolated private static func reachNote(_ text: String) {
-            #if compiler(>=6.3)
-            Issue.record("\\(text)", severity: .warning)
-            #else
-            withKnownIssue { Issue.record("\\(text)") }
-            #endif
+        \(testingLacksWarnings ? knownIssueNote : warningNote)
         }
         """
     }
+
+    /// The helper's body: a warning where Swift Testing has one, and a known issue before.
+    private static let warningNote = """
+            #if compiler(>=6.3)
+            Issue.record("\\(text)", severity: .warning)
+            #else
+        \(knownIssueNote)
+            #endif
+        """
+
+    private static let knownIssueNote = """
+            withKnownIssue { Issue.record("\\(text)") }
+        """
 
     /// The law's draws, as statements in the loop: `totalitySample`'s, one per argument, then each
     /// pairing in argument order, so every draw takes the place in the random stream it takes in

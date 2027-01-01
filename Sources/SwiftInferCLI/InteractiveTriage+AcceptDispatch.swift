@@ -26,7 +26,8 @@ extension InteractiveTriage {
     static func liftedTestStub(
         for suggestion: Suggestion,
         customGenerator: ((String) -> String?)? = nil,
-        receiverExpression: ((String) -> String?)? = nil
+        receiverExpression: ((String) -> String?)? = nil,
+        testingLacksWarnings: Bool = false
     ) -> String? {
         // M5.5 — lifted-only fast path for countInvariance + reduce-
         // Equivalence: emit what the test body actually claimed rather
@@ -47,7 +48,8 @@ extension InteractiveTriage {
         return templateStub(
             for: suggestion,
             customGenerator: customGenerator,
-            receiverExpression: receiverExpression
+            receiverExpression: receiverExpression,
+            testingLacksWarnings: testingLacksWarnings
         )
     }
 
@@ -55,7 +57,8 @@ extension InteractiveTriage {
     static func templateStub(
         for suggestion: Suggestion,
         customGenerator: ((String) -> String?)? = nil,
-        receiverExpression: ((String) -> String?)? = nil
+        receiverExpression: ((String) -> String?)? = nil,
+        testingLacksWarnings: Bool = false
     ) -> String? {
         // The role-entailed arms are consulted first and live in their own file. Keeping them out
         // of this switch is what holds it under SwiftLint's cyclomatic ceiling, and it groups the
@@ -64,7 +67,8 @@ extension InteractiveTriage {
         if let entailed = entailedTemplateStub(
             for: suggestion,
             customGenerator: customGenerator,
-            receiverExpression: receiverExpression
+            receiverExpression: receiverExpression,
+            testingLacksWarnings: testingLacksWarnings
         ) {
             return entailed
         }
