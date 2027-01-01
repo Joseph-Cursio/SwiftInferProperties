@@ -6,7 +6,7 @@ It is for a Swift developer who writes ordinary tests, with one example in each,
 
 Each feature is listed once, under the outcome it mainly serves. A *gap* is something the docs promise that no scenario shows. A *mismatch* is something they promise that isn't so. *Not met* means that the project does what its docs say, or they say nothing, and it isn't enough. Most of it was found on 29 December 2026, by following the guides, trying small packages, and running the tool on [real projects](#how-this-was-measured). Issues with a number below 830 were open already, and not all were tried again.
 
-Each suggestion has a rating: Strong, Likely or Possible, and most Possible ones are hidden. Five features have many scenarios for what should happen and doesn't yet, tagged `@wip`: the conformance that is written, what a doc comment counts for, functions that touch the world outside, checking a whole target, and checking rules about state.
+Each suggestion has a rating: Strong, Likely or Possible, and most Possible ones are hidden. Four features have many scenarios for what should happen and doesn't yet, tagged `@wip`: the conformance that is written, what a doc comment counts for, functions that touch the world outside, and checking rules about state.
 
 **Wrong docs:** the [tutorial's sample](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/895) doesn't compile. The guide presents four of the 28 commands, the reference explains [about a quarter of the rules](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/889), and most of the README's links to other files lead nowhere.
 
@@ -62,10 +62,9 @@ After these, the biggest question is whether the suggestions are worth reading. 
 - **Works:** every suggestion says why it might be wrong as well as why it is made.
 - **Mismatches:**
   - a comment that says a rule does *not* hold can [raise its score](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/849), up to Strong.
-  - a range that a comment gives for an argument is [taken for the result's](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/850).
   - a function that can throw is suggested [even if it deletes files or reads the clock](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/841), and some [calls that the reference lists](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/843) are missed in any function.
   - when a function is left out, nothing says so, though the reference says that [the reason is shown](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/845).
-  - one rule can be shown [twice, or with a reason that isn't true](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/854), and one suggestion advises [an annotation that doesn't exist](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/853).
+  - one rule can be shown [twice, or with a reason that isn't true](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/854).
 - **Not met:**
   - some of the best-known kinds of suggestion [never state their rule in words](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/892). "Idempotence" and "commutativity" are left for the reader to look up.
   - some names [give a false rule a high score](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/851): adding a number to a list, transposing in place, joining texts.
@@ -98,10 +97,10 @@ After these, the biggest question is whether the suggestions are worth reading. 
   - a function that deletes files is still suggested if it can throw, and running its test [deletes them](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/841).
   - the prompt [says too little, or the wrong thing](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/837), about what an answer will write.
   - tests for existing protocols need [a module that the documented version doesn't have](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/848), and nothing says where it comes from.
-  - two commands pass over types that the reference says they write code for, without a word: [`scaffold`](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/888) and, for `CaseIterable`, `Identifiable` and `RawRepresentable`, [`scaffold-kit-suites`](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/901).
+  - `scaffold-kit-suites` passes over `CaseIterable`, `Identifiable` and `RawRepresentable`, which the reference says it writes tests for, [without a word](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/901).
 - **Not met:** a Codable type that loses a property [passes its test with only a warning](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/897).
 - **Open question:** should an accepted suggestion that gets [no test](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/838) be recorded as accepted?
-- **Also open:** tests that lose [half their useful values](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/768), a test that needs [Swift Testing 6.3](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/763), and an enum that is [slow to compile](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/761).
+- **Also open:** tests that lose [half their useful values](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/768), and an enum that is [slow to compile](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/761).
 - **Gap:** no scenario builds an accepted test. The scenarios show its text only.
 - **Met when:** on several real packages, everything accepted compiles untouched, and `swift test` names each test. Not measured.
 
@@ -112,11 +111,10 @@ After these, the biggest question is whether the suggestions are worth reading. 
 - **Mismatches:**
   - for a pair of functions from two types it can [run a different function](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/875) from the one suggested, and say that the rule holds.
   - it [can't test anything](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/879) in a package with no library product, such as the tutorial's.
-  - a round trip through [an initializer](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/877) never compiles, and with Swift 6.4 the [compiler's message is lost](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/878).
+  - a round trip through [an initializer](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/877) never compiles.
   - an encoder and decoder kept in an enum with no cases, the usual home for them, [are skipped](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/880) by the whole-target check. The check that `verify` recommends for a build server then passes with a known bug still there.
   - a rule about a function that can throw [can't be tested](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/894) here. Of the usual ones, accepting it gives a working test only for the rule that no input crashes the function.
   - a type that is `Comparable`, or made `Equatable` in another file, [counts as having no `==`](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/890), so its Codable rule is never tested.
-  - the whole-target report [counts what it couldn't test](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/881), and can take in other targets.
 - **Not met:**
   - the values that break a rule [may never be made](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/876), and nothing says so. [Impossible values](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/758) are made too: on the real projects, three of the four rules said to fail did so on values that the program can never hold.
   - checking a function runs it thousands of times, [whatever it does to your files](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/842).
@@ -127,8 +125,6 @@ After these, the biggest question is whether the suggestions are worth reading. 
 
 - **Features:** [turning a failing value into a test](Features/counterexamples/keep_as_test.feature).
 - **Works:** `verify` writes a failing value as a test, and finds the same value on the next run. It cuts a number down to a small one, but leaves a text as it was found. The file says that nothing compiles it where it is.
-- **Mismatch:** for the rule about a neutral value, the test [doesn't compile](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/887), even for the example in `--help`.
-- **Open question:** for a rule about two values, what [`--type`](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/887) should mean.
 - **Gap:** no scenario runs a test that was kept, to show that it fails before the fix and passes after it.
 - **Met when:** someone goes from a failure to a test in their own test target, fixes the code, and sees the test pass.
 
@@ -139,7 +135,7 @@ After these, the biggest question is whether the suggestions are worth reading. 
 - **Mismatches:**
   - a property without a written type [is passed over by most rules](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/868), and the second of two reducers over one state gets none.
   - a view model on the main actor, or a reducer whose actions aren't `CaseIterable`, [can't be checked](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/873).
-  - an identity can't be [pasted as it is printed](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/869), and reducers of the same name in two modules [share one decision](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/757).
+  - reducers of the same name in two modules [share one decision](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/757).
 - **Not met:**
   - a reducer or view model that isn't public [isn't tested](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/873), though the reason is given, and neither can be tested in a package with [no library product](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/879).
   - a broken rule is reported [without the actions that broke it](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/874). Showing them won't be enough for a view model: the tool shortens the list of actions, and what is left can [break the rule for another reason](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/751).
@@ -151,12 +147,11 @@ After these, the biggest question is whether the suggestions are worth reading. 
 ## 9. As my code changes, I hear when a rule stops holding or new code could use one
 
 - **Features:** [new suggestions](Features/drift/warnings.feature), [checking accepted rules again](Features/verify/later.feature) and [new rules about state](Features/state/drift.feature).
-- **Works:** `drift` is quiet after a move, a reformatting or a decision, and warns about a new Strong suggestion. It never fails a build, as promised.
+- **Works:** `drift` is quiet after a move, a reformatting or a decision, and warns about a new Strong suggestion. `drift-interaction` warns about a new rule about state once `verify-interaction --all` has found that it holds, and needs the file with that result. Neither ever fails a build, as promised.
 - **Mismatches:**
   - in a fresh checkout, `accept-check` calls a rule [obsolete when a change plainly breaks it](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/882).
-  - `drift-interaction` [can never warn](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/870), and says that there is no drift.
   - an accepted rule about a view model [is never checked again](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/873).
-- **Not met:** all targets [share one baseline](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/891), so updating it for one makes `drift` warn about the others.
+- **Not met:** all targets [share one baseline](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/891), so updating it for one makes `drift` warn about the others. So does `drift-interaction` with its own.
 - **Open questions:** should the commands that check again [be able to fail a build](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/882), and should `drift` warn when [a Likely suggestion becomes Strong](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/818)?
 - **Met when:** a pull request that breaks an accepted rule is stopped or marked, naming the rule and a value that breaks it.
 
@@ -190,9 +185,7 @@ After these, the biggest question is whether the suggestions are worth reading. 
 
 - **Features:** none of its own. The scenarios on [the list](Features/discover/list.feature) show that looking changes nothing, and others that a dry run writes nothing.
 - **Works:** source files and tests were unchanged, byte for byte, after `discover`, `verify`, a whole-target check and `accept-check`. No command sends code anywhere: that comes from reading the source, and unit tests hold it for `discover`. Checking rules downloads the packages that it builds with.
-- **Not met:**
-  - each rule checked with `verify` leaves [some 350 MB in the project](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/883), which the usual `.gitignore` doesn't cover, so `git add -A` takes it.
-  - runs at the same time [wait for each other](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/744) while each reads its Package.swift, in different projects too.
+- **Not met:** each rule checked with `verify` leaves [some 350 MB in the project](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/883), which the usual `.gitignore` doesn't cover, so `git add -A` takes it.
 - **Mismatch:** `docc`, `scaffold`, `scaffold-kit-suites` and answer `b` of `discover --interactive` [write over files](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/840) that were there, without asking.
 - **Gap:** no scenario shows what is left behind, or how to stop using the tool.
 - **Met when:** after a day of use, `git status` shows only files that someone asked for.
