@@ -54,6 +54,11 @@ public enum VerifyEvidenceStore {
         try Store.write(log, to: path)
     }
 
+    /// Writes what `change` makes of the log at `path`. Throws, and leaves the file alone, if it can't be read.
+    static func update(at path: URL, _ change: (VerifyEvidenceLog) -> VerifyEvidenceLog) throws {
+        try Store.update(at: path, change)
+    }
+
     /// The verify-evidence log's path under `packageRoot`.
     public static func defaultPath(for packageRoot: URL) -> URL {
         Store.defaultPath(for: packageRoot)

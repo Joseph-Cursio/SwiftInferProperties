@@ -75,7 +75,7 @@ public enum KitEvidenceStore {
             return KitEvidenceLog()
         }
         do {
-            return try JSONDecoder().decode(KitEvidenceLog.self, from: Data(contentsOf: url))
+            return try read(at: url)
         } catch {
             diagnostic(
                 "warning: kit evidence exists at \(url.path) but could not be read — "
@@ -84,6 +84,21 @@ public enum KitEvidenceStore {
                     + "Coverage claims derived from it are unreliable until this is fixed."
             )
             return KitEvidenceLog()
+        }
+    }
+
+    private static func read(at url: URL) throws -> KitEvidenceLog {
+        try JSONDecoder().decode(KitEvidenceLog.self, from: Data(contentsOf: url))
+    }
+
+    /// The log at `url` to add to, or an empty one if there is no file. One that is there and can't be
+    /// read throws: read as empty and written back, it would lose every other type's results.
+    private static func logToExtend(at url: URL) throws -> KitEvidenceLog {
+        guard FileManager.default.fileExists(atPath: url.path) else { return KitEvidenceLog() }
+        do {
+            return try read(at: url)
+        } catch {
+            throw UnreadableFileError(problem: "could not read kit evidence at \(url.path): \(error)")
         }
     }
 
@@ -137,8 +152,8 @@ public enum KitEvidenceStore {
             if lockUnsupported.contains(errno) { break }
             guard errno == EINTR else { throw lockFailure(directory) }
         }
-        // `decode`, not `load`, which walks up and can find another package's log.
-        try write(decode(at: url).merging(outcomes), to: url)
+        // Not `load`, which walks up and can find another package's log.
+        try write(logToExtend(at: url).merging(outcomes), to: url)
     }
 
     private static func lockFailure(_ directory: URL) -> any Error {

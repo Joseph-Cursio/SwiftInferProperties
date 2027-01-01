@@ -175,6 +175,8 @@ The file is plain JSON; reverting a triage decision is as simple as deleting the
 - **Re-record a different decision** — change `decision` from `"rejected"` to `"skipped"` (or vice versa). Note that re-recording from `"accepted"` does *not* delete the previously written test file; that's a separate manual cleanup.
 - **Manually capture a decision made outside the tool** — append an entry. Identity hashes are 16-char uppercase hex; the `Suppress:` line in any rendered suggestion gives you the canonical form.
 
+If the file can't be read, because of an unresolved merge conflict for example, `discover --interactive` stops before its first question and leaves the file as it is. `drift` and `metrics` only warn, and go on as if nothing had been decided. A slip in a single record, such as `"reject"` for `"rejected"`, leaves the others standing: a warning names the record, which stays in the file, and its suggestion isn't asked about until you mend or delete it.
+
 Decisions are de-duplicated by `identityHash`. If you create a duplicate manually, the merge logic keeps the most recent one (per `Decisions.upserting(...)`).
 
 ### What the four `decision` values mean
@@ -190,7 +192,7 @@ Per-record `signalWeights` is what made up the score at the time of the decision
 
 ### Schema versions
 
-`schemaVersion: 2` is the current shape. Loaders accept v1 files (M6.1) and tolerate forward-compatible v2 records added by newer tool versions. If `schemaVersion` is greater than the loader knows about, you'll see a warning on stderr but the file still loads with the records the loader recognizes.
+`schemaVersion: 2` is the current shape. Loaders accept v1 files (M6.1) and tolerate forward-compatible v2 records added by newer tool versions. If `schemaVersion` is greater than the loader knows about, you'll see a warning on stderr but the file still loads with the records the loader recognizes. The others are named in a warning each, and written back as they were. A field this version doesn't know, beside `records` or inside a record it can otherwise read, is lost the next time it saves an answer.
 
 ## Suppressing a suggestion with a skip annotation
 

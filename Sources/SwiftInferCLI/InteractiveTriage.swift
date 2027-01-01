@@ -67,8 +67,10 @@ public enum InteractiveTriage {
         existingDecisions: Decisions,
         context: Context
     ) throws -> Result {
+        let unread = existingDecisions.unreadIdentities
         let pending = suggestions.filter { suggestion in
             existingDecisions.record(for: suggestion.identity.normalized) == nil
+                && !unread.contains(suggestion.identity.normalized)
         }
         if pending.isEmpty {
             context.output.write("No new suggestions to triage.")

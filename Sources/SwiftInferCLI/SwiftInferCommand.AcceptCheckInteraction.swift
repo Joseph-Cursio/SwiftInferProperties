@@ -159,20 +159,13 @@ public extension SwiftInferCommand {
                 target: target,
                 workingDirectory: workingDirectory
             )
-            let outcomesStore = InteractionPostAcceptanceOutcomesStore.load(
-                startingFrom: directory
-            )
-            for warning in outcomesStore.warnings {
-                diagnostics.writeDiagnostic("warning: \(warning)")
-            }
             let acceptedRecords = filterAccepted(
                 decisionsResult.decisions.records,
                 familyFilter: familyFilter
             )
-            let updatedLog = runChecks(
+            let checked = runChecks(
                 acceptedRecords: acceptedRecords,
                 byIdentity: byIdentity,
-                existingLog: outcomesStore.log,
                 metadata: AcceptCheckInteractionCheckMetadata(
                     target: target,
                     workingDirectory: workingDirectory,
@@ -181,11 +174,31 @@ public extension SwiftInferCommand {
                 ),
                 output: output
             )
-            let packageRoot = decisionsResult.packageRoot ?? directory
-            let outcomesPath = InteractionPostAcceptanceOutcomesStore.defaultPath(for: packageRoot)
-            try InteractionPostAcceptanceOutcomesStore.write(updatedLog, to: outcomesPath)
+            try persist(checked, packageRoot: decisionsResult.packageRoot ?? directory, diagnostics: diagnostics)
             if acceptedRecords.isEmpty {
                 output.write("No accepted interaction decisions to check.")
+            }
+        }
+
+        /// Adds the outcomes of this run to the log. One that can't be read is left alone, with a warning:
+        /// the outcomes have been printed.
+        private static func persist(
+            _ checked: InteractionPostAcceptanceOutcomeLog,
+            packageRoot: URL,
+            diagnostics: any DiagnosticOutput
+        ) throws {
+            var warnings = InteractionPostAcceptanceOutcomesStore.load(startingFrom: packageRoot).warnings
+            do {
+                try JSONArtifactStore<InteractionPostAcceptanceOutcomeLog>.update(
+                    at: InteractionPostAcceptanceOutcomesStore.defaultPath(for: packageRoot)
+                ) { log in
+                    checked.records.reduce(log) { $0.upserting($1) }
+                }
+            } catch let error as UnreadableFileError {
+                warnings = [error.description]
+            }
+            for warning in warnings {
+                diagnostics.writeDiagnostic("warning: \(warning)")
             }
         }
 
@@ -219,11 +232,10 @@ public extension SwiftInferCommand {
         private static func runChecks(
             acceptedRecords: [InteractionDecisionRecord],
             byIdentity: [String: InteractionInvariantSuggestion],
-            existingLog: InteractionPostAcceptanceOutcomeLog,
             metadata: AcceptCheckInteractionCheckMetadata,
             output: any DiscoverOutput
         ) -> InteractionPostAcceptanceOutcomeLog {
-            var log = existingLog
+            var log = InteractionPostAcceptanceOutcomeLog.empty
             for record in acceptedRecords {
                 let outcome = classify(
                     record: record,

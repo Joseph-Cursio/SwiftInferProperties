@@ -85,15 +85,28 @@ public enum InteractionBridgeInteractiveTriage {
             startingFrom: packageRoot,
             explicitPath: explicitDecisionsPath
         )
+        let path = explicitDecisionsPath
+            ?? InteractionDecisionsLoader.defaultPath(for: load.packageRoot ?? packageRoot)
+        if !inputs.dryRun {
+            try InteractionDecisionsLoader.requireReadable(at: path)
+        }
         for warning in load.warnings {
             inputs.diagnostics.writeDiagnostic("warning: \(warning)")
         }
         var decisions = load.decisions
-        for (index, bridge) in bridges.enumerated() {
-            renderBridge(bridge, position: index + 1, total: bridges.count, inputs: inputs)
+        let unread = decisions.unreadIdentities
+        // An answer can be about every rule of the bridge, so one unread record leaves out the whole of it.
+        let pending = bridges.filter { bridge in
+            !bridge.peers.flatMap(\.invariants).contains { unread.contains($0.identity.normalized) }
+        }
+        if pending.isEmpty, !bridges.isEmpty {
+            inputs.output.write("No new bridges to triage.")
+        }
+        for (index, bridge) in pending.enumerated() {
+            renderBridge(bridge, position: index + 1, total: pending.count, inputs: inputs)
             inputs.output.write(promptLine(
                 position: index + 1,
-                total: bridges.count,
+                total: pending.count,
                 peerCount: bridge.peers.count
             ))
             let choice = readChoice(
@@ -110,8 +123,6 @@ public enum InteractionBridgeInteractiveTriage {
             )
         }
         if !inputs.dryRun, decisions != load.decisions {
-            let path = explicitDecisionsPath
-                ?? InteractionDecisionsLoader.defaultPath(for: load.packageRoot ?? packageRoot)
             try InteractionDecisionsLoader.write(decisions, to: path)
         }
         return decisions

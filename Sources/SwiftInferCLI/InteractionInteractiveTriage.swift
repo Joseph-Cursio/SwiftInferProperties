@@ -66,7 +66,7 @@ public enum InteractionInteractiveTriage {
     }
 
     /// V1.98 — drive a full triage session. Loads existing decisions,
-    /// walks each suggestion through `readChoice`, upserts the new
+    /// walks each suggestion, but those whose record can't be read, through `readChoice`, upserts the new
     /// record, persists (unless `dryRun`). Returns the updated
     /// `InteractionDecisions` for testability.
     @discardableResult
@@ -80,13 +80,23 @@ public enum InteractionInteractiveTriage {
             startingFrom: packageRoot,
             explicitPath: explicitDecisionsPath
         )
+        let path = explicitDecisionsPath
+            ?? InteractionDecisionsLoader.defaultPath(for: load.packageRoot ?? packageRoot)
+        if !inputs.dryRun {
+            try InteractionDecisionsLoader.requireReadable(at: path)
+        }
         for warning in load.warnings {
             inputs.diagnostics.writeDiagnostic("warning: \(warning)")
         }
         var decisions = load.decisions
-        for (index, suggestion) in suggestions.enumerated() {
-            renderSuggestion(suggestion, position: index + 1, total: suggestions.count, inputs: inputs)
-            inputs.output.write(promptLine(position: index + 1, total: suggestions.count))
+        let unread = decisions.unreadIdentities
+        let pending = suggestions.filter { !unread.contains($0.identity.normalized) }
+        if pending.isEmpty, !suggestions.isEmpty {
+            inputs.output.write("No new suggestions to triage.")
+        }
+        for (index, suggestion) in pending.enumerated() {
+            renderSuggestion(suggestion, position: index + 1, total: pending.count, inputs: inputs)
+            inputs.output.write(promptLine(position: index + 1, total: pending.count))
             let choice = readChoice(prompt: inputs.prompt, output: inputs.output)
             guard let decision = decisionFor(choice) else {
                 // .skip — no record written; suggestion re-surfaces
@@ -106,8 +116,6 @@ public enum InteractionInteractiveTriage {
             inputs.output.write("Recorded \(decision.rawValue).")
         }
         if !inputs.dryRun, decisions != load.decisions {
-            let path = explicitDecisionsPath
-                ?? InteractionDecisionsLoader.defaultPath(for: load.packageRoot ?? packageRoot)
             try InteractionDecisionsLoader.write(decisions, to: path)
         }
         return decisions

@@ -205,8 +205,7 @@ public extension SwiftInferCommand {
             packageRoot: URL,
             now: Date = Date()
         ) -> [String] {
-            let existing = PostAcceptanceOutcomesStore.load(startingFrom: packageRoot)
-            var warnings = existing.warnings
+            var warnings = PostAcceptanceOutcomesStore.load(startingFrom: packageRoot).warnings
             let path = PostAcceptanceOutcomesStore.defaultPath(for: packageRoot)
             let persisted = PostAcceptanceOutcome(
                 identityHash: record.identityHash,
@@ -218,10 +217,9 @@ public extension SwiftInferCommand {
                 swiftInferVersion: SwiftInferCommand.configuration.version
             )
             do {
-                try PostAcceptanceOutcomesStore.write(
-                    existing.log.upserting(persisted),
-                    to: path
-                )
+                try JSONArtifactStore<PostAcceptanceOutcomeLog>.update(at: path) { $0.upserting(persisted) }
+            } catch let error as UnreadableFileError {
+                warnings = [error.description]
             } catch {
                 warnings.append(
                     "could not write post-acceptance-outcomes to \(path.path): "

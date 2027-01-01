@@ -49,6 +49,17 @@ public enum DecisionsLoader {
         try Store.write(decisions, to: path)
     }
 
+    /// Adds `records` to the decisions at `path`, each in place of an earlier one on the same suggestion.
+    /// Throws, and leaves the file alone, if it can't be read.
+    static func record(_ records: [DecisionRecord], at path: URL) throws {
+        try Store.update(at: path) { records.reduce($0) { $0.upserting($1) } }
+    }
+
+    /// Throws if there is a file at `path` that can't be read, and `record` would refuse to add to it.
+    static func requireReadable(at path: URL) throws {
+        try Store.readable(at: path)
+    }
+
     /// The decisions file's path under `packageRoot`.
     public static func defaultPath(for packageRoot: URL) -> URL {
         Store.defaultPath(for: packageRoot)

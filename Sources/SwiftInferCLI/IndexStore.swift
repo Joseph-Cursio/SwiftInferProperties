@@ -162,10 +162,14 @@ public enum IndexStore {
         public let warnings: [String]
         public let path: URL?
 
-        public init(index: Index, warnings: [String], path: URL?) {
+        /// Whether there is a file that couldn't be read, so that `index` is empty for that reason.
+        public let isUnreadable: Bool
+
+        public init(index: Index, warnings: [String], path: URL?, isUnreadable: Bool = false) {
             self.index = index
             self.warnings = warnings
             self.path = path
+            self.isUnreadable = isUnreadable
         }
     }
 
@@ -192,13 +196,15 @@ public enum IndexStore {
             return LoadResult(
                 index: .empty(at: nowTimestamp),
                 warnings: ["could not decode index at \(path.path): \(error.localizedDescription)"],
-                path: path
+                path: path,
+                isUnreadable: true
             )
         } catch {
             return LoadResult(
                 index: .empty(at: nowTimestamp),
                 warnings: ["could not read index at \(path.path): \(error.localizedDescription)"],
-                path: path
+                path: path,
+                isUnreadable: true
             )
         }
     }
