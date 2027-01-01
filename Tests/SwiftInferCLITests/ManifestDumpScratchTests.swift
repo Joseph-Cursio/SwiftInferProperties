@@ -44,4 +44,20 @@ struct ManifestDumpScratchTests {
         }
         #expect(!argv[index + 1].hasPrefix(root.path))
     }
+
+    /// Two processes on one folder wait for each other's SwiftPM, in unrelated packages too (#744).
+    @Test("the scratch folder is this process's own")
+    func scratchFolderIsPerProcess() {
+        let name = ManifestDumpCommand.scratchDirectory.lastPathComponent
+        #expect(name.hasPrefix("swift-infer-manifest-scratch-\(ProcessInfo.processInfo.processIdentifier)-"))
+    }
+
+    /// A caller that sets `TMPDIR` gets everything the run writes in there.
+    @Test("TMPDIR says where the scratch folder goes, and the system does without it")
+    func temporaryDirectoryHonoursTMPDIR() {
+        let system = FileManager.default.temporaryDirectory
+        #expect(ManifestDumpCommand.temporaryDirectory(environment: ["TMPDIR": "/work/run-1/"]).path == "/work/run-1")
+        #expect(ManifestDumpCommand.temporaryDirectory(environment: ["TMPDIR": ""]) == system)
+        #expect(ManifestDumpCommand.temporaryDirectory(environment: [:]) == system)
+    }
 }

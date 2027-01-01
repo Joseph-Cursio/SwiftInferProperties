@@ -28,6 +28,8 @@ struct CommandRun {
     /// The package's files before and after the run, by their paths.
     let before: [String: Data]
     let after: [String: Data]
+    /// What it left in the temporary folder it was given, in order.
+    let temporaryFiles: [String]
 
     /// Everything it printed.
     var said: String { output + errors }

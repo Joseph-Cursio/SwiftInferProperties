@@ -24,11 +24,32 @@ import Foundation
 /// builds none.
 enum ManifestDumpCommand {
 
-    /// One directory per process, reused: the contents are a few bytes of SwiftPM
-    /// bookkeeping, so a fresh directory per call would leak one per manifest read. Swept by
-    /// `make clean-temp` along with the rest of `$TMPDIR`.
-    static let scratchDirectory: URL = FileManager.default.temporaryDirectory
-        .appendingPathComponent("swift-infer-manifest-scratch")
+    /// One directory per process, reused by each of its manifest reads, and removed when the process
+    /// exits. SwiftPM locks the directory while it reads, so processes that shared one waited for each
+    /// other, in unrelated packages too (#744).
+    ///
+    /// The UUID makes the name one nobody else has used, so removing it can't take anything this
+    /// process didn't put there. A process that is killed leaves its directory to `make clean-temp`.
+    ///
+    /// SwiftPM also leaves an empty lock file named after the directory in `TMPDIR`, beside it. Giving
+    /// SwiftPM the directory as its `TMPDIR` would catch that too, but its manifest cache is keyed on
+    /// the variable: each run then compiled the manifest again, for half a second more, and added a
+    /// row to the user's cache.
+    static let scratchDirectory: URL = {
+        let directory = temporaryDirectory(environment: ProcessInfo.processInfo.environment)
+            .appendingPathComponent(
+                "swift-infer-manifest-scratch-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)"
+            )
+        atexit { try? FileManager.default.removeItem(at: Self.scratchDirectory) }
+        return directory
+    }()
+
+    /// `TMPDIR` where it is set, so that a caller can choose where a run puts its files. On macOS
+    /// `FileManager.temporaryDirectory` doesn't read it.
+    static func temporaryDirectory(environment: [String: String]) -> URL {
+        guard let path = environment["TMPDIR"], !path.isEmpty else { return FileManager.default.temporaryDirectory }
+        return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+    }
 
     /// `swift package dump-package`, pointed at `packageRoot`, scratching elsewhere.
     static func argv(packageRoot: URL) -> [String] {
