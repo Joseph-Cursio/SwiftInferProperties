@@ -163,6 +163,34 @@ struct DiscoverDocstringAdviceTests {
         #expect(recording.text.contains("determinism tautology"))
     }
 
+    /// SwiftInferProperties#760. The round trip only ever draws the 0 to 1439 that
+    /// `minutesSinceMidnight` returns, so it can't reach a bug below -1440. The contract and its
+    /// runnable oracle, whose draws can, have to be printed beside it.
+    @Test("a round-trip law does not hide the contract for inputs the pair never draws")
+    func roundTripLeavesTheContract() throws {
+        let fixture = """
+        struct TimeOfDay: Equatable { let hour: Int; let minute: Int }
+
+        func minutesSinceMidnight(_ time: TimeOfDay) -> Int { time.hour * 60 + time.minute }
+
+        /// Returns the time of day for any count of minutes: one outside the day always wraps around it.
+        func timeOfDay(fromMinutesSinceMidnight minutes: Int) -> TimeOfDay {
+            let wrapped = (minutes + 1440) % 1440
+            return TimeOfDay(hour: wrapped / 60, minute: wrapped % 60)
+        }
+        """
+        let directory = try writeDPFixture(name: "DocAdviceRoundTrip", contents: fixture)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recording = DPRecordingOutput()
+        try SwiftInferCommand.Discover.run(directory: directory, output: recording, includePossible: true)
+        #expect(recording.text.contains("Template: round-trip"))
+        #expect(recording.text.contains("the templates matched round-trip by shape"))
+        #expect(recording.text.contains("one outside the day always wraps around it"))
+        #expect(recording.text.contains(
+            "func timeOfDay_reference(fromMinutesSinceMidnight minutes: Int) -> TimeOfDay"
+        ))
+    }
+
     @Test("a comparator gets an ordering-key oracle — the SWO law can't say which ordering")
     func comparatorOrderingKey() throws {
         let fixture = """

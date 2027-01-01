@@ -208,6 +208,21 @@ struct DocstringAdvisorTests {
         }
     }
 
+    /// `timeOfDay(fromMinutesSinceMidnight:)`, paired with a function that returns only 0 to 1439:
+    /// the pair never tries the other inputs the docstring speaks of (SwiftInferProperties#760).
+    @Test("a round trip alone does not silence the docstring")
+    func aLoneRoundTripFallsBackToContract() {
+        let advisory = DocstringAdvisor.advisory(
+            forFunctionWith: "Any count is valid: one outside the day always wraps around it.",
+            suggestions: [suggestion(template: "round-trip")]
+        )
+        guard case let .fallbackContract(contract) = advisory else {
+            Issue.record("expected .fallbackContract, got \(String(describing: advisory))")
+            return
+        }
+        #expect(contract.redHerrings == ["round-trip"])
+    }
+
     // MARK: - Path 4: a self-contained role-entailed law already serves it
 
     @Test("a comparator gets the ordering-key reference definition — the SWO law can't say WHICH ordering")

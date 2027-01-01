@@ -2549,7 +2549,15 @@ where it plausibly exists (a tired human reviewer; scale). Two walks, same wall.
 features honestly needs either a *skim-constrained* reader profile or a *large-tree* fixture where
 attention-direction is the bottleneck — not a 10-function library a diligent reader walks end to end.
 
-**Sub-finding — round-trip subdomain suppression (found, not fixed).** The subtle bug lived in
+**Sub-finding — round-trip subdomain suppression (CORRECTED 2027-01-01: a round trip does not suppress
+the contract, #760).** Run on this pair, written again since the walk's fixture isn't in the repository,
+`discover` prints the contract of `timeOfDay(fromMinutesSinceMidnight:)`. With `--include-possible`, which
+also shows the round trip, it adds a runnable reference oracle whose draws go far below -1440. Path 4
+needs a law in `Refutability.roleEntailedTemplates`, and `round-trip` has never been one: a law that fires
+by shape leaves the docstring as the fallback contract.
+`DiscoverDocstringAdviceTests.roundTripLeavesTheContract` pins it.
+
+*As first recorded; its cause is wrong.* The subtle bug lived in
 `timeOfDay(fromMinutesSinceMidnight:)`, and its docstring scaffold was **suppressed**: the function
 pairs with `minutesSinceMidnight` as a round-trip (a role-entailed refutable law), so B23's advisory
 declined to surface a reference oracle for it (path 4 — "a self-contained role-entailed law already
