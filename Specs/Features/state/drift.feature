@@ -138,10 +138,8 @@ Feature: What a check changes, and when new rules are warned about
       Then it exits with 0
       And it says "No drift detected."
 
-    # Today it says "No drift detected." No warning is possible at all: it looks at the rules as they were before their
-    # checks, and no rule about state is Strong then.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/870
-    @wip
+    # No rule about state is Strong before its check, so without the file that verify-interaction keeps, such as on a build
+    # server that wasn't given it, there is never a warning.
     Scenario: A new rule that passed its check is warned about
       Given the Swift file:
         """swift
@@ -165,12 +163,10 @@ Feature: What a check changes, and when new rules are warned about
         """
       When I run "swift-infer drift-interaction --target Demo"
       Then it exits with 0
+      And it says "warning: drift: new Verified idempotence invariant 0x458CE3CB615CCD5D on reduce"
       And it says "1 drift warning emitted."
 
-    # Today the baseline is written with nothing in it, for the same reason.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/870
-    @wip
-    Scenario: The baseline keeps the rules that passed their checks
+    Scenario: The baseline keeps the rules that passed their checks, so they aren't warned about again
       Given the Swift file:
         """swift
         struct Playlist: Equatable { var tracks: [String] = [] }
@@ -196,6 +192,8 @@ Feature: What a check changes, and when new rules are warned about
         """
         458CE3CB615CCD5D
         """
+      When I run "swift-infer drift-interaction --target Demo"
+      Then it says "No drift detected."
 
     Scenario: A dry run says where the baseline would go, and writes nothing
       Given the Swift file:

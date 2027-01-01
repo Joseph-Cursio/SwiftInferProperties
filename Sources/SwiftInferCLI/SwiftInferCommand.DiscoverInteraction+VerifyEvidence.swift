@@ -12,13 +12,14 @@ extension SwiftInferCommand.DiscoverInteraction {
     /// warning is surfaced via `diagnostics`, never fatal; an absent file
     /// yields an empty map and the suggestions pass through unchanged.
     ///
-    /// Applied on the **render path only** (`run` / `runPipeline`), not
-    /// inside `collectSuggestions` — that leg is shared with
-    /// `drift-interaction`'s baseline diff, which must keep the pre-verify,
-    /// score-derived tier (a baseline snapshot is a surface marker, not a
-    /// verified decision). Mirrors the algebraic `loadVerifyEvidenceMap`
-    /// in `SwiftInferCommand`. File-split to keep the command file under
-    /// the SwiftLint file-length cap.
+    /// Applied by the render path (`run` / `runPipeline`), by
+    /// `--update-baseline` and by `drift-interaction`, which count a passed
+    /// check alike: no family scores Strong without one, so drift on the
+    /// score-derived tier could never warn (#870). Not applied inside
+    /// `collectSuggestions`, because the two triages, `accept-interaction`
+    /// and `index` take the tier before the check from it. Mirrors the
+    /// algebraic `loadVerifyEvidenceMap` in `SwiftInferCommand`. File-split
+    /// to keep the command file under the SwiftLint file-length cap.
     static func gradedByVerifyEvidence(
         _ suggestions: [InteractionInvariantSuggestion],
         workingDirectory: URL,

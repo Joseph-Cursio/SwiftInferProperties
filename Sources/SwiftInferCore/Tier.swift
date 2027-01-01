@@ -17,7 +17,8 @@ public enum Tier: String, Sendable, Equatable, Comparable, CaseIterable, Codable
     /// `--interactive` triage records the *effective* tier so the
     /// `metrics` tier-mix reflects verified picks. `Baseline.tier` still
     /// keeps the base score-derived tier (a snapshot is a pre-verify
-    /// surface marker, not a decision).
+    /// surface marker, not a decision). `InteractionBaselineEntry.tier` can
+    /// be `.verified`: no rule about state is `.strong` before its check.
     case verified
 
     /// Score >= 75. Shown by default.

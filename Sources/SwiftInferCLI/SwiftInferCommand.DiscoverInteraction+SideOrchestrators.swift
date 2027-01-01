@@ -135,8 +135,13 @@ extension SwiftInferCommand.DiscoverInteraction {
     /// the orchestrator stays under SwiftLint's body-length cap.
     /// Pure dispatch — no flag-mutex logic here (that stays in
     /// `warnAndResolveFlagMutex`).
+    ///
+    /// The baseline is written from `graded`, the suggestions with their
+    /// verify evidence applied, as `drift-interaction` reads them. Both
+    /// triages take `suggestions`, at their tier before the check.
     static func dispatchSideOrchestrator(
         suggestions: [InteractionInvariantSuggestion],
+        graded: [InteractionInvariantSuggestion],
         inputs: SideOrchestratorInputs
     ) throws {
         if inputs.effectiveFlags.interactive {
@@ -166,7 +171,7 @@ extension SwiftInferCommand.DiscoverInteraction {
             )
         } else if inputs.effectiveFlags.updateBaseline {
             try runUpdateBaseline(
-                suggestions: suggestions,
+                suggestions: graded,
                 workingDirectory: inputs.workingDirectory,
                 target: inputs.target,
                 dryRun: inputs.dryRun,
@@ -224,11 +229,10 @@ extension SwiftInferCommand.DiscoverInteraction {
     /// `InteractionDriftDetector.warnings` and
     /// `InteractionInvariantBridge`. Persisting Possible / Likely
     /// would write entries that drift would never warn against —
-    /// the two surfaces would silently desync. Today (pre-
-    /// calibration) every M4–M7 family ships at default `.possible`
-    /// so the snapshot is typically empty; that's correct (drift
-    /// today warns on nothing, and the snapshot records that
-    /// state).
+    /// the two surfaces would silently desync. No family scores
+    /// Strong before its check, so `suggestions` must already be
+    /// graded by verify evidence (`gradedByVerifyEvidence`), as
+    /// drift's are: ungraded, the snapshot is always empty (#870).
     static func runUpdateBaseline(
         suggestions: [InteractionInvariantSuggestion],
         workingDirectory: URL,

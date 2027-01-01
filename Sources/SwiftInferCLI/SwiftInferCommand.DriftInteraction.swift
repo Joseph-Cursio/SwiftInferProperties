@@ -7,6 +7,10 @@ import SwiftInferCore
 /// snapshotted `.swiftinfer/interaction-baseline.json` and warn on
 /// new Strong-tier candidates per PRD §3.6 step 7 + §16 #3.
 ///
+/// **Only a passed check makes a warning.** No family scores Strong
+/// before its check, so the warnings are about rules whose passed check
+/// is in `.swiftinfer/verify-evidence.json`, and still of the current code.
+///
 /// **Non-fatal by design.** Exit code is always 0 — drift is the
 /// advisory surface (failing trace replays in
 /// `Tests/Generated/SwiftInferTraces/` fail the build instead).
@@ -27,7 +31,11 @@ public extension SwiftInferCommand {
             commandName: "drift-interaction",
             abstract: "Diff current interaction-invariant suggestions "
                 + "against an interaction-baseline; warn (non-fatally) "
-                + "on new Strong-tier candidates."
+                + "on new Strong-tier candidates. A rule about state is that "
+                + "only once it has passed its check, so this needs the "
+                + "results `verify-interaction --all` keeps in "
+                + "`.swiftinfer/verify-evidence.json`; without them it "
+                + "never warns."
         )
 
         @Option(
@@ -81,7 +89,8 @@ public extension SwiftInferCommand {
         /// V2.0 M10 — pure pipeline exposed at the type level so tests
         /// drive drift end-to-end without going through ArgumentParser
         /// or stderr. Loads baseline → runs `discover-interaction`'s
-        /// `collectSuggestions` → hands the pair to
+        /// `collectSuggestions` → applies the verify evidence, as
+        /// `--update-baseline` does → hands the pair to
         /// `InteractionDriftDetector` → prints warnings to
         /// `diagnostics`. `output` carries the summary line ("N drift
         /// warnings emitted" / "No drift detected.").
@@ -115,7 +124,11 @@ public extension SwiftInferCommand {
                 diagnostics.writeDiagnostic("warning: \(warning)")
             }
             let warnings = InteractionDriftDetector.warnings(
-                currentSuggestions: suggestions,
+                currentSuggestions: SwiftInferCommand.DiscoverInteraction.gradedByVerifyEvidence(
+                    suggestions,
+                    workingDirectory: workingDirectory,
+                    diagnostics: diagnostics
+                ),
                 baseline: baselineResult.baseline,
                 decisions: decisionsResult.decisions
             )

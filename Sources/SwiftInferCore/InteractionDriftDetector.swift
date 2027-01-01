@@ -8,19 +8,23 @@ public struct InteractionDriftWarning: Sendable, Equatable {
     public let reducerQualifiedName: String
     public let reducerLocation: String
     public let predicate: String
+    /// `.strong` or `.verified`, the tiers that `InteractionDriftDetector` warns about.
+    public let tier: Tier
 
     public init(
         identityHash: String,
         family: InteractionInvariantFamily,
         reducerQualifiedName: String,
         reducerLocation: String,
-        predicate: String
+        predicate: String,
+        tier: Tier = .strong
     ) {
         self.identityHash = identityHash
         self.family = family
         self.reducerQualifiedName = reducerQualifiedName
         self.reducerLocation = reducerLocation
         self.predicate = predicate
+        self.tier = tier
     }
 
     /// Build from a `InteractionInvariantSuggestion`. All fields
@@ -32,14 +36,15 @@ public struct InteractionDriftWarning: Sendable, Equatable {
             family: suggestion.family,
             reducerQualifiedName: suggestion.reducerQualifiedName,
             reducerLocation: suggestion.reducerLocation,
-            predicate: suggestion.predicate
+            predicate: suggestion.predicate,
+            tier: suggestion.tier
         )
     }
 
     /// Render the CI-annotation-friendly stderr line. Byte-stable;
     /// tests pin the format.
     public func renderedLine() -> String {
-        "warning: drift: new Strong \(family.rawValue) invariant 0x\(identityHash) on "
+        "warning: drift: new \(tier.label) \(family.rawValue) invariant 0x\(identityHash) on "
             + "\(reducerQualifiedName) at \(reducerLocation) — predicate: \(predicate)"
     }
 }
