@@ -118,11 +118,11 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 |---|---|
 | `--template <name>` | **Required.** Template name. See valid values below. |
 | `--callee <name>` | **Required.** Function being tested. |
-| `--type <name>` | **Required.** Type of the counterexample value. |
+| `--type <name>` | **Required.** Type of the counterexample value. For `commutativity`, `associativity` and `monotonicity`, whose counterexample is a pair or a triple, the type of **one** value: `--type String --counterexample '("a", "b")'`, not `--type '(String, String)'`. |
 | `--counterexample <source>` | **Required.** Swift expression source for the failing input. Quoted as a single argument. |
 | `--operand <source>` | Second value, for an idempotence law on a method that takes one: `a.merge(b).merge(b) == a.merge(b)`. `idempotence` only. Give `--callee` with its label, e.g. `'merge(with:)'`. |
 | `--reverse-callee <name>` | **Required for round-trip and inverse-pair.** Inverse function. |
-| `--identity-element <source>` | **Required for identity-element.** Swift expression for the identity value. |
+| `--identity-element <source>` | **Required for identity-element.** Swift expression for the identity value, such as `IntSet.empty` or `0`, written into the test as it is given. A bare name, such as `empty`, is taken as a member of `--type`. |
 | `--seed-source <source>` | **Required for reduce-equivalence.** Swift expression for the reducer's seed value. |
 | `--reduce-element-type <name>` | **Required for reduce-equivalence and count-invariance.** Element type of the collection being reduced. |
 | `--invariant-keypath <keypath>` | **Required for invariant-preservation.** KeyPath expression naming the preserved invariant. |
@@ -130,7 +130,7 @@ Pin a counterexample input as a regression test. Useful when a generated propert
 
 **Valid `--template` values:** `idempotence`, `round-trip`, `monotonicity`, `invariant-preservation`, `commutativity`, `associativity`, `identity-element`, `inverse-pair`, `count-invariance`, `reduce-equivalence`.
 
-**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`, or of both values when `--operand` is given. Prints the path to stdout. The emitted test runs `trials: 1` against the pinned input with the seed derived from the hash, so re-runs are byte-stable.
+**Output.** Writes a self-contained `@Test` function to `<package-root>/Tests/Generated/SwiftInfer/<template>/<callee>_regression_<hash>.swift` where `<hash>` is the first 8 hex characters of `SHA256(--counterexample)`, or of both values when `--operand` is given. Prints the path to stdout. The emitted test makes no values of its own, so it has no generator, trials or seed: it binds the given input to a constant and checks the rule for it with one `#expect`, such as `#expect(decode(encode(value)) == value)`.
 
 Re-running the command with the same `--counterexample` value is idempotent — the file path is a function of the input hash. Different counterexamples for the same callee produce different files.
 

@@ -205,6 +205,16 @@ struct ConvertCounterexampleCLITests {
         #expect(written.contains("merge(pair.0, pair.1) == merge(pair.1, pair.0)"))
     }
 
+    /// `--type '(String,String)'` for a pair writes a pair of pairs, which doesn't compile, so the help
+    /// says which type is meant.
+    @Test("the help says that --type is the type of one value of a pair or triple")
+    func helpSaysWhichTypeIsMeant() {
+        let help = SwiftInferCommand.ConvertCounterexample.helpMessage(columns: 1_000)
+        #expect(help.contains("commutativity, associativity and monotonicity"))
+        #expect(help.contains("the type of one value"))
+        #expect(help.contains("String for '(\"a\", \"b\")'"))
+    }
+
     @Test("identity-element requires --identity-element")
     func identityElementRequiresIdentityName() {
         let args = Args(

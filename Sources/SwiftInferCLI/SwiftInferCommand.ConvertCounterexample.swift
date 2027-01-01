@@ -33,7 +33,14 @@ public extension SwiftInferCommand {
         @Option(name: .long, help: "Function being tested (the callee from the original property test).")
         public var callee: String
 
-        @Option(name: .long, help: "Type of the counterexample value (e.g. String / Int / [Int] / Doc).")
+        @Option(
+            name: .long,
+            help: """
+                Type of the counterexample value (e.g. String / Int / [Int] / Doc). For commutativity, \
+                associativity and monotonicity, whose counterexample is a pair or a triple, the type of one value: \
+                String for '("a", "b")'.
+                """
+        )
         public var type: String
 
         @Option(name: .long, help: "The counterexample expression as a Swift source string.")
@@ -56,7 +63,10 @@ public extension SwiftInferCommand {
 
         @Option(
             name: .long,
-            help: "Identity element source for identity-element template (e.g. 'IntSet.empty')."
+            help: """
+                Identity element source for identity-element template (e.g. 'IntSet.empty' or '0'). A bare name, \
+                such as 'empty', is taken as a member of --type.
+                """
         )
         public var identityElement: String?
 

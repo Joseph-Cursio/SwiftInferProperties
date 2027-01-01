@@ -75,12 +75,10 @@ Feature: Keeping an input that broke a rule as a test
             #expect(longest(pair.0, pair.1) == longest(pair.1, pair.0))
         """
 
-    # docs/user/reference.md calls `--type` the "type of the counterexample value". For a pair that is (String,String),
-    # but the command wants the type of one half. Given the type of the pair, it writes a test that doesn't compile.
-    # Should it take that type, or should the reference say what to give?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/887
-    @undecided
-    Scenario: Given the type of the whole pair, the test expects a pair of pairs
+    # As --help and docs/user/reference.md say, `--type` is the type of one of the two values, not of the pair. The
+    # command can't tell: the two values could be pairs themselves. So given the pair's type, it writes a test that
+    # doesn't compile.
+    Scenario: `--type` is the type of one value, so given the pair's type, the test expects a pair of pairs
       Given the Swift file:
         """swift
         public func longest(_ first: String, _ second: String) -> String { first.count >= second.count ? first : second }
@@ -128,12 +126,7 @@ Feature: Keeping an input that broke a rule as a test
             #expect(Tally.merge(value, Tally.empty) == value && Tally.merge(Tally.empty, value) == value)
         """
 
-    # docs/user/reference.md says it is a Swift expression, and the command's own help gives 'IntSet.empty' as the
-    # example. Today the type's name is put in front of whatever is given: `Tally.empty` becomes `Tally.Tally.empty`,
-    # and `0` becomes `Int.0`. The test doesn't compile, and the command says "Wrote" and exits with 0. A bare `empty`
-    # should go on working, as above.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/887
-    @wip
+    # Only a bare name such as `empty` gets the type's name in front of it, as above.
     Scenario Outline: The expression `<given>` is written into the test as it is
       Given the Swift file:
         """swift
