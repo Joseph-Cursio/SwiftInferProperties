@@ -43,7 +43,7 @@ extension SwiftInferCommand.Discover {
 
     /// Drive the M6.4 `--interactive` triage session: load the
     /// existing decisions, walk surviving suggestions through the
-    /// `[A/s/n/?]` prompt loop, persist the updated decisions
+    /// `[A/s/n/?]` prompt loop, persist each decision as it is made
     /// (unless `--dry-run`). A decisions file that can't be read stops it before the first
     /// question, as the answers would take the place of everything in it.
     static func runInteractive(
@@ -59,13 +59,12 @@ extension SwiftInferCommand.Discover {
         for warning in decisionsResult.warnings {
             context.diagnostics.writeDiagnostic("warning: \(warning)")
         }
-        let outcome = try InteractiveTriage.run(
+        _ = try InteractiveTriage.run(
             suggestions: suggestions,
             existingDecisions: decisionsResult.decisions,
             context: context
-        )
-        if !context.dryRun, outcome.updatedDecisions != decisionsResult.decisions {
-            try DecisionsLoader.write(outcome.updatedDecisions, to: path)
+        ) { record in
+            try DecisionsLoader.record([record], at: path)
         }
     }
 

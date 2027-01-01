@@ -74,6 +74,29 @@ Feature: Deciding on suggestions one by one
         | commutativity | rejected |
         | associativity | skipped  |
 
+    Scenario: An error at one answer doesn't lose the answers before it
+      Each answer is saved before the next question, so stopping with Ctrl+C keeps them too. Here the accepted test
+      can't be written, because a plain file is in the way of its folder.
+
+      Given the Swift file:
+        """swift
+        struct Tally: Equatable {
+          var votes: Int
+          static func merge(_ first: Tally, _ second: Tally) -> Tally {
+            Tally(votes: first.votes + second.votes)
+          }
+        }
+        """
+      And the file "Tests/DemoTests/Generated":
+        """
+        A note, not a folder.
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "n, a"
+      Then it fails
+      And the decisions in ".swiftinfer/decisions.json" are:
+        | rule          | decision |
+        | commutativity | rejected |
+
     # The question says that it stands for two functions, but not that only the first gets a test. The other is never
     # asked about. Should each have a question of its own?
     # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/900

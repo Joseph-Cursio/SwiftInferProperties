@@ -134,7 +134,7 @@ When the suggestion belongs to a type that has accumulated enough algebraic evid
 
 Input is case-insensitive; an empty line is treated as `s`.
 
-The interactive walk does not paginate — every visible suggestion is shown until the list is exhausted or you `Ctrl+C`. For a 100-suggestion target, expect to either commit to the full pass or stop midway and resume on the next run (your skips and rejects persist).
+The interactive walk does not paginate — every visible suggestion is shown until the list is exhausted or you `Ctrl+C`. For a 100-suggestion target, expect to either commit to the full pass or stop midway and resume on the next run: each answer is saved before the next question.
 
 ## Working with `.swiftinfer/decisions.json`
 

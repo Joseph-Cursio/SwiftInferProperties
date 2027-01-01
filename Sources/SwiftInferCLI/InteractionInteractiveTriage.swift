@@ -34,8 +34,8 @@ public enum InteractionInteractiveTriage {
 
     /// V1.98 — input bundle for the triage session. Sources its
     /// prompts from `prompt`, writes session output to `output`,
-    /// diagnostics to `diagnostics`. `dryRun` skips the final
-    /// `InteractionDecisionsLoader.write` (skip / reject / accept
+    /// diagnostics to `diagnostics`. `dryRun` skips
+    /// writing the decisions file (skip / reject / accept
     /// all decisions still flow through, just no disk write).
     public struct Inputs {
         /// Where the triage loop reads the user's choices from.
@@ -44,7 +44,7 @@ public enum InteractionInteractiveTriage {
         public let output: any DiscoverOutput
         /// Where warnings, such as decisions-load problems, are written.
         public let diagnostics: any DiagnosticOutput
-        /// When true, skips the final `InteractionDecisionsLoader.write`; decisions still flow through.
+        /// When true, the decisions file is not written; decisions still flow through.
         public let dryRun: Bool
         /// The timestamp stamped on every decision recorded this session.
         public let now: Date
@@ -67,7 +67,7 @@ public enum InteractionInteractiveTriage {
 
     /// V1.98 — drive a full triage session. Loads existing decisions,
     /// walks each suggestion, but those whose record can't be read, through `readChoice`, upserts the new
-    /// record, persists (unless `dryRun`). Returns the updated
+    /// record, persists it at once (unless `dryRun`). Returns the updated
     /// `InteractionDecisions` for testability.
     @discardableResult
     public static func run(
@@ -104,7 +104,7 @@ public enum InteractionInteractiveTriage {
                 inputs.output.write("Skipped.")
                 continue
             }
-            decisions = decisions.upserting(InteractionDecisionRecord(
+            let record = InteractionDecisionRecord(
                 identityHash: suggestion.identity.normalized,
                 family: suggestion.family,
                 scoreAtDecision: suggestion.score,
@@ -112,11 +112,12 @@ public enum InteractionInteractiveTriage {
                 reducerQualifiedName: suggestion.reducerQualifiedName,
                 decision: decision,
                 timestamp: inputs.now
-            ))
+            )
+            decisions = decisions.upserting(record)
+            if !inputs.dryRun {
+                try InteractionDecisionsLoader.record([record], at: path)
+            }
             inputs.output.write("Recorded \(decision.rawValue).")
-        }
-        if !inputs.dryRun, decisions != load.decisions {
-            try InteractionDecisionsLoader.write(decisions, to: path)
         }
         return decisions
     }

@@ -62,10 +62,14 @@ public enum InteractiveTriage {
     }
 
     /// Prompts for each suggestion with no decision yet; returns the updated decisions and files written.
+    ///
+    /// `save` gets each record as soon as its question is answered, so that stopping part way, or an
+    /// error at a later one, doesn't lose it. It isn't called in a dry run.
     public static func run(
         suggestions: [Suggestion],
         existingDecisions: Decisions,
-        context: Context
+        context: Context,
+        save: (DecisionRecord) throws -> Void = { _ in /* the caller only wants the result */ }
     ) throws -> Result {
         let unread = existingDecisions.unreadIdentities
         let pending = suggestions.filter { suggestion in
@@ -87,13 +91,17 @@ public enum InteractiveTriage {
             conformanceWrittenForTypes: []
         )
         for (index, suggestion) in pending.enumerated() {
-            try processOne(
+            let record = try processOne(
                 suggestion: suggestion,
                 position: index + 1,
                 total: pending.count,
                 state: &state,
                 context: context
             )
+            if !context.dryRun {
+                state.decisions = state.decisions.upserting(record)
+                try save(record)
+            }
         }
         return Result(updatedDecisions: state.decisions, writtenFiles: state.writtenFiles)
     }
@@ -104,7 +112,7 @@ public enum InteractiveTriage {
         total: Int,
         state: inout State,
         context: Context
-    ) throws {
+    ) throws -> DecisionRecord {
         context.output.write(SuggestionRenderer.render(suggestion))
         let activeProposals = activeRefactorBridgeProposals(
             for: suggestion,
@@ -130,15 +138,13 @@ public enum InteractiveTriage {
             state: &state,
             context: context
         )
-        if !context.dryRun {
-            state.decisions = state.decisions.upserting(makeRecord(
-                for: suggestion,
-                decision: decision,
-                timestamp: context.clock(),
-                verifyOutcome: context
-                    .verifyEvidenceByIdentity[suggestion.identity.normalized]?.outcome
-            ))
-        }
+        return makeRecord(
+            for: suggestion,
+            decision: decision,
+            timestamp: context.clock(),
+            verifyOutcome: context
+                .verifyEvidenceByIdentity[suggestion.identity.normalized]?.outcome
+        )
     }
 
     /// Convert a parsed `Choice` into a `Decision`, side-effecting on

@@ -72,7 +72,7 @@ public enum InteractionBridgeInteractiveTriage {
 
     /// V1.108 — drive a full bridge-triage session. Loads existing
     /// decisions, walks each bridge through `readChoice`, upserts
-    /// per-invariant records, persists (unless `dryRun`). Returns
+    /// per-invariant records, persists them at once (unless `dryRun`). Returns
     /// the updated `InteractionDecisions` for testability.
     @discardableResult
     public static func run(
@@ -114,16 +114,14 @@ public enum InteractionBridgeInteractiveTriage {
                 output: inputs.output,
                 peerCount: bridge.peers.count
             )
-            decisions = applyChoice(
-                choice,
-                bridge: bridge,
-                decisions: decisions,
-                output: inputs.output,
-                now: inputs.now
-            )
-        }
-        if !inputs.dryRun, decisions != load.decisions {
-            try InteractionDecisionsLoader.write(decisions, to: path)
+            let earlier = decisions.records
+            let applied = applyChoice(choice, bridge: bridge, decisions: decisions, now: inputs.now)
+            decisions = applied.decisions
+            let new = decisions.records.filter { !earlier.contains($0) }
+            if !inputs.dryRun, !new.isEmpty {
+                try InteractionDecisionsLoader.record(new, at: path)
+            }
+            inputs.output.write(applied.message)
         }
         return decisions
     }
@@ -174,17 +172,16 @@ public enum InteractionBridgeInteractiveTriage {
     /// log. `.skip` leaves the log unchanged. `.acceptAll` /
     /// `.reject` write a record for every invariant in every peer.
     /// `.acceptPeer(index:)` writes records for one peer only.
+    /// `message` says what was recorded, for after it has been saved.
     static func applyChoice(
         _ choice: Choice,
         bridge: BridgeSuggestion,
         decisions: InteractionDecisions,
-        output: any DiscoverOutput,
         now: Date
-    ) -> InteractionDecisions {
+    ) -> (decisions: InteractionDecisions, message: String) {
         switch choice {
         case .skip:
-            output.write("Skipped.")
-            return decisions
+            return (decisions, "Skipped.")
 
         case .acceptAll:
             let updated = upsertingAllPeers(
@@ -193,8 +190,7 @@ public enum InteractionBridgeInteractiveTriage {
                 into: decisions,
                 now: now
             )
-            output.write("Recorded acceptedAsConformance for all \(bridge.peers.count) peers.")
-            return updated
+            return (updated, "Recorded acceptedAsConformance for all \(bridge.peers.count) peers.")
 
         case .reject:
             let updated = upsertingAllPeers(
@@ -203,14 +199,12 @@ public enum InteractionBridgeInteractiveTriage {
                 into: decisions,
                 now: now
             )
-            output.write("Recorded rejected for all \(bridge.peers.count) peers.")
-            return updated
+            return (updated, "Recorded rejected for all \(bridge.peers.count) peers.")
 
         case .acceptPeer(let index):
             // 1-based → 0-based
             guard index >= 1, index <= bridge.peers.count else {
-                output.write("Skipped (invalid peer index \(index)).")
-                return decisions
+                return (decisions, "Skipped (invalid peer index \(index)).")
             }
             let peer = bridge.peers[index - 1]
             let updated = upserting(
@@ -219,10 +213,7 @@ public enum InteractionBridgeInteractiveTriage {
                 into: decisions,
                 now: now
             )
-            output.write(
-                "Recorded acceptedAsConformance for peer #\(index) (\(peer.kitProtocolName))."
-            )
-            return updated
+            return (updated, "Recorded acceptedAsConformance for peer #\(index) (\(peer.kitProtocolName)).")
         }
     }
 
