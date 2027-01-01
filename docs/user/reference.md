@@ -157,7 +157,7 @@ JSON output mode and per-corpus breakdowns are also deferred (table-only, single
 
 ### `scaffold`
 
-Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be fully auto-derived.
+Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be fully auto-derived. A type that the tool knows no way to build gets no stub: the output names it, with the reason.
 
 | Flag | Description |
 |---|---|

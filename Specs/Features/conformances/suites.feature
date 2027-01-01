@@ -147,10 +147,7 @@ Feature: Tests for the protocols a project's types already conform to
         @Test func aBadgeKeepsItsName() {
         """
 
-    # The note was written for the tests that are only printed. Here they go into the test target, and the next line
-    # says "Wrote Tests/DemoTests/KitSuites.swift".
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/888
-    @wip
+    # That is said only of tests that are printed.
     Scenario: Writing into a test target isn't reported as having written nothing
       Given the Swift file:
         """swift

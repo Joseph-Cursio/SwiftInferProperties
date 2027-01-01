@@ -131,8 +131,8 @@ public extension SwiftInferCommand {
             diagnostics.writeDiagnostic(
                 "note: \(emission.liveCarriers) carrier(s) / \(emission.liveLaws) law(s) "
                     + "emitted live; \(emission.blockedCarriers) carrier(s) / "
-                    + "\(emission.blockedLaws) law(s) commented out, each with its reason. "
-                    + "Nothing was written into your build."
+                    + "\(emission.blockedLaws) law(s) commented out, each with its reason."
+                    + (output == nil ? " Nothing was written into your build." : "")
             )
             // Surfaced separately because it is the one blocking cause that is a single
             // setting rather than a per-carrier gap: it explains EVERY block in the run, and

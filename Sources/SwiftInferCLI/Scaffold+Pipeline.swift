@@ -5,14 +5,33 @@ import SwiftInferCore
 
 /// Pure-function result of the scaffold pipeline — testable without IO.
 public struct ScaffoldOutcome: Equatable {
+    /// A type that `scaffold-kit-suites` needs a `gen()` for, and that got no stub.
+    public struct Unscaffoldable: Equatable {
+        public let typeName: String
+        /// Why no generator derives, in the kit's words, which name the type.
+        public let reason: String
+
+        public init(typeName: String, reason: String) {
+            self.typeName = typeName
+            self.reason = reason
+        }
+    }
+
     /// The assembled scaffold file, or `nil` when nothing is scaffoldable.
     public let fileText: String?
     /// Names of the types that got a scaffold stub, sorted.
     public let scaffoldedTypeNames: [String]
+    /// The types that got no stub because nothing says how to build them, sorted by name.
+    public let unscaffoldable: [Unscaffoldable]
 
-    public init(fileText: String?, scaffoldedTypeNames: [String]) {
+    public init(
+        fileText: String?,
+        scaffoldedTypeNames: [String],
+        unscaffoldable: [Unscaffoldable] = []
+    ) {
         self.fileText = fileText
         self.scaffoldedTypeNames = scaffoldedTypeNames
+        self.unscaffoldable = unscaffoldable
     }
 }
 
@@ -64,7 +83,12 @@ public extension SwiftInferCommand {
                 diagnostics: PrintDiagnosticOutput()
             )
             guard let fileText = outcome.fileText else {
-                print("scaffold: no partially-derivable types — nothing to write.")
+                if outcome.unscaffoldable.isEmpty {
+                    print("scaffold: no partially-derivable types — nothing to write.")
+                } else {
+                    print("scaffold: wrote nothing.")
+                    printUnscaffoldable(outcome)
+                }
                 return
             }
             let outputURL = output.map { URL(fileURLWithPath: $0) }
@@ -75,6 +99,19 @@ public extension SwiftInferCommand {
             )
             try fileText.write(to: outputURL, atomically: true, encoding: .utf8)
             print("scaffold: wrote \(outcome.scaffoldedTypeNames.count) stub(s) → \(outputURL.path)")
+            printUnscaffoldable(outcome)
+        }
+
+        /// Names the types that got no stub, each with its reason. Without it, a type that needs help the
+        /// command can't give reads the same as one that needs none (#888).
+        private func printUnscaffoldable(_ outcome: ScaffoldOutcome) {
+            guard !outcome.unscaffoldable.isEmpty else { return }
+            print("scaffold: \(outcome.unscaffoldable.count) type(s) need a gen() written by hand, "
+                + "as there is nothing to start one from:")
+            for type in outcome.unscaffoldable {
+                print("  \(type.reason)")
+            }
+            print("scaffold: a gen() that is already in your tests isn't seen here.")
         }
 
         /// Pure pipeline — discover the type universe, derive each type, and
@@ -110,17 +147,27 @@ public extension SwiftInferCommand {
 
             var stubs: [String] = []
             var names: [String] = []
+            var unscaffoldable: [ScaffoldOutcome.Unscaffoldable] = []
+            let needed = typesNeedingGenerators(pipeline)
             for (name, shape) in shapesByName.sorted(by: { $0.key < $1.key }) {
                 // Only scaffold types that don't fully derive structurally.
-                guard case .todo = DerivationStrategist.strategy(
+                guard case .todo(let reason) = DerivationStrategist.strategy(
                     for: shape, resolve: resolver.customTypeGenerator
                 ) else { continue }
-                guard let stub = ScaffoldEmitter.stub(for: shape, resolve: filling) else { continue }
+                let isNeeded = needed.contains(name)
+                guard let stub = ScaffoldEmitter.stub(for: shape, resolve: filling)
+                    ?? (isNeeded ? completeStub(for: shape, resolve: filling, mock: mockByType[name]) : nil) else {
+                    // An enum without cases has no values, so nobody could write one.
+                    if isNeeded, shape.kind != .enum || !shape.enumCases.isEmpty {
+                        unscaffoldable.append(.init(typeName: name, reason: reason))
+                    }
+                    continue
+                }
                 stubs.append(stub)
                 names.append(name)
             }
             guard !stubs.isEmpty else {
-                return ScaffoldOutcome(fileText: nil, scaffoldedTypeNames: [])
+                return ScaffoldOutcome(fileText: nil, scaffoldedTypeNames: [], unscaffoldable: unscaffoldable)
             }
             // Asked after the loop: the resolver makes a function when a type is first asked for.
             let functions = RecursiveHelpers.needed(by: stubs, from: resolver.supportingDeclarations)
@@ -131,7 +178,8 @@ public extension SwiftInferCommand {
                     recursiveHelpers: sendableNote(for: functions, pipeline: pipeline)
                         + RecursiveHelpers.fileScope(functions)
                 ),
-                scaffoldedTypeNames: names
+                scaffoldedTypeNames: names,
+                unscaffoldable: unscaffoldable
             )
         }
 
