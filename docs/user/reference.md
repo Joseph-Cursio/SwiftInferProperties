@@ -418,7 +418,7 @@ Record a decision against an interaction-invariant suggestion identity (`.swifti
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target. Mirrors `discover-interaction`. |
-| `--identity <identity>` | 16-char uppercase hex identity hash of the suggestion to record a decision against. Find this via `discover-interaction`. |
+| `--identity <identity>` | 16-char uppercase hex identity hash of the suggestion to record a decision against, with or without the `0x` it is printed with. Find this via `discover-interaction`. |
 | `--decision <decision>` | Decision to record: `accepted`, `accepted-as-conformance`, `rejected`, or `skipped`. Matches `InteractionDecision`'s rawValues. |
 | `--decisions <decisions> Optional path to` | `.swiftinfer/interaction-decisions.json`. When omitted, walks up from the target directory to find Package.swift. |
 
@@ -449,7 +449,7 @@ Record a decision against a BridgeSuggestion identity (`.swiftinfer/interaction-
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target. Mirrors `discover-interaction`. |
-| `--identity <identity>` | 16-char uppercase hex identity hash of the BridgeSuggestion. Find via `discover-interaction --interactive-bridges`. |
+| `--identity <identity>` | 16-char uppercase hex identity hash of the BridgeSuggestion, with or without the `0x` it is printed with. Find via `discover-interaction --interactive-bridges`. |
 | `--decision <decision>` | Decision to record: `accepted-as-conformance` or `rejected`. Plain `accepted` / `skipped` are NOT valid for bridges (bridges imply protocol conformance commitment per PRD §9.4). |
 | `--peer <peer>` | Optional 1-based peer index. When present, scopes the decision to that peer's invariants only. When omitted, applies the decision to every peer's invariants in the bridge. |
 | `--decisions <decisions> Optional path to` | `.swiftinfer/interaction-decisions.json`. When omitted, walks up from the target directory to find Package.swift. |

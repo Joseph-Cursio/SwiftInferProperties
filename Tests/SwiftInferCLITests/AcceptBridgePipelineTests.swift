@@ -173,6 +173,30 @@ struct AcceptBridgePipelineTests {
         }
     }
 
+    /// The triage prints a bridge's `display`, so that is the text someone pastes here.
+    @Test func runWithBridgesAcceptsAnIdentityAsPrinted() throws {
+        let root = try tempFixturePackage(name: "PrintedIdentity")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bridge = makeBridge(peers: [makePeer(family: .cardinality, predicate: "p1")])
+        try Command.runWithBridges(
+            bridges: [bridge],
+            directory: root,
+            request: AcceptBridgeRequest(identity: bridge.identity.display, decisionRaw: "rejected"),
+            output: ABRecordingOutput(),
+            now: now
+        )
+        #expect(try readPersistedDecisions(at: root).records.count == 1)
+        #expect(throws: AcceptBridgeError.unknownBridgeIdentity(hash: "DEADBEEFDEADBEEF")) {
+            try Command.runWithBridges(
+                bridges: [bridge],
+                directory: root,
+                request: AcceptBridgeRequest(identity: "0xDEADBEEFDEADBEEF", decisionRaw: "rejected"),
+                output: ABRecordingOutput(),
+                now: now
+            )
+        }
+    }
+
     @Test func runWithBridgesRejectAllRecordsRejectedForEachInvariant() throws {
         let root = try tempFixturePackage(name: "RejectAll")
         defer { try? FileManager.default.removeItem(at: root) }

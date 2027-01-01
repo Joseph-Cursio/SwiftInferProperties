@@ -132,4 +132,53 @@ struct AcceptInteractionCommandTests {
         #expect(decisions.records[0].identityHash == first.identity.normalized)
         #expect(decisions.records[0].decision == .accepted)
     }
+
+    /// `discover-interaction` prints `display`, so that is the text someone pastes here.
+    @Test("an identity is accepted as it is printed, with its 0x, in either case", arguments: ["0x", "0X", ""])
+    func printedIdentityAccepted(prefix: String) throws {
+        let root = try makeFixturePackage(name: "PrintedIdentity")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSource(in: root, target: "MyApp", contents: """
+        struct InboxState { var count: Int = 0; var items: [Int] = [] }
+        enum InboxAction: CaseIterable { case noop }
+        func reduce(_ state: InboxState, _ action: InboxAction) -> InboxState { state }
+        """)
+        let directory = root.appendingPathComponent("Sources").appendingPathComponent("MyApp")
+        let suggestions = try SwiftInferCommand.DiscoverInteraction.collectSuggestions(
+            target: "MyApp",
+            workingDirectory: root
+        )
+        let first = try #require(suggestions.first)
+        let printed = prefix + first.identity.normalized
+        for identity in [printed, printed.lowercased()] {
+            try SwiftInferCommand.AcceptInteraction.run(
+                target: "MyApp",
+                workingDirectory: root,
+                directory: directory,
+                request: AcceptInteractionRequest(identity: identity, decisionRaw: "accepted"),
+                output: AIRecordingOutput()
+            )
+            let recorded = InteractionDecisionsLoader.load(startingFrom: directory).decisions.records
+            #expect(recorded.map(\.identityHash) == [first.identity.normalized])
+        }
+    }
+
+    @Test("a refused identity is named with one 0x, however it was given", arguments: [
+        "0xDEADBEEFDEADBEEF", "DEADBEEFDEADBEEF"
+    ])
+    func refusedIdentityNamedOnce(identity: String) throws {
+        let root = try makeFixturePackage(name: "RefusedIdentity")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try writeSource(in: root, target: "MyApp", contents: "")
+        let error = #expect(throws: AcceptInteractionError.self) {
+            try SwiftInferCommand.AcceptInteraction.run(
+                target: "MyApp",
+                workingDirectory: root,
+                directory: root.appendingPathComponent("Sources").appendingPathComponent("MyApp"),
+                request: AcceptInteractionRequest(identity: identity, decisionRaw: "accepted"),
+                output: AIRecordingOutput()
+            )
+        }
+        #expect(error?.description.contains("matches identity 0xDEADBEEFDEADBEEF.") == true)
+    }
 }
