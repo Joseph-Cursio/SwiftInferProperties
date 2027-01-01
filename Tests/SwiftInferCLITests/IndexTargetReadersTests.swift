@@ -148,7 +148,7 @@ struct IndexTargetReadersTests {
         #expect(report.render().contains("1 recorded counterexample(s)"))
         #expect(report.render().contains("✗ 01 [t] (A)"))
         #expect(report.render().contains("✓ 01 [t] (B)"))
-        #expect(report.hasRegressions)
+        #expect(report.failsGate)
     }
 
     /// What docc says of a pass recorded for `verified`'s body, with B's row seen last.

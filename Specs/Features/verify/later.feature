@@ -143,10 +143,8 @@ Feature: Checking again after the code has changed
       Then it exits with 0
       And it says "✓ now holds: 1   ✗ still failing: 0   ? inconclusive: 0"
 
-    # The same code in an enum with no cases, and the bug is still there. `verify --suggestion` finds it, but today
-    # --replay-only says "inconclusive: 1" and ends with 0, so a build server that runs it stays green.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/880
-    @builds @wip
+    # The same code in an enum with no cases, and the bug is still there.
+    @builds
     Scenario: The run fails for a pair of functions kept in an enum with no cases
       Given the Swift file:
         """swift
@@ -158,6 +156,114 @@ Feature: Checking again after the code has changed
       When I run "swift-infer verify --suggestion 0xAC62B43C7E943E95"
       And I run "swift-infer verify --replay-only"
       Then it exits with 1
+      And it says "✓ now holds: 0   ✗ still failing: 1   ? inconclusive: 0"
+
+    # Each target has its own `ZigZag`. The bug is put right in one of them.
+    @builds
+    Scenario: A rule that two targets have is tested in each
+      Given the file "Package.swift":
+        """swift
+        // swift-tools-version: 6.0
+        import PackageDescription
+
+        let package = Package(
+          name: "Demo",
+          platforms: [.macOS(.v14)],
+          products: [.library(name: "Demo", targets: ["Demo", "Paths"])],
+          targets: [.target(name: "Demo"), .target(name: "Paths")]
+        )
+        """
+      And the Swift file:
+        """swift
+        public enum ZigZag {
+          public static func encode(_ value: Int) -> UInt { value.magnitude }
+          public static func decode(_ raw: UInt) -> Int { Int(truncatingIfNeeded: raw) }
+        }
+        """
+      And the file "Sources/Paths/Paths.swift":
+        """swift
+        enum ZigZag {
+          static func encode(_ value: Int) -> UInt { UInt(bitPattern: value) }
+          static func decode(_ raw: UInt) -> Int { Int(bitPattern: raw) }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0xAC62B43C7E943E95 --target Demo"
+      And I run "swift-infer verify --replay-only"
+      Then it exits with 1
+      And it says "✓ now holds: 1   ✗ still failing: 1   ? inconclusive: 0"
+      And it says "✗ AC62B43C7E943E95 [round-trip] (Demo)"
+      And it says "✓ AC62B43C7E943E95 [round-trip] (Paths)"
+
+    # `Price` is the Money target's, and `normalize` is in the Demo target.
+    @builds
+    Scenario: The run passes once a function that one target adds to another target's type is put right
+      Given the file "Package.swift":
+        """swift
+        // swift-tools-version: 6.0
+        import PackageDescription
+
+        let package = Package(
+          name: "Demo",
+          platforms: [.macOS(.v14)],
+          products: [.library(name: "Demo", targets: ["Demo", "Money"])],
+          targets: [.target(name: "Demo", dependencies: ["Money"]), .target(name: "Money")]
+        )
+        """
+      And the file "Sources/Money/Money.swift":
+        """swift
+        public struct Price: Equatable, Sendable {
+          public var cents: Int
+
+          public init(cents: Int) { self.cents = cents }
+        }
+        """
+      And the Swift file:
+        """swift
+        import Money
+
+        extension Price {
+          public static func normalize(_ price: Price) -> Price { Price(cents: price.cents / 2) }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0x99683816A826B432"
+      Then it says "✗ verify fails: idempotence on Price.normalize over Price"
+      When the Swift file is changed to:
+        """swift
+        import Money
+
+        extension Price {
+          public static func normalize(_ price: Price) -> Price { Price(cents: max(0, price.cents)) }
+        }
+        """
+      And I run "swift-infer verify --replay-only"
+      Then it exits with 0
+      And it says "✓ now holds: 1   ✗ still failing: 0   ? inconclusive: 0"
+
+    # `UInt` has no `description(radix:)`.
+    @builds
+    Scenario: The run fails when the code no longer compiles, as nothing shows that the bug is fixed
+      Given the Swift file:
+        """swift
+        public enum ZigZag {
+          public static func encode(_ value: Int) -> UInt { value.magnitude }
+          public static func decode(_ raw: UInt) -> Int { Int(truncatingIfNeeded: raw) }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0xAC62B43C7E943E95"
+      And the Swift file is changed to:
+        """swift
+        public enum ZigZag {
+          public static func encode(_ value: Int) -> UInt { value.magnitude }
+          public static func decode(_ raw: UInt) -> Int { raw.description(radix: 16) }
+        }
+        """
+      And I run "swift-infer verify --replay-only"
+      Then it exits with 1
+      And it says:
+        """
+        ✓ now holds: 0   ✗ still failing: 0   ? inconclusive: 1   – skipped: 0
+          An inconclusive one fails the check: it could not be run, so nothing shows that it is fixed.
+        """
 
     Scenario: With nothing recorded there is nothing to fail
       Given the Swift file:

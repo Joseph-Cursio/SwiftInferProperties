@@ -60,6 +60,10 @@ public enum UnverifiableCause: String, Sendable, Equatable, CaseIterable {
     /// reader to widen a function that is already public.
     case crossTypePair
 
+    /// The law would have to generate a value of an enum with no cases. Filed under
+    /// `subjectNotVisible` until #880, with the advice to widen a function that is already public.
+    case namespaceCarrier
+
     /// The instance-method shape is not one the emitter can call.
     case instanceMethodShape
 
@@ -145,6 +149,7 @@ public enum UnverifiableCause: String, Sendable, Equatable, CaseIterable {
         ("unsupported-pair", .unsupportedPair),
         ("not-a-candidate", .subjectNotVisible),
         ("cross-type-pair", .crossTypePair),
+        ("namespace-carrier", .namespaceCarrier),
         ("instance-method-shape-not-supported", .instanceMethodShape),
         ("monotonicity-domain-not-comparable", .monotonicityDomainNotComparable),
         ("carrier-not-equatable", .carrierNotEquatable),
@@ -162,6 +167,7 @@ public enum UnverifiableCause: String, Sendable, Equatable, CaseIterable {
         case .unsupportedPair: "pairing unresolved"
         case .subjectNotVisible: "subject not visible to tests"
         case .crossTypePair: "functions of two different types"
+        case .namespaceCarrier: "the type is an enum with no cases"
         case .instanceMethodShape: "instance-method shape"
         case .monotonicityDomainNotComparable: "domain not ordered"
         case .carrierNotEquatable: "carrier has no equality"
@@ -232,6 +238,11 @@ public enum UnverifiableCause: String, Sendable, Equatable, CaseIterable {
                 + "leaves them out. Test one that was with `swift-infer verify --suggestion <hash>`. "
                 + "A survey does try a writer and a reader, such as `FlagsEncoder` and "
                 + "`FlagsDecoder`, and two functions with the same `@Discoverable(group:)`."
+
+        case .namespaceCarrier:
+            "an enum with no cases has no values, so there is nothing to generate. Two static functions "
+                + "in one, such as `encode` and `decode`, are tested over the first one's parameter, if "
+                + "each takes one argument and neither is generic, throws, or is `async`."
 
         case .carrierNotEquatable:
             "the law compares values with `==` and this carrier is not `Equatable`, so there "

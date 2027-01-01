@@ -102,7 +102,7 @@ struct VerifyRefutationGateTests {
         #expect(Verify.failsRefutationGate(enabled: true, records: records))
     }
 
-    /// The outcomes the user ruled out: errors, declines (every `not-a-candidate` is recorded as
+    /// The outcomes the user ruled out: errors, declines (each is recorded as
     /// `architectural-coverage-pending`), and skipped entries, which leave no record. The edge
     /// pass is advisory by design and cannot retract the default pass's verdict.
     @Test("--all-from-index: errors, declines, advisories and an empty survey do not")
@@ -113,7 +113,7 @@ struct VerifyRefutationGateTests {
             Self.record(.measuredError, detail: "exception: boom"),
             Self.record(
                 .architecturalCoveragePending,
-                detail: "not-a-candidate: carrier `SamplingSeed` is a caseless enum"
+                detail: "namespace-carrier: carrier `SamplingSeed` is a caseless enum"
             ),
             Self.record(.architecturalCoveragePending, detail: "unsupported-template: sorted-output"),
         ]

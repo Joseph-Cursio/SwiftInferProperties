@@ -169,23 +169,21 @@ extension SwiftInferCommand.Index {
         )
     }
 
-    /// The entry's generator carrier and its shape: the suggestion's own, except for a `(T) -> T`
-    /// round trip over a namespace, which quantifies over `T` and not over the namespace (a type
-    /// with no values). Re-attributing that one shape is what stops `caselessEnumCarrier`'s
-    /// decline from firing where the carrier is unambiguous — see
-    /// `StructuralBlocker.endomorphicNamespaceRoundTripDomain`, which keeps every other shape on
-    /// the namespace and so keeps it declining.
+    /// The entry's generator carrier and its shape: the suggestion's own, except for a round trip
+    /// over a namespace, which quantifies over its first function's parameter and not over the
+    /// namespace (a type with no values). See `StructuralBlocker.namespaceRoundTripDomain`, which
+    /// keeps what verify can't call on the namespace and so keeps it declining.
     ///
     /// **Only a new projection sees this.** An `index.json` written before it keeps the old
     /// `structuralBlocker` until `swift-infer index` runs again: verify's implicit reindex
     /// (`VerifyHarness.isStale`) compares source mtimes, not the tool that wrote the index, so a
-    /// survey over an untouched package still files the pair as `not-a-candidate`.
+    /// survey over an untouched package still declines the pair.
     private static func attributedCarrier(
         for suggestion: Suggestion,
         typeShapesByName: [String: PropertyLawCore.TypeShape]
     ) -> (carrierTypeName: String?, typeShape: IndexedTypeShape?) {
         let ownerShape = indexedTypeShape(for: suggestion, typeShapesByName: typeShapesByName)
-        let namespaceDomain = StructuralBlocker.endomorphicNamespaceRoundTripDomain(
+        let namespaceDomain = StructuralBlocker.namespaceRoundTripDomain(
             templateName: suggestion.templateName,
             ownerShape: ownerShape,
             evidence: suggestion.evidence

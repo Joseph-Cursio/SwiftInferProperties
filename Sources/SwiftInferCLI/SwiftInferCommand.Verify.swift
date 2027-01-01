@@ -275,7 +275,7 @@ public extension SwiftInferCommand {
             help: """
             Re-check every recorded counterexample in \
             .swiftinfer/verify-corpus.json (regression gate). Exits non-zero if \
-            any still fail.
+            any still fail or can't be run.
             """
         )
         public var replayOnly: Bool = false

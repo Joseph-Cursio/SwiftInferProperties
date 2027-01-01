@@ -71,6 +71,7 @@ extension SwiftInferCommand.Verify {
         // A prefix for each cause, so `report` doesn't tell the reader to widen what is public (#880).
         let detail = switch StructuralBlocker.obstacle(named: blocker) {
         case .crossTypePair: "cross-type-pair: \(StructuralBlocker.crossTypePairReason)"
+        case .namespaceCarrier: "namespace-carrier: \(blocker)"
         case .hiddenSubject: "not-a-candidate: \(blocker)"
         }
         return surveyErrorRecord(context, .architecturalCoveragePending, detail)

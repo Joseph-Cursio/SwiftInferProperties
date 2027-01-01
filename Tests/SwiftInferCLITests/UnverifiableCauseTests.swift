@@ -18,6 +18,7 @@ struct UnverifiableCauseTests {
             ("unsupported-carrier: ConfigModel", .unsupportedCarrier),
             ("unsupported-pair: encode(_:)", .unsupportedPair),
             ("not-a-candidate: no test can name the subject: it is `private`", .subjectNotVisible),
+            ("namespace-carrier: carrier `Wire` is a caseless enum", .namespaceCarrier),
             ("cross-type-pair: the two functions belong to different types", .crossTypePair),
             ("instance-method-shape-not-supported", .instanceMethodShape),
             ("monotonicity-domain-not-comparable: Money", .monotonicityDomainNotComparable),

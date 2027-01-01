@@ -3,7 +3,8 @@ import Foundation
 import SwiftInferCore
 import Testing
 
-/// A `(T) -> T` round trip on a caseless-enum namespace is indexed over `T`, not declined.
+/// A round trip on a caseless-enum namespace is indexed over its first function's parameter, not
+/// declined.
 ///
 /// **The reproduction** (`Tests/Fixtures/namespace-round-trip-corpus/Codec.swift`, the toy
 /// `Slug.encode` / `Slug.decode` over `String`): `verify --suggestion` measured the pair over
@@ -13,9 +14,9 @@ import Testing
 /// `NamespaceRoundTripVerifyMeasuredTests`; this one pins the index entry, which is where the two
 /// modes parted.
 ///
-/// **The control is the general case**, which must keep declining: a `String -> Data` /
-/// `Data -> String` pair on a namespace has two candidate carriers (`StructuralBlocker`).
-@Suite("Namespace round trips — (T) -> T is indexed over T; the general case still declines")
+/// **A `String -> Data` / `Data -> String` pair declined here until #880**, as having two candidate
+/// carriers. The control is now a pair that verify can't call at all, as both functions throw.
+@Suite("Namespace round trips — indexed over the first function's parameter")
 struct NamespaceRoundTripIndexTests {
 
     private final class SilentDiagnostics: DiagnosticOutput, @unchecked Sendable {
@@ -36,6 +37,14 @@ struct NamespaceRoundTripIndexTests {
 
             /// Decode bytes produced by `encode`.
             public static func decode(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+        }
+
+        public enum StrictWire {
+            /// Encode a string as UTF-8 bytes.
+            public static func encode(_ text: String) throws -> Data { Data(text.utf8) }
+
+            /// Decode bytes produced by `encode`.
+            public static func decode(_ data: Data) throws -> String { String(decoding: data, as: UTF8.self) }
         }
         """
 
@@ -87,7 +96,11 @@ struct NamespaceRoundTripIndexTests {
     }
 
     private static func roundTrip(on owner: String, in entries: [SemanticIndexEntry]) throws -> SemanticIndexEntry {
-        try #require(entries.first { $0.templateName == "round-trip" && $0.typeName == owner })
+        // By both owners: `Wire`'s encoder is paired with `StrictWire`'s decoder too.
+        try #require(entries.first {
+            $0.templateName == "round-trip" && $0.typeName == owner
+                && $0.secondaryOwner?.qualifiedTypeName == owner
+        })
     }
 
     @Test("Slug.encode/decode over String is not blocked, and its carrier is String")
@@ -111,12 +124,25 @@ struct NamespaceRoundTripIndexTests {
         #expect(entry.typeShape?.name == "Token")
     }
 
-    @Test("Wire.encode/decode (String -> Data -> String) still declines as a caseless enum")
-    func crossTypeNamespacePairStillDeclines() throws {
+    /// The usual shape of a codec. `verify --suggestion` found a bug in such a pair, and
+    /// `prove-then-show` and `--replay-only` never ran it (#880).
+    @Test("Wire.encode/decode (String -> Data -> String) is not blocked, and its carrier is String")
+    func pairOfTwoValueTypesIsACandidate() throws {
         let entry = try Self.roundTrip(on: "Wire", in: Self.indexEntries())
-        let blocker = try #require(entry.structuralBlocker)
-        #expect(blocker.contains("caseless enum"))
-        #expect(blocker.contains("Wire"))
+        #expect(entry.structuralBlocker == nil, "\(entry.structuralBlocker ?? "")")
+        #expect(entry.carrierTypeName == "String")
+        #expect(entry.typeName == "Wire")
+    }
+
+    @Test("a throwing pair still declines, and the reports don't say to widen it")
+    func throwingPairStillDeclines() throws {
+        let entry = try Self.roundTrip(on: "StrictWire", in: Self.indexEntries())
+        #expect(entry.structuralBlocker?.contains("`StrictWire` is a caseless enum") == true)
         #expect(entry.carrierTypeName == nil)
+        let record = SwiftInferCommand.Verify.structurallyBlockedRecord(
+            for: entry, context: SwiftInferCommand.Verify.recordContext(for: entry)
+        )
+        #expect(UnverifiableCause.classify(detail: record?.outcomeDetail) == .namespaceCarrier)
+        #expect(!UnverifiableCause.namespaceCarrier.remedy.contains("internal"))
     }
 }

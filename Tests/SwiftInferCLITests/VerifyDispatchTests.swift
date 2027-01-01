@@ -139,7 +139,7 @@ struct VerifyDispatchTests {
     @Test("--all-from-index: declines and errors do not exit non-zero under --fail-on-refutation")
     func surveyDeclinesPass() throws {
         let recorder = Recorder(records: [
-            Self.record(.architecturalCoveragePending, detail: "not-a-candidate: carrier `Slug` is a caseless enum"),
+            Self.record(.architecturalCoveragePending, detail: "namespace-carrier: carrier `Slug` is a caseless enum"),
             Self.record(.measuredError, detail: "build-failed"),
         ])
         try execute(["--all-from-index", "--fail-on-refutation"], recorder)

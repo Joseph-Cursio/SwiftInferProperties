@@ -1376,6 +1376,10 @@ carriers depending on which direction the stub runs: `g(f(a)) == a` generates `A
 `f(g(b)) == b` generates `B`. *A caseless enum has no values* requires no such choice and
 cannot be wrong. **Re-attribution stays open and would supersede this.**
 
+**Superseded on 2027-01-01 (#880).** The stub only ever ran `g(f(a)) == a`, and `verify --suggestion`
+already generated `A` for it, so the survey now does too. A bug found that way had been recorded and
+then never run again. The decline is left for a pair verify can't call, such as one that throws.
+
 **The predicate is provable, not heuristic.** Swift does not permit adding cases to an enum
 in an extension, so `kind == .enum && enumCases.isEmpty` is a statement about inhabitants,
 not about what the scan happened to read.
