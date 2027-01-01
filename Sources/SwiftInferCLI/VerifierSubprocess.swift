@@ -47,6 +47,10 @@ public enum VerifierSubprocess {
     /// the path-dependency user module) with testing enabled, so a stub's
     /// `@testable import <UserModule>` resolves `internal` symbols. Harmless
     /// for stdlib-carrier stubs that don't `@testable`-import anything.
+    ///
+    /// `--no-color-diagnostics` because Swift 6.4 colours its messages even into a pipe (#878), and the
+    /// output is searched and shown as plain text. Every toolchain from 6.2, the oldest this package
+    /// builds with, has the option.
     /// - Parameter product: when non-nil, builds **only** that product rather than
     ///   the whole package. Required by `SharedVerifierPackage`, where the package
     ///   holds one executable target per surveyed suggestion: a whole-package build
@@ -68,7 +72,7 @@ public enum VerifierSubprocess {
     ) throws -> Output {
         var arguments = [
             "swift", "build", "--package-path", workdir.path,
-            "-Xswiftc", "-enable-testing",
+            "--no-color-diagnostics", "-Xswiftc", "-enable-testing",
         ]
         if let product {
             arguments.append(contentsOf: ["--product", product])

@@ -204,10 +204,8 @@ Feature: Finding out whether the code keeps one suggested rule
       Then it exits with 1
       And it says "template 'guard-domain' has no verify composer, so its law is proposed but never executed"
 
-    # `encode` gives back the wrong type. Today two lines of the source and the compiler's own command line are shown,
-    # and not what it said: with Swift 6.4 its messages have colours in them, and the search for ": error: " finds none.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/878
-    @builds @wip
+    # `encode` gives back the wrong type.
+    @builds
     Scenario: Code that doesn't compile is an error with the compiler's own message
       Given the Swift file:
         """swift
