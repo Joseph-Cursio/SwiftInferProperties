@@ -1,19 +1,22 @@
-/// A signal that already knows the property **cannot be measured**, for a reason
+/// A signal that already knows **not to measure** the property in a survey, for a reason
 /// that has nothing to do with whether a generator exists for the carrier.
 ///
 /// ## Why this is a separate concept from a low score
 ///
-/// Some counters demote a suggestion because it is *unlikely*. A few demote it
-/// because the law, as paired, **cannot type-check** — the shape is wrong, not the
-/// confidence. `verify` finds that out by trying, and then reports whatever error
-/// it happens to hit first, which is not the reason.
+/// Some counters demote a suggestion because it is *unlikely*. A few say that the law
+/// can't be run, or that running it over a whole index tells nobody anything. `verify`
+/// finds the first kind out by trying, and then reports whatever error it happens to
+/// hit first, which is not the reason.
+///
+/// **Only the survey reads it.** `verify --suggestion` tries whatever it is asked for, and
+/// `--replay-only` tries a pair of two types whose counterexample was recorded.
 ///
 /// Measured 2026-08-05: all 45 cross-module `round-trip` pairs in this repo's index
 /// were filed as `unsupported-carrier: <CarrierName>` — *no generator derives this
 /// carrier*. That reads as a **carrier-reach gap**, and it is not one: even a
-/// perfect generator would not make `PeerProposal.canonicalLawName` resolve, because
-/// the inverse half lives on a different type in a different module. The carrier is
-/// beside the point.
+/// perfect generator would not have made `PeerProposal.canonicalLawName` resolve, because
+/// the inverse half lives on a different type in a different module. (Since #875 the index
+/// records that type, and the call resolves.) The carrier is beside the point.
 ///
 /// **The cost of that mislabelling is demonstrated, not hypothetical.** It is what
 /// produced the claim *"round-trip's zero is carrier reach"* in the whole-corpus
@@ -33,20 +36,22 @@
 ///
 /// ## Adding a case
 ///
-/// The bar is that the signal makes the property **unstatable as paired**, not
-/// merely improbable. A counter that means "probably wrong" belongs in the score,
-/// where a reader can overrule it; this list is for shapes where trying is
-/// pointless. Keep it short — every entry here is a claim that verify's own error
-/// would have been less informative.
+/// The bar is that trying is pointless, not merely likely to fail. A counter that means
+/// "probably wrong" belongs in the score, where a reader can overrule it. Keep it short —
+/// every entry here is a claim that verify's own answer would have been less informative.
+/// `crossTypeRoundTripPair` no longer meets the first half of that; see `blockingKinds`.
 public enum StructuralBlocker {
 
-    /// Signal kinds whose firing means the law cannot type-check as paired.
+    /// Signal kinds whose firing keeps a law out of a survey.
     ///
-    /// One member today, and it earned its place by measurement rather than by
-    /// argument. `crossTypeRoundTripPair`'s own detail string already states the
-    /// conclusion — *"property cannot type-check across distinct containing
-    /// types"* — so this is only carrying a verdict that already existed as far as
-    /// the thing that needed it.
+    /// **`crossTypeRoundTripPair` was here because the law could not be run, and stays as a
+    /// decision (#875).** Its detail says *"property cannot type-check across distinct
+    /// containing types"*. That was true of the call verify wrote, which put both functions on
+    /// the first type, and not of the law: verify now calls each on its own, and
+    /// `--suggestion` tests such a pair. The survey still leaves it out, because every version
+    /// of a codec is paired with every other, and nearly all of those pairs were never meant to
+    /// fit together. Two types that do say they are a pair, a writer and a reader or a shared
+    /// `@Discoverable(group:)`, don't raise the signal, and the survey runs them.
     /// `subjectNotVisibleToTests` joined on 2026-08-09 and meets the bar in the strictest
     /// way available: the law is not merely unlikely to type-check, the test target cannot
     /// NAME the symbol. `discover` already said so in prose — *"NO TEST CAN RUN THIS LAW AS
@@ -146,8 +151,36 @@ public enum StructuralBlocker {
     /// The reason to record for an entry, or `nil` when nothing structural blocks it.
     ///
     /// Returns the signal's own `detail` rather than a re-spelling: the counter
-    /// wrote the sentence, and a second wording would drift from it.
+    /// wrote the sentence, and a second wording would drift from it. The exception is a pair
+    /// of two types, whose detail explains a score, and with a reason that isn't why the
+    /// survey leaves the pair out. It comes last: `verify --suggestion`, its remedy, can't run a
+    /// pair with a private function either.
     public static func reason(among signals: [Signal]) -> String? {
-        signals.first { blockingKinds.contains($0.kind) }?.detail
+        let blocking = signals.filter { blockingKinds.contains($0.kind) }
+        guard let signal = blocking.first(where: { $0.kind != .crossTypeRoundTripPair }) ?? blocking.first else {
+            return nil
+        }
+        return signal.kind == .crossTypeRoundTripPair ? crossTypePairReason : signal.detail
+    }
+
+    /// Why a survey leaves out a pair of functions of two types.
+    public static let crossTypePairReason = "the two functions belong to different types, and "
+        + "nothing says that the types are a pair, so the survey does not test them together"
+
+    /// What kind of reason a row's `structuralBlocker` gives, as each has its own remedy.
+    public enum Obstacle: Sendable, Equatable {
+        /// `crossTypePairReason`.
+        case crossTypePair
+        /// The subject is private.
+        case hiddenSubject
+    }
+
+    /// Reads the text, since that is what the index keeps. An index from before #875 has the
+    /// signal's own detail for a pair of two types.
+    public static func obstacle(named blocker: String) -> Obstacle {
+        let crossTypeOpenings = [
+            crossTypePairReason, "Cross-type round-trip pair", "The two halves live in different types",
+        ]
+        return crossTypeOpenings.contains(where: blocker.hasPrefix) ? .crossTypePair : .hiddenSubject
     }
 }

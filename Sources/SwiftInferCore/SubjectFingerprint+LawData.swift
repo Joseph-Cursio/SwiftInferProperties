@@ -47,7 +47,8 @@ extension SubjectFingerprint {
                 byLocation: byLocation
             ),
             lawData: suggestion.match?.documentedRangeMatch,
-            dedupeBody: suggestion.match?.dedupeCountMatch
+            dedupeBody: suggestion.match?.dedupeCountMatch,
+            pairedCall: pairedCall(of: suggestion)
         )
     }
 
@@ -62,12 +63,40 @@ extension SubjectFingerprint {
     /// oracle plus the count laws. A record stamped before the column existed cannot say which it
     /// ran, so it must read as unvalidatable, the same rule as `documentedRange`'s above.
     public static func stamped(
-        bodies: String?, lawData range: DocumentedRange?, dedupeBody: DedupeBody? = nil
+        bodies: String?, lawData range: DocumentedRange?, dedupeBody: DedupeBody? = nil, pairedCall: String? = nil
     ) -> String? {
         guard let bodies else { return nil }
-        let ranged = range.map { folding($0, into: bodies) } ?? bodies
+        let ranged = range.map { folding($0, into: bodies) } ?? pairedCall.map { digest("\(bodies)|\($0)") } ?? bodies
         guard let dedupeBody else { return ranged }
         return digest(["dedupe-count", ranged, dedupeBody.route.rawValue].joined(separator: "|"))
+    }
+
+    private static func pairedCall(of suggestion: Suggestion) -> String? {
+        guard suggestion.evidence.count >= 2 else { return nil }
+        let first = suggestion.evidence[0]
+        return pairedCall(
+            templateName: suggestion.templateName,
+            first: (first.displayName, first.qualifiedTypeName ?? suggestion.carrier),
+            second: (suggestion.evidence[1].displayName, .ofSecondFunction(in: suggestion))
+        )
+    }
+
+    /// The two calls of a pair that verify used to get wrong, or `nil` for any other law (#875).
+    ///
+    /// It called the second function on the first one's type, and both without their labels. So a
+    /// pair of two types, or with a label, could be said to hold by a run of some other function. The
+    /// bodies are the same since, and a record stamped with them alone must not count.
+    static func pairedCall(
+        templateName: String,
+        first: (name: String, type: String?),
+        second: (name: String, owner: FunctionOwner?)
+    ) -> String? {
+        guard ["round-trip", "differential-equivalence"].contains(templateName), let owner = second.owner else {
+            return nil
+        }
+        let hasLabel = [first.name, second.name].contains { $0.contains(":") && !$0.hasSuffix("(_:)") }
+        guard hasLabel || owner.qualifiedTypeName != first.type else { return nil }
+        return [first.type ?? "", first.name, owner.qualifiedTypeName ?? "", second.name].joined(separator: "|")
     }
 
     /// Fold a doc comment's stated range into a body fingerprint. All three fields count:
@@ -93,13 +122,26 @@ public extension SemanticIndexEntry {
 
     /// What verify stamps its evidence with: the entry's body fingerprint (`subjectFingerprint`,
     /// bodies only) folded with the bounds the entry carries — the bounds verify actually ran.
-    /// Equal to `subjectFingerprint` on every row with no `documentedRange` and no `dedupeBody`.
+    /// Equal to `subjectFingerprint` on every row with no `documentedRange`, no `dedupeBody` and no
+    /// `SubjectFingerprint.pairedCall`.
     /// Computed, never stored, so the index column keeps one meaning (#701, #711).
     var evidenceFingerprint: String? {
-        SubjectFingerprint.stamped(bodies: subjectFingerprint, lawData: documentedRange, dedupeBody: dedupeBody)
+        SubjectFingerprint.stamped(
+            bodies: subjectFingerprint, lawData: documentedRange, dedupeBody: dedupeBody, pairedCall: pairedCall
+        )
+    }
+
+    private var pairedCall: String? {
+        secondaryFunctionName.flatMap {
+            SubjectFingerprint.pairedCall(
+                templateName: templateName,
+                first: (primaryFunctionName, qualifiedTypeName ?? typeName),
+                second: ($0, secondaryOwner)
+            )
+        }
     }
 
     /// Whether this row's law has data outside its bodies, so its evidence fingerprint differs
     /// from `subjectFingerprint`.
-    var carriesLawData: Bool { documentedRange != nil || dedupeBody != nil }
+    var carriesLawData: Bool { documentedRange != nil || dedupeBody != nil || pairedCall != nil }
 }

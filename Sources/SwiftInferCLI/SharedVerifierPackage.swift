@@ -59,6 +59,7 @@ enum SharedVerifierPackage {
 
     /// A stub that composed successfully and wants a target.
     struct Member {
+        /// The index's row, which the verdict is recorded for.
         let entry: SemanticIndexEntry
         let stubSource: String
         let userPackage: VerifierWorkdir.UserPackageReference?
@@ -74,6 +75,10 @@ enum SharedVerifierPackage {
         /// How many members before this one state the same law, for another of the user's targets
         /// (#747). One name used twice would stop the whole package from loading.
         var copy = 0
+
+        /// The row as the stub calls it (`Verify.callingThroughModules`). A regression test calls it so
+        /// too, but evidence stamped from it would match no row that `discover` or `docc` reads.
+        var called: SemanticIndexEntry?
     }
 
     /// Write the package. Returns its root.

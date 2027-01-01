@@ -42,6 +42,37 @@ extension FunctionScanner {
         return PreconditionHelperHop.applied(to: declarations.typeDecls, trapping: declarations.trapping)
     }
 
+    /// Whether a file of `directory` declares `name`: a type, by its full path (`Outer.Item`), or a
+    /// function outside any type. An extension doesn't declare the type it extends.
+    ///
+    /// A private one counts only in `source`, the file of the code that uses the name. Nothing in
+    /// another file can mean it.
+    ///
+    /// Only the files that have the word in them are parsed, and one that can't be read declares
+    /// nothing. Here for its `SoundPurity.unconfigured`: no verdict leaves it either.
+    public static func declares(_ name: String, in directory: URL, seenFrom source: URL? = nil) -> Bool {
+        let word = name.split(separator: ".").last.map(String.init) ?? name
+        let files = SwiftSourceFiles.sorted(in: directory)
+        let ownFile = source?.resolvingSymlinksInPath()
+        return LargeStackWorkers.run {
+            files.contains { file in
+                guard let code = try? String(contentsOf: file, encoding: .utf8), code.contains(word) else {
+                    return false
+                }
+                let corpus = scanCorpus(tree: Parser.parse(source: code), file: file.path, purity: .unconfigured)
+                let isOwnFile = file.resolvingSymlinksInPath() == ownFile
+                // `summaries` has the private functions and the local ones too.
+                let hidden = corpus.restricted.filter { !isOwnFile && $0.restriction != .internalOrSPI }
+                return corpus.typeDecls.contains {
+                    $0.kind != .extension && $0.qualifiedName == name
+                        && !$0.isInsideCode && (isOwnFile || !$0.isFilePrivate)
+                } || corpus.summaries.contains {
+                    $0.containingTypeName == nil && $0.name == name && !hidden.map(\.summary).contains($0)
+                }
+            }
+        }
+    }
+
     /// What the declarations-only loop keeps per directory.
     private struct Declarations: Sendable {
         var typeDecls: [TypeDecl] = []

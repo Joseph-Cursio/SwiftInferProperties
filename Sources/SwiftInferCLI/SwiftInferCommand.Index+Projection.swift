@@ -148,6 +148,7 @@ extension SwiftInferCommand.Index {
             typeShape: typeShape,
             secondaryFunctionName: secondary.name,
             secondaryMemberShape: secondary.shape,
+            secondaryOwner: secondary.owner,
             // #701 — the bounds the doc comment states, which only `DocumentedRangeTemplate`
             // computes; every other template's match carries none, so this is `nil` there.
             documentedRange: suggestion.match?.documentedRangeMatch,
@@ -196,8 +197,8 @@ extension SwiftInferCommand.Index {
     /// V1.49.C.2 — read the second-half function name from the Suggestion's
     /// evidence array, for the templates whose law names TWO functions. The
     /// round-trip template emits `evidence = [forward, reverse]`; v1.49
-    /// persists the second half so the verify resolver can use it as a
-    /// non-curated fallback. Returns `nil` for single-function templates and
+    /// persists the second half so that verify calls the function that the
+    /// suggestion names. Returns `nil` for single-function templates and
     /// for evidence arrays with fewer than 2 entries.
     ///
     /// **`differential-equivalence` joined 2026-08-08**, and it needed no new
@@ -236,12 +237,22 @@ extension SwiftInferCommand.Index {
         return suggestion.evidence[1].displayName
     }
 
-    /// Both second-half columns at once, so `buildEntry` spends one line on them, not two —
+    /// The second-half columns at once, so `buildEntry` spends one line on them —
     /// it sits at SwiftLint's 50-line body cap.
     private static func secondaryHalf(
         for suggestion: Suggestion
-    ) -> (name: String?, shape: MemberAccessShape?) {
-        (secondaryFunctionName(for: suggestion), secondaryMemberShape(for: suggestion))
+    ) -> SecondaryHalf {
+        SecondaryHalf(
+            name: secondaryFunctionName(for: suggestion),
+            shape: secondaryMemberShape(for: suggestion),
+            owner: secondaryFunctionName(for: suggestion).flatMap { _ in .ofSecondFunction(in: suggestion) }
+        )
+    }
+
+    private struct SecondaryHalf {
+        let name: String?
+        let shape: MemberAccessShape?
+        let owner: FunctionOwner?
     }
 
     /// #701 — whether the second evidence row is a computed property, for the one template

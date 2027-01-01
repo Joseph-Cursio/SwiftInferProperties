@@ -5,7 +5,7 @@
 
 The one-shot **inversion of the conservative default**. Normally `discover`
 *hides* `Possible`-tier picks to avoid overwhelming you with false positives.
-`prove-then-show` instead **tests** every pick (including `Possible`) and shows
+`prove-then-show` instead **tests** every pick it can (including `Possible`) and shows
 what survives — because execution, not a static score, is the arbiter of truth.
 
 ## What it does
@@ -53,12 +53,18 @@ interaction surveys already speak the same 5-outcome vocabulary.
 | **Proven** | `measured-bothPass` — held under an executed property test | **surface these** |
 | **Expected to hold** | `measured-defaultFails` on a `.likely`-or-better pick, with a counterexample and no partial coverage. On the interaction surface the invariant check itself must have failed: a trap in the subject's own code stays in Disproven | **read these first** — and read both readings |
 | **Disproven** | `measured-defaultFails` on a lower-confidence pick, or on a stronger one that misses a condition above; its row says which | a guess that did not survive |
-| **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier | **NOT tested, NOT a pass** — explicitly separated |
+| **Unverifiable** | `architectural-coverage-pending` — no generator for the carrier, or another reason that its heading gives | **NOT tested, NOT a pass** — explicitly separated |
 | **Inconclusive** | edge-case advisory / tooling error | needs a look |
 
 **The first line counts the picks that were tested**, out of all: `3 of 5 pick(s) tested`. A
 pick was tested when its run gave an answer. An Unverifiable one wasn't, and neither was one that
 is Inconclusive because of an error, such as a build that failed or a run that crashed.
+
+**A pair of functions from two types is left out on purpose**, and is Unverifiable. Every version of
+a codec is paired with every other, and few of those pairs were meant to fit together. Test one that
+was with `verify --suggestion <hash>`. The pair is tested here too if the types' names say that they
+belong together, as `FlagWriter` and `FlagReader` do, or if both functions have the same
+`@Discoverable(group:)`.
 
 **A partial pass says so.** On the interaction surface a run can pass without trying every
 action, because the verifier can't build some payloads. The row stays in Proven and names what

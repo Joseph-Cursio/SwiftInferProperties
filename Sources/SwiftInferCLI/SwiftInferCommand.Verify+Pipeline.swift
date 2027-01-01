@@ -32,13 +32,14 @@ extension SwiftInferCommand.Verify {
             target: target,
             packageRoot: packageRoot
         )
-        let entry = withAcceptedRoute(resolved.entry, acceptedDedupeBody)
         // V1.149 — path-depend on the user package and `@testable`-import the module, so the
         // stub can call functions defined there (incl. `internal`). Absent `--target`, the module
         // is DERIVED from the entry's own source path: the flag was optional and its absence
         // silent, so the common gesture — `verify --suggestion <hash>` — reached none of the
         // user's own code and failed to build. See `VerifyCommand+Wiring`.
         let wiring = Self.wiring(for: resolved, explicitTarget: target, packageRoot: packageRoot)
+        let accepted = withAcceptedRoute(resolved.entry, acceptedDedupeBody)
+        let entry = callingThroughModules(accepted, imports: wiring.extraImports, packageRoot: packageRoot)
         let stubBundle = try Self.buildStubBundle(
             entry: entry,
             budget: parseBudget(budgetString),

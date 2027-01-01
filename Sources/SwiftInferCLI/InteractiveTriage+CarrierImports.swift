@@ -60,7 +60,8 @@ extension InteractiveTriage {
             forTypes: referenced,
             entryModule: entryModule,
             sourceFileByTypeName: carrierImports.sourceFileByTypeName,
-            packageRoot: carrierImports.packageRoot
+            packageRoot: carrierImports.packageRoot,
+            location: suggestion.evidence.first?.location.file
         )
         // The entry module is already on its own line above, emitted whether or not the carrier
         // reaches it, so re-emitting it here would duplicate the import.

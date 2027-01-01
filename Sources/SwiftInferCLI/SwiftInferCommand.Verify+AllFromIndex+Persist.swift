@@ -17,6 +17,19 @@ extension SwiftInferCommand.Verify {
         return records.sorted { position($0) < position($1) }
     }
 
+    /// Whether a survey left out a pair of two types that `verify --suggestion` has tested, as the
+    /// survey's own report tells the reader to. The verdict stays, if it is about the code as it is.
+    private static func isLeftOut(_ record: SurveyRecord, butMeasuredIn log: VerifyEvidenceLog) -> Bool {
+        guard UnverifiableCause.classify(detail: record.outcomeDetail) == .crossTypePair,
+              let known = log.record(for: VerifyEvidenceRecorder.normalizedIdentityHash(record.identityHash)),
+              let fingerprint = record.evidenceFingerprint, fingerprint == known.subjectFingerprint
+        else { return false }
+        switch known.outcome {
+        case .measuredBothPass, .measuredEdgeCaseAdvisory, .measuredDefaultFails: return true
+        case .measuredError, .architecturalCoveragePending: return false
+        }
+    }
+
     /// Persist a completed survey: verify-evidence (one upsert per record) and
     /// the v1.143 replay corpus (accumulate the default-fail counterexamples).
     /// One batch timestamp — the survey is one logical measurement run. Both
@@ -41,7 +54,8 @@ extension SwiftInferCommand.Verify {
         // outputs of the run, and a half-persisted run is a worse artifact than none.
         guard persistEvidence else { return }
         let capturedAt = now
-        let batch = collected.map { record in
+        let measured = VerifyEvidenceStore.load(startingFrom: packageRoot).log
+        let batch = collected.filter { !isLeftOut($0, butMeasuredIn: measured) }.map { record in
             VerifyEvidence(
                 identityHash: VerifyEvidenceRecorder.normalizedIdentityHash(record.identityHash),
                 template: record.templateName,

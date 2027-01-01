@@ -78,6 +78,11 @@ enum VerifyImportSet {
     /// before this existed. The rest are sorted, because an import list that reorders between
     /// runs would make two otherwise-identical stubs differ and defeat replay.
     ///
+    /// A name that the entry's own module declares needs no other, whatever the map says. The map has
+    /// one file for a name, and two targets can each have a type of it; importing both made every use
+    /// of it ambiguous (#880). `location` is where the law's function is, as a private type of another
+    /// file isn't the one that it uses.
+    ///
     /// A type whose declaration site resolves to no module is **silently skipped**.
     /// `VerifyTargetInference` declines nested packages, dependency checkouts and non-`Sources/`
     /// layouts. Failing loudly here would turn a build error that names the missing type into an
@@ -107,20 +112,23 @@ enum VerifyImportSet {
         forTypes typeNames: Set<String>,
         entryModule: String?,
         sourceFileByTypeName: [String: String],
-        packageRoot: URL
+        packageRoot: URL,
+        location: String? = nil
     ) -> [String] {
+        let locations = IndexedLocations(packageRoot: packageRoot)
         var resolved: Set<String> = []
         for name in typeNames {
             guard let file = sourceFileByTypeName[name],
                   let module = VerifyTargetInference.module(
                       forLocation: file,
                       packageRoot: packageRoot
-                  )
+                  ),
+                  module != entryModule, !resolved.contains(module),
+                  entryModule.map({ locations.declares(name, in: $0, seenFrom: location) }) != true
             else { continue }
             resolved.insert(module)
         }
         guard let entryModule else { return resolved.sorted() }
-        resolved.remove(entryModule)
         return [entryModule] + resolved.sorted()
     }
 

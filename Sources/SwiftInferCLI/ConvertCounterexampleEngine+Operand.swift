@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import SwiftInferTemplates
 
 extension ConvertCounterexampleEngine.Args {
@@ -8,9 +9,12 @@ extension ConvertCounterexampleEngine.Args {
     }
 
     /// `callee` for a file or test name. With an operand it may carry its label
-    /// (`Bag.merge(with:)`), which the call needs and a name cannot hold.
+    /// (`Bag.merge(with:)`), which the call needs and a name cannot hold. A round trip's first
+    /// function can too, and keeps it without the colon: `Crate.pack(old:)` isn't `Crate.pack`.
     var calleeName: String {
-        operand == nil ? callee : RoundTripPairResolver.stripParameterLabels(callee)
+        operand == nil
+            ? callee.replacingOccurrences(of: ":", with: "")
+            : RoundTripPairResolver.stripParameterLabels(callee)
     }
 }
 

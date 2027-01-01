@@ -87,10 +87,9 @@ Feature: Finding out whether the code keeps one suggested rule
 
   Rule: What runs is what the suggestion names
 
-    # The suggestion pairs version 1's encoder with version 2's decoder, which don't belong together. Today version 1's
-    # own decoder is run instead, and the wrong pair is said to hold.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/875
-    @builds @wip
+    # The suggestion pairs version 1's encoder with version 2's decoder, which don't belong together. Version 1 has a
+    # decoder of its own, which would pass.
+    @builds
     Scenario: The encoder of one version doesn't fit the decoder of another
       Given the Swift file:
         """swift
@@ -106,6 +105,73 @@ Feature: Finding out whether the code keeps one suggested rule
         """
       When I run "swift-infer verify --suggestion 0x5E8CD81363F1E23A"
       Then it says "✗ verify fails: round-trip CodecV1.encode/CodecV2.decode over Int"
+
+    # The suggestion names `decode(legacy:)`, which turns every bit over. The `decode` beside it would pass.
+    @builds
+    Scenario: A decoder isn't confused with another that differs only in its argument's label
+      Given the Swift file:
+        """swift
+        public enum WireEncoder {
+          public static func encode(_ value: Int) -> UInt { UInt(bitPattern: value) }
+        }
+
+        public enum WireDecoder {
+          public static func decode(_ raw: UInt) -> Int { Int(bitPattern: raw) }
+          public static func decode(legacy raw: UInt) -> Int { Int(bitPattern: ~raw) }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0x96B4AA17234ABFCD"
+      Then it says "✗ verify fails: round-trip WireEncoder.encode/WireDecoder.decode(legacy:) over Int"
+
+    @builds
+    Scenario: A writer and a reader that do belong together pass
+      Given the Swift file:
+        """swift
+        public struct FlagWriter {
+          public static func serialize(_ flags: [Bool]) -> String { flags.map { $0 ? "1" : "0" }.joined() }
+        }
+
+        public struct FlagReader {
+          public static func deserialize(_ text: String) -> [Bool] { text.map { $0 == "1" } }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0x31A6C4AC0C45255B"
+      Then it says "✓ verify holds (strong): round-trip FlagWriter.serialize/FlagReader.deserialize over [Bool]"
+
+    # `Price` is the Money target's, and both functions are in the Demo target.
+    @builds
+    Scenario: A pair that one target adds to another target's type passes
+      Given the file "Package.swift":
+        """swift
+        // swift-tools-version: 6.0
+        import PackageDescription
+
+        let package = Package(
+          name: "Demo",
+          platforms: [.macOS(.v14)],
+          products: [.library(name: "Demo", targets: ["Demo", "Money"])],
+          targets: [.target(name: "Demo", dependencies: ["Money"]), .target(name: "Money")]
+        )
+        """
+      And the file "Sources/Money/Money.swift":
+        """swift
+        public struct Price: Equatable, Sendable {
+          public var cents: Int
+
+          public init(cents: Int) { self.cents = cents }
+        }
+        """
+      And the Swift file:
+        """swift
+        import Money
+
+        extension Price {
+          public static func encode(_ price: Price) -> Int { price.cents }
+          public static func decode(_ raw: Int) -> Price { Price(cents: raw) }
+        }
+        """
+      When I run "swift-infer verify --suggestion 0xA422B62A392488F6"
+      Then it says "✓ verify holds (strong): round-trip Price.encode/Price.decode over Price"
 
     # Making a value from another and taking it out again is a round trip too. Today the program calls the initializer
     # as if it were a method, and the property as if it were a function, so it doesn't compile.

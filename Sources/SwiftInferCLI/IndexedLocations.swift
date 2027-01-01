@@ -48,6 +48,14 @@ struct IndexedLocations {
         return targets.isEmpty || targets.contains { $0.name == target } ? conventionalDirectory(target) : nil
     }
 
+    /// Whether `name` is `target`'s own in the code at `location`, or to other targets if that is `nil`
+    /// (`FunctionScanner.declares`).
+    func declares(_ name: String, in target: String, seenFrom location: String?) -> Bool {
+        guard let directory = directory(of: target) else { return false }
+        let source = location.flatMap(file).map { URL(fileURLWithPath: $0) }
+        return FunctionScanner.declares(name, in: directory, seenFrom: source)
+    }
+
     /// The target that `name` stands for when it isn't a target's own: its module, as `my_core` is
     /// `my-core`'s, or its directory, as in `index --target System` for `Sources/System`.
     func targetName(_ name: String) -> String {

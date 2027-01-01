@@ -178,7 +178,7 @@ struct DocumentedRangeVerifySupportTests {
             _ = try SwiftInferCommand.Verify.buildStubBundle(entry: entry, budget: .small)
         } throws: { error in
             guard case VerifyError.staleIndexEntry = error else { return false }
-            return String(describing: error).contains("Re-run `swift-infer index`")
+            return String(describing: error).contains("Re-run `swift-infer index --target <X>`")
         }
     }
 

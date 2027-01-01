@@ -28,6 +28,7 @@ extension SemanticIndexEntry {
         case typeShape
         case secondaryFunctionName
         case secondaryMemberShape
+        case secondaryOwner
         case documentedRange
         case dedupeBody
         case carrierTypeName
@@ -66,6 +67,9 @@ extension SemanticIndexEntry {
         self.secondaryMemberShape = try container.decodeIfPresent(
             MemberAccessShape.self, forKey: .secondaryMemberShape
         )
+        // Added for #875, and read the same way: absent → `nil` → a pair whose second call needs a
+        // type declines as stale.
+        self.secondaryOwner = try container.decodeIfPresent(FunctionOwner.self, forKey: .secondaryOwner)
         // Added for #701, and read the same way: absent → `nil` → a `documented-range` entry
         // declines as stale.
         self.dedupeBody = try container.decodeIfPresent(DedupeBody.self, forKey: .dedupeBody)
@@ -141,8 +145,10 @@ extension SemanticIndexEntry {
         // Unconditional, for the reason the three above are: back-compat lives on the decoder,
         // and `FieldCoverageReflectionTests` rejects a stored property that can miss the encoded
         // form. Each is null except on its own template's rows: `secondaryMemberShape` on
-        // `emptiness-agreement` rows, `documentedRange` on `documented-range` rows.
+        // `emptiness-agreement` rows, `documentedRange` on `documented-range` rows, and
+        // `secondaryOwner` on the rows of laws that name two functions.
         try container.encode(secondaryMemberShape, forKey: .secondaryMemberShape)
+        try container.encode(secondaryOwner, forKey: .secondaryOwner)
         try container.encode(documentedRange, forKey: .documentedRange)
         try container.encode(dedupeBody, forKey: .dedupeBody)
         try container.encode(target, forKey: .target)

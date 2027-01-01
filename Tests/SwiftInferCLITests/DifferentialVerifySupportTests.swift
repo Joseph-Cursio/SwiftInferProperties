@@ -37,7 +37,8 @@ struct DifferentialVerifySupportTests {
             firstSeenAt: "2026-08-08T00:00:00Z",
             lastSeenAt: "2026-08-08T00:00:00Z",
             typeName: carrier,
-            secondaryFunctionName: secondary
+            secondaryFunctionName: secondary,
+            secondaryOwner: FunctionOwner(qualifiedTypeName: "Sorting")
         )
     }
 

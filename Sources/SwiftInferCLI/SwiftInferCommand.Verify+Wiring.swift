@@ -94,13 +94,72 @@ extension SwiftInferCommand.Verify {
             carrier: entry.carrierTypeName ?? entry.typeName ?? "",
             shapes: shapes
         )
-        let modules = VerifyImportSet.modules(
+        var modules = VerifyImportSet.modules(
             forTypes: reachable,
             entryModule: entryModule,
             sourceFileByTypeName: sourceFiles,
-            packageRoot: packageRoot
+            packageRoot: packageRoot,
+            location: entry.location
         )
+        // #875 — a law can name a second function that another module declares.
+        if let second = secondModule(of: entry, packageRoot: packageRoot), !modules.contains(second) {
+            modules.append(second)
+        }
         return userPackageWiring(modules: modules, packageRoot: packageRoot)
+    }
+
+    /// The module of the law's second function, if it isn't the first one's.
+    ///
+    /// Read from where the function is, never from its type's name: two targets can each have a
+    /// type of that name, and the program that imports both is ambiguous, or runs the other one.
+    private static func secondModule(of entry: SemanticIndexEntry, packageRoot: URL) -> String? {
+        guard let location = entry.secondaryOwner?.location else { return nil }
+        let first = VerifyTargetInference.sourcePath(from: entry.location)
+        guard VerifyTargetInference.sourcePath(from: location) != first,
+              let module = VerifyTargetInference.module(forLocation: location, packageRoot: packageRoot),
+              module != VerifyTargetInference.module(forLocation: entry.location, packageRoot: packageRoot)
+        else { return nil }
+        return module
+    }
+
+    /// `entry` with its functions called through their modules, where the program imports another
+    /// module that has the same name: `Core.Codec.encode`. A module that only extends the type doesn't
+    /// have the name, and a call through it wouldn't compile.
+    ///
+    /// Without it such a program doesn't compile, or, if the law's own type is private, compiles and
+    /// runs the other module's function. Only then, as the module's name can't be written where the
+    /// module has a type of that name too.
+    static func callingThroughModules(
+        _ entry: SemanticIndexEntry, imports: [String], packageRoot: URL
+    ) -> SemanticIndexEntry {
+        let modules = imports.map { $0.replacingOccurrences(of: "@testable ", with: "") }
+        guard modules.count > 1,
+              let first = VerifyTargetInference.module(forLocation: entry.location, packageRoot: packageRoot)
+        else { return entry }
+        let locations = IndexedLocations(packageRoot: packageRoot)
+        func isAmbiguous(_ type: String?, function: String, from module: String, at location: String?) -> Bool {
+            let name = type.map { String($0.prefix { $0 != "." && $0 != "<" }) }
+                ?? RoundTripPairResolver.stripParameterLabels(function)
+            return locations.declares(name, in: module, seenFrom: location)
+                && modules.contains { $0 != module && locations.declares(name, in: $0, seenFrom: nil) }
+        }
+        func throughModule(_ type: String?, _ module: String) -> String {
+            ([IndexedLocations.module(module)] + [type].compactMap(\.self)).joined(separator: ".")
+        }
+        var entry = entry
+        let type = entry.qualifiedTypeName ?? entry.typeName
+        if isAmbiguous(type, function: entry.primaryFunctionName, from: first, at: entry.location) {
+            entry.qualifiedTypeName = throughModule(type, first)
+        }
+        if let owner = entry.secondaryOwner, let name = entry.secondaryFunctionName {
+            let second = secondModule(of: entry, packageRoot: packageRoot) ?? first
+            if isAmbiguous(owner.qualifiedTypeName, function: name, from: second, at: owner.location) {
+                entry.secondaryOwner = FunctionOwner(
+                    qualifiedTypeName: throughModule(owner.qualifiedTypeName, second), location: owner.location
+                )
+            }
+        }
+        return entry
     }
 
     /// Convenience over a resolved lookup — the form both pipelines actually call, so the maps
