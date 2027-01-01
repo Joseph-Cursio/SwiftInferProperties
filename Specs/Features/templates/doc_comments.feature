@@ -204,9 +204,6 @@ Feature: What a function's doc comment says counts
         | rule             | functions   |
         | documented-range | portion(_:) |
 
-    # `between` and `from` are only read in lower case, so a comment that starts with the range gets no suggestion.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/850
-    @wip
     Scenario: A comment that starts with "Between" gives a range too
       Given the Swift file:
         """swift
@@ -223,10 +220,6 @@ Feature: What a function's doc comment says counts
         | rule             | functions  | score | tier   |
         | documented-range | fraction() | 60    | Likely |
 
-    # The whole comment is searched, so the range of the argument is taken for the result's: documented-range is
-    # suggested, as Likely, and says that the width lies between 0 and 1.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/850
-    @wip
     Scenario: The range of an argument isn't a rule about the result
       Given the Swift file:
         """swift
@@ -237,10 +230,6 @@ Feature: What a function's doc comment says counts
       When I run "swift-infer discover --target Demo"
       Then it suggests nothing
 
-    # Any range in the comment counts, whatever is said of it. documented-range is suggested, as Likely, and says that
-    # the result lies between 0 and 1.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/850
-    @wip
     Scenario: A range that the comment says is not kept isn't a rule
       Given the Swift file:
         """swift

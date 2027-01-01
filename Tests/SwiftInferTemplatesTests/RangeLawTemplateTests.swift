@@ -75,6 +75,9 @@ struct RangeLawTemplateTests {
         ("A percentage, between 0 and 100.", "0", "100"),
         ("Ranges from -1 to 1.", "-1", "1"),
         ("Opacity, 0.0…1.0", "0.0", "1.0"),
+        ("Between 0 and 1.", "0", "1"),
+        ("From 0 to 1.", "0", "1"),
+        ("FROM 0 THROUGH 1.", "0", "1"),
     ])
     func rangeShapes(doc: String, lower: String, upper: String) {
         #expect(DocumentedRangeTemplate.statedRange(in: doc) == DocumentedRange(lower: lower, upper: upper))
@@ -88,6 +91,60 @@ struct RangeLawTemplateTests {
         // The last is not one of the shapes: a bare `a to b` is read only inside parentheses or
         // after `from`, because prose names versions and spans that way.
         #expect(DocumentedRangeTemplate.statedRange(in: doc) == nil)
+    }
+
+    /// The texts are as `DocCommentExtractor` joins them: one line, whose items keep their bullets (#850).
+    @Test("a range given for an argument or an error is not the result's", arguments: [
+        "The width of the bar in points. - Parameter progress: how much is done, from 0 to 1.",
+        "The width. - Parameters:   - progress: from 0 to 1.   - scale: in points.",
+        "- parameter `progress`: between 0 and 1",
+        "The width. - Throws: `RangeError` outside 0...1.",
+        "The width. - Returns: points. - Parameter progress: from 0 to 1.",
+        "The width of the bar. - Precondition: `x` is between 0 and 1.", "The width. - Requires: x in 0...1.",
+        "Maps a progress of 0...1 to a width. - Parameter scale: from 1 to 300.",
+    ])
+    func argumentRange(doc: String) {
+        #expect(DocumentedRangeTemplate.statedRange(in: doc) == nil)
+    }
+
+    @Test("the result's range is read beside an argument's", arguments: [
+        "The share, from 0 to 1. - Parameter level: from 0 to 1.",
+        "The share, from 0 to 1. - Parameter level: any.",
+        "The share. - Parameter level: from 0 to 10. - Returns: a value between 0 and 1.",
+        "The share. - Parameters:   - level: in 0..<10.   - scale: [1, 5] - Throws: never. - Returns: 0...1",
+        "- Returns: from 0 to 1. - Parameter level: not limited.",
+        "A scale - parameter free, from 0 to 1.",
+    ])
+    func resultRangeBesideAnArgument(doc: String) {
+        #expect(DocumentedRangeTemplate.statedRange(in: doc) == DocumentedRange(lower: "0", upper: "1"))
+    }
+
+    @Test("a range its own sentence denies is not read", arguments: [
+        "How bright the light is. Not limited to 0...1.",
+        "It isn't kept between 0 and 1.", "It isn’t kept between 0 and 1.",
+        "The result can never be relied on to be in [0, 1].",
+        "A ratio (0.5 is half) that is not clamped to 0...1.",
+        "0...1 is not guaranteed.", "The range from 0 to 1 isn't enforced, so check it.",
+        "Between 0 and 1, but not guaranteed.", "From 0 to 1 (not clamped).", "From 0 to 1, unclamped.",
+        "Usually from 0 to 1, though this isn't enforced.", "0...1; the code doesn't check it, and it is not kept.",
+        "From 0 to 1, but not always.",
+    ])
+    func deniedRange(doc: String) {
+        #expect(DocumentedRangeTemplate.statedRange(in: doc) == nil)
+    }
+
+    @Test("a denial of something else leaves the range", arguments: [
+        "This is not slow. Between 0 and 1.",
+        "Between 0 and 1. It is not rounded.",
+        "A share between 0 and 1, not a percentage.",
+        "Lies between 0 and 1 and is never NaN.",
+        "The share (0 to 1). Not limited to 0...100 by the caller.",
+        "Does not round - Returns: from 0 to 1",
+        "Never leaves 0...1.", "The result never falls outside 0...1.", "It can't be outside 0...1.",
+        "Clamped to 0...1 no matter the input.", "If there is no total, 0; otherwise a fraction from 0 to 1.",
+    ])
+    func denialElsewhere(doc: String) {
+        #expect(DocumentedRangeTemplate.statedRange(in: doc) == DocumentedRange(lower: "0", upper: "1"))
     }
 
     @Test("a numeric member documenting its range is proposed, carrying the bounds")
