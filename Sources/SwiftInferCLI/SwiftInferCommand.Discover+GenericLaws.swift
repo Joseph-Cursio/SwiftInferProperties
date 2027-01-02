@@ -117,9 +117,10 @@ extension SwiftInferCommand.Discover {
     ///
     /// **A `@ClockDeterministic` async function keeps its law.** SEI refutes every `async`
     /// declaration on its signature (`.declaredAsync`), which is no witness of anything, and the
-    /// clock claim is what substitutes for the seed's purity there. A summary carries no refutation
-    /// kind, so an async clock-deterministic body that ALSO names a real marker keeps its law too,
-    /// exactly as before this gate; `AsyncDeterminismLawTests` pins the case the gate must not take.
+    /// clock claim is what substitutes for the seed's purity there. A summary says only whether a
+    /// `try` is all that refutes it, and nothing of what `async` may hide, so an async
+    /// clock-deterministic body that ALSO names a real marker keeps its law too, exactly as before
+    /// this gate; `AsyncDeterminismLawTests` pins the case the gate must not take.
     static func isWithheldAsImpure(_ summary: FunctionSummary, refutingNames: Set<String>) -> Bool {
         if summary.isAsync, summary.isClockDeterministic { return false }
         return TemplateRegistry.isImpureWithWitness(summary, refutingNames: refutingNames)

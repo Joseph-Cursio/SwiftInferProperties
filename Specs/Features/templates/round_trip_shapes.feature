@@ -127,23 +127,28 @@ Feature: How the two functions of a round trip can be written
         | input-totality   | decode(_:) | 30    | Possible |
       And the doubts about the value-round-trip of "decode(_:)" include "You must supply `write`"
 
-  Rule: An async function that can't throw is never paired
+  Rule: An async function is never paired
 
-    # The same two functions without `async` are a Strong round trip, and so they are with `async throws`. With `async`
-    # alone a function gets no suggestion of any kind, and neither the docs nor the output says so. Should it, or should
-    # the output say why not?
+    # The same two functions without `async` are a Strong round trip. With it neither is suggested, whether or not it
+    # can throw. The reference lists `async` among the things that rule a function out, but the output doesn't say that
+    # it did. Should they be suggested, or should the output say why not?
     # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/845
     @undecided
-    Scenario: An async pair that can't throw gets no suggestion
+    Scenario Outline: An <effects> pair gets no suggestion
       Given the Swift file:
         """swift
         enum Flags {
-          static func pack(_ flags: [Bool]) async -> UInt8 { flags.reduce(0) { $0 << 1 | ($1 ? 1 : 0) } }
-          static func unpack(_ byte: UInt8) async -> [Bool] { (0..<8).reversed().map { byte >> $0 & 1 == 1 } }
+          static func pack(_ flags: [Bool]) <effects> -> UInt8 { flags.reduce(0) { $0 << 1 | ($1 ? 1 : 0) } }
+          static func unpack(_ byte: UInt8) <effects> -> [Bool] { (0..<8).reversed().map { byte >> $0 & 1 == 1 } }
         }
         """
       When I run "swift-infer discover --target Demo --include-possible"
       Then it suggests nothing
+
+      Examples:
+        | effects      |
+        | async        |
+        | async throws |
 
   Rule: A pair whose result changes from one call to the next can't be a round trip
 

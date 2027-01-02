@@ -35,6 +35,12 @@ import SwiftInferCore
 /// The two passing laws this *does* remove are `isDirectory(_:)` and `isStale(…)`, both
 /// filesystem reads. Those are the cases the veto exists for, not its cost.
 ///
+/// **Since 2027-01-01 the scope reads the witness, not the `throws` clause** (#841). Until then a throwing
+/// subject was spared whatever refuted it, so `throws` turned the check off for a function that deletes a
+/// file. Now only a propagated `try` is spared (`FunctionSummary.refutedOnlyByPropagatedTry`), which is what
+/// the eight `encode(to:)` rows rest on. What that moved is in `docs/measurements/purity-veto-precision.md`
+/// under *Throwing functions*.
+///
 /// ## Every path to a stub, not only this one (2026-11-12)
 ///
 /// The measurement above priced this function, which runs inside `TemplateRegistry.discover`.
@@ -47,11 +53,10 @@ public extension TemplateRegistry {
 
     /// Veto every suggestion resting on a witness-refuted subject.
     ///
-    /// **The scope predicate is `PackagePurityJoin.refutingNames`, reused rather than
-    /// restated.** A `.refuted` declaration that does not throw cannot be an
-    /// ignorance-only refutation — `propagatedTry` requires a `throws` clause by
-    /// definition and `noBody` is structurally unreachable — and a subject the join
-    /// retracted carries a witness one hop away.
+    /// A `.refuted` subject carries a witness unless a propagated `try` is all that refutes it, which the
+    /// scanner records (`refutedOnlyByPropagatedTry`). A subject that calls a function the join settled
+    /// impure carries one too, a hop away: that half is `PackagePurityJoin.refutingNames`, reused rather
+    /// than restated.
     public static func applyImpureSubjectVeto(
         to suggestions: [Suggestion],
         summaries: [FunctionSummary]
@@ -65,10 +70,15 @@ public extension TemplateRegistry {
                 guard let summary = summaryAt[row.location],
                       isImpureWithWitness(summary, refutingNames: refutingNames)
                 else { return nil }
-                if suggestion.templateName == Self.totalityTemplateName,
-                   let trap = summary.soleTrap,
-                   !summary.calledFreeFunctionNames.contains(where: refutingNames.contains) {
+                if suggestion.templateName == Self.effectTemplateName, keepsThrowingHandler(summary, refutingNames) {
+                    return nil
+                }
+                guard !callsSettledImpure(summary, refutingNames) else { return summary }
+                if suggestion.templateName == Self.totalityTemplateName, let trap = summary.soleTrap {
                     trapsOnly.append((summary, trap))
+                    return nil
+                }
+                if suggestion.templateName == Self.codableTemplateName, summary.isThrows, summary.soleTrap != nil {
                     return nil
                 }
                 return summary
@@ -93,9 +103,21 @@ public extension TemplateRegistry {
         // finding — a verdict that is an initialiser default — biting a consumer instead of
         // an advisory. Six suites went `.suppressed` before this gate existed, and
         // `defaultedVerdictIsNotEvidence` is what keeps them that way.
-        summary.bodyFingerprint != nil
-            && summary.purityVerdict == .refuted
-            && (!summary.isThrows || summary.calledFreeFunctionNames.contains(where: refutingNames.contains))
+        //
+        // **A function still judged pure stays so.** The join has already retracted the ones that call an
+        // impure function. `refutingNames` is read after it, so asking here again would be its second hop,
+        // which was measured and declined (`docs/measurements/purity-join-member-calls.md`).
+        //
+        // The join retracts nothing else, so for every other verdict an impure callee is looked for here: a
+        // throwing function keeps its verdict there, whether a `try` refutes it or nothing does.
+        guard summary.bodyFingerprint != nil, summary.purityVerdict != .pure else { return false }
+        if summary.purityVerdict == .refuted, !summary.refutedOnlyByPropagatedTry { return true }
+        return callsSettledImpure(summary, refutingNames)
+    }
+
+    /// Whether the body calls a function of the package settled impure: a witness one hop away.
+    private static func callsSettledImpure(_ summary: FunctionSummary, _ refutingNames: Set<String>) -> Bool {
+        summary.calledFreeFunctionNames.contains(where: refutingNames.contains)
     }
 
     /// The same veto for suggestions TestLifter promoted, which join after
@@ -144,6 +166,23 @@ public extension TemplateRegistry {
     /// `assert`s, among them. Every other template keeps the veto on a trap: their laws are not
     /// about traps, and a trap there is a precondition the generator does not know.
     static let totalityTemplateName = "input-totality"
+
+    /// Encoding can't be without `throws`, and a trap is not an effect: an `as!` in `encode(to:)` does nothing
+    /// outside the process. The veto must not cost this template its rows, so it reads a throwing subject's
+    /// trap as the caveat it was before (#841). An encoder that touches a file is still withheld.
+    static let codableTemplateName = TemplateName.codableRoundTrip.rawValue
+
+    /// The one template whose subject is meant to have an effect: `replay-idempotence` says that running a
+    /// handler twice under one key has its effects once, and accepting it writes a scaffold that calls
+    /// nothing until it is completed. So nothing is executed that this veto guards against.
+    static let effectTemplateName = TemplateName.replayIdempotence.rawValue
+
+    /// Whether a handler keeps `replay-idempotence`: exactly when it did before #841, so that reading a
+    /// throwing function's witness takes no such row and gives none. What was withheld from a function that
+    /// throws was the refuted one that calls a settled-impure function.
+    private static func keepsThrowingHandler(_ summary: FunctionSummary, _ refutingNames: Set<String>) -> Bool {
+        summary.isThrows && !(summary.purityVerdict == .refuted && callsSettledImpure(summary, refutingNames))
+    }
 
     /// The exempted suggestion, saying which trap it rests on — a withheld veto is as much a
     /// decision as an applied one, and the reader deserves the line that reads the body.

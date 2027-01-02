@@ -134,12 +134,11 @@ extension PurityVetoPrecisionMeasuredTests {
             }
             guard !refutedSubjects.isEmpty else { return nil }
 
-            // **The shipped rule.** A `.refuted` declaration that does not throw cannot be
-            // an ignorance-only refutation: `propagatedTry` requires a `throws` clause by
-            // definition and `noBody` is structurally unreachable. A subject retracted BY
-            // the join carries a witness one hop away, which the name set catches.
+            // **The shipped rule**, since #841 the witness rather than the `throws` clause: only a
+            // `try` that can't be followed names nothing. A subject retracted BY the join carries a
+            // witness one hop away, which the name set catches.
             let witnessBearing = refutedSubjects.contains { subject in
-                !subject.isThrows
+                !subject.refutedOnlyByPropagatedTry
                     || subject.calledFreeFunctionNames.contains(where: refutingNames.contains)
             }
             return Removal(

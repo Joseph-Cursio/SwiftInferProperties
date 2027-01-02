@@ -30,6 +30,7 @@ struct ImpureSubjectVetoTests {
         line: Int,
         verdict: PurityVerdict = .pure,
         isThrows: Bool = false,
+        onlyPropagatesTry: Bool = false,
         calls: [String] = [],
         analysed: Bool = true
     ) -> FunctionSummary {
@@ -46,6 +47,7 @@ struct ImpureSubjectVetoTests {
             bodySignals: .empty,
             isInferredPure: verdict == .pure,
             purityVerdict: verdict,
+            refutedOnlyByPropagatedTry: onlyPropagatesTry,
             bodyFingerprint: analysed ? "FEEDFACE" : nil,
             calledFreeFunctionNames: calls
         )
@@ -101,7 +103,7 @@ struct ImpureSubjectVetoTests {
     func joinedSubjectIsVetoed() {
         let callee = Self.summary(name: "spawn", line: 5, verdict: .refuted)
         let caller = Self.summary(
-            name: "drain", line: 20, verdict: .refuted, isThrows: true, calls: ["spawn"]
+            name: "drain", line: 20, verdict: .refuted, isThrows: true, onlyPropagatesTry: true, calls: ["spawn"]
         )
         let vetoed = TemplateRegistry.applyImpureSubjectVeto(
             to: [Self.suggestion(on: caller)], summaries: [callee, caller]
@@ -116,7 +118,9 @@ struct ImpureSubjectVetoTests {
     /// `Encoder` throws; `propagatedTry` is ignorance, not evidence.
     @Test("a throwing subject refuted only by a propagated try is NOT vetoed")
     func throwingSubjectIsNotVetoed() {
-        let subject = Self.summary(name: "encode", line: 30, verdict: .refuted, isThrows: true)
+        let subject = Self.summary(
+            name: "encode", line: 30, verdict: .refuted, isThrows: true, onlyPropagatesTry: true
+        )
         let kept = Self.apply(subject)
 
         #expect(!kept.score.signals.contains { $0.kind == .impureSubject }, """

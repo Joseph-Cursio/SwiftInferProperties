@@ -723,6 +723,7 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 
 | Kind | Trigger |
 |---|---|
+| `.impureSubject` | A function that the suggestion rests on depends on something outside it, or changes it: see below |
 | `.nonDeterministicBody` | `FunctionSummary.bodySignals.hasNonDeterministicCall == true` (system clock, `Date()`, `random*`, network calls, etc.) — applied by all templates with body-signal access |
 | `.nonEquatableOutput` | The law compares results of a type that its target declares and no file makes `Equatable`: see below |
 
@@ -758,7 +759,7 @@ Score → Tier (`Sources/SwiftInferCore/Tier.swift`):
 
 ## Vetoes
 
-Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. The two veto kinds:
+Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. The three veto kinds:
 
 ### `.nonDeterministicBody`
 
@@ -777,6 +778,16 @@ Fires when the function body calls a non-deterministic API. The detector is a te
 Applied by: idempotence, round-trip, commutativity, associativity, identity-element, inverse-pair, monotonicity, invariant-preservation.
 
 When fired, the rendered explainability block surfaces the API name(s) so the developer can see *why* the suggestion was vetoed (and decide whether to refactor the function for testability).
+
+### `.impureSubject`
+
+Fires when a function the suggestion rests on is seen to depend on something outside it, or to change it. Examples are `FileManager`, `UserDefaults`, `URLSession`, `Process`, `print`, `NSLog`, `Date.now` and `Calendar.current`, a write to a static variable through `Self` or the type's name, `async`, and a call to a free function of the package that does one of these and can't throw. A possible crash (`!`, `try!`, `precondition`, `fatalError`) counts as well, because a generated test doesn't know which inputs to avoid. Running the test would run that code.
+
+It makes no difference whether the function is marked `throws`. Only one thing is different there: a `try` on a call that can't be followed says nothing about what the call does, so it doesn't count.
+
+Applied by: every template, and the laws written for `--seeds`. Exceptions: `input-totality` is still suggested for a function that has only a possible crash in its body against it, since a crash is what it looks for, and so is `codable-round-trip` for an `encode(to:)`. A possible crash in a parameter's default value still rules the function out. `replay-idempotence` is still suggested for a handler that throws, since it is about the handler's effect, and accepting it writes a test that calls nothing until you complete it. One such handler is left out: one that calls a free function of the package as above and also has a `try` that can't be followed, or anything else against it. Marking an `async` function `@ClockDeterministic` exempts it only from being ruled out for `--seeds`.
+
+A suggestion for a pair is left out if either function is ruled out. If the other one is named in `--seeds` and has no suggestion left, it gets the laws that a seeded function without one gets: `determinism`, or `mutator-determinism` and `mutator-idempotence` for a `pure-mutator` seed. Accepting one writes a test that runs the function, so check first what a `try` in it calls.
 
 ### `.nonEquatableOutput`
 

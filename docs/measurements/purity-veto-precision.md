@@ -1,6 +1,13 @@
 # What would a purity veto cost?
 
-> **Status:** `measured` · **As of:** 2026-11-12
+> **Status:** `measured` · **As of:** 2027-01-01
+
+> ⚠ **Extended 2027-01-01 to throwing subjects (#841) — read *Throwing functions*.** Until then `throws` turned the
+> veto off, so a throwing function that deletes a file was suggested, and an accepted test ran it. Now only a `try`
+> that can't be followed is spared. **242 of 11,178 rows are withheld over 34 corpora, none is gained, and this
+> repository's 1,006 don't move.** 151 of the 242 rest on `async` code. At least 53 withheld rows are over
+> code that does nothing outside, 33 of them over swift-foundation's date parsers.
+
 > ⚠ **Re-taken 2026-09-17 — read that section first.** The broad arm re-prices; **the witness-scoped arm can no longer be priced by any survey**, so its verdict below stands as a dated 2026-08-18 result, and the suite now prices the COMPLEMENT — the rows scoping spares — which is fully recorded ([#514](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/514), resolved 2026-09-18).
 
 > ⚠ **Re-taken 2026-10-06 with construction facts wired in.** (head `c432f691` · SEI `f2ea8d6` · before = main `67f77e54`, same pin) **No arm moved with the table** — configured
@@ -110,6 +117,215 @@ counts only the template path; this section's figures come from a one-off A/B, n
 suite. The lifted path keys on a bare name, which this document's own *Provenance* warns against at
 an exact join; unanimity makes it refuse rather than guess, and every lifted row it moved here was a
 true impurity, but it was measured on one corpus.
+
+## Throwing functions (2027-01-01, #841)
+
+**What was wrong.** The veto took a `.refuted` verdict for evidence only if the function didn't throw, because a
+propagated `try` refutes it too and says nothing. But every other refutation of a throwing function was ignored with
+it. `try FileManager.default.removeItem(atPath:)` was suggested as Strong, and an accepted `input-totality` test
+deleted the file.
+
+**The rule now.** The scanner records whether a propagated `try` is **all** that refutes a function
+(`FunctionSummary.refutedOnlyByPropagatedTry`), and the veto spares only that. SEI checks the `try` last, after the
+markers, the traps and the default arguments, so that witness means that none of them fired. `ReducerPurityAnalyzer`
+names no witness, so it must say `.pure` as well. A function that raises only its own errors (`.pureButPartial`) is
+now also withheld for an impure function of the package it calls: the join retracts only `.pure`, so nothing looked
+before. That moved no row here. The veto treats such a function like one refuted only by a `try`, so
+`purity-blocking-callee-census.md` stands: nothing tells the two apart. The lifted rows and the `--seeds` fallbacks
+share the predicate, so they follow.
+
+**Three templates keep a throwing subject's row** that the rule alone would take:
+
+| template | kept when | why |
+|---|---|---|
+| `input-totality` | a trap in the body is the only refuter | the trap is what the law is about (`totality-trap-exemption.md`) |
+| `codable-round-trip` | a trap in the body is the only refuter | an encoder can't be written without `throws`, and an `as!` in it has no effect outside |
+| `replay-idempotence` | the function throws | the law is about the effect, and its stub calls nothing until it is completed |
+
+The first now covers throwing parsers, and it says so in the row. The other two keep what they had. A function that
+calls an impure function of its package keeps neither of the first two. A throwing handler that calls one keeps
+`replay-idempotence` if that is all there is against it. If it is refuted too, by a `try` or by anything else, the row
+was withheld before #841 and still is: the veto only gets stricter here.
+
+**A trap in a default argument keeps no row.** `parseLink(_:base: URL = URL(string: "…")!) throws` had its
+`input-totality` row before #841 and has none now, like the same function without `throws`. That crash doesn't depend on
+the text, so it isn't what the law looks for. No row measured below was lost to a default argument.
+
+### Measured
+
+`discover --sources <target> --include-possible` with a release build of `42f3daca` and one of this change, over file
+copies that nothing else could change: 307 source directories of 34 corpora. 22 are the manifest's, and 12 are other
+repositories on the same machine. Every run exited 0.
+
+| | directories | rows before | rows after | withheld | gained | rescored |
+|---|---:|---:|---:|---:|---:|---:|
+| this repository's `Sources/` | 9 | 1,006 | 1,006 | 0 | 0 | 0 |
+| the manifest's other 21 corpora | 180 | 7,761 | 7,590 | 171 | 0 | 0 |
+| the 12 others | 118 | 2,411 | 2,340 | 71 | 0 | 0 |
+| **all** | **307** | **11,178** | **10,936** | **242** | **0** | **0** |
+
+`codable-round-trip` went 294 → 291. By tier, the 242 are 150 Possible, 49 Advisory, 37 Likely and 6 Strong.
+
+⚠ **These are the revisions that were checked out**, listed at the end of this section, and whether the checkouts had
+uncommitted changes wasn't checked. SwiftLint and SwiftMarkdownWiki were copied but not scanned: they have no
+`Sources/<target>` folder, which is what the script looks for.
+
+**At the revisions that past runs recorded the answer is the same.** The manifest pins no corpus; it records a revision
+per run. `git archive` of the latest recorded one gives 18 of the 22 manifest corpora: **5,145 → 4,985 rows over 176
+directories, 160 withheld, 0 gained, 0 rescored**, and one `codable-round-trip` lost, `Calendar`'s. 154 of the 160 are
+rows that the table above counts too. The other 6 were read: an upload, a file read and a subprocess, and three that
+do nothing outside (a checksum lost to the `.send` token, and two over a debounce on a virtual clock). The missing
+four: the recorded revisions of swift-numerics, swift-algorithms and swift aren't on this machine, and
+SwiftLintRuleStudio records none.
+
+### Every withheld row, by reason
+
+All 91 rows that don't rest on `async` code were read against their source. Of the 151 that do, which rest on 107
+functions, a random sample of 40 functions was read (Python's `random`, seed 841).
+
+| reason | rows | what reading them shows |
+|---|---:|---|
+| `async` | 151 | of the 40 functions, 36 read or change something outside (files, databases, the network, a subprocess), 1 depends on a closure it is given, and **3 are harmless** |
+| a clock or settings read | 37 | 4 are true reads. **33 are harmless in practice:** six date parsers of swift-foundation use `Date.now` only for the example in the error they throw |
+| a trap | 20 | 7 read or write a database or advance a parser. **13 do nothing outside:** mostly decoders and helpers whose `!` or `assert` guards an invariant |
+| a value it builds | 15 | 11 are true (`UUID` references in XcodeProj, a timestamp or `id` default, an SQLite read, a duplicated file descriptor). **4 are false:** SEI follows decoders to a `Date` that is only decoded |
+| a file, a process or the keychain | 13 | all true |
+| a name token only | 4 | 1 is true (`RenderTrend.run()`), **3 are false** |
+| a consumer-producer chain | 2 | both consumers are `async`: one resizes a file, the other reads a signature |
+
+So **at least 53 of the 242 rows are over code that does nothing outside**: 33, 13, 4 and 3. Some are good laws. Three
+were Strong: swift-protobuf's two round trips of `serializedBytes`, lost to an `assert`, and swift-foundation's `format`
+and `parse` of a `DateFormatStyle`. **None of them is lost to `throws`:** the same function without it loses the same
+law. The remedy for the 33 is to read where a marker stands, which is SEI's question.
+
+**Three `encode(to:)` rows don't survive.** swift-foundation's `Calendar` really does compare itself with the user's
+current calendar. The other two are swift-docc's (`RenderNode`, `TaskGroupRenderSection`), and are 2 of the 4 false
+ones above. 6 more would have gone to a trap, which is why that template is spared one.
+
+### Name tokens: they veto throwing functions too
+
+`ReducerPurityAnalyzer` alone refutes 104 of the 11,374 throwing functions in these directories. By the lines that
+match, 35 `await` something inside a closure, 39 call something named `.run`, and the rest `send`, `cancel`, use `Task`
+or write to `Self`. Of the 39, 15 start a program (git, `swift build`), 20 read files, print or drive a network loop,
+and 4 do nothing outside.
+
+| choice | cost |
+|---|---|
+| **they veto (chosen)** | 4 rows of 11,178, of which 3 are good laws: a property list decoder's `parser.run`, a checksum's `stream.send`, and a round-trip check |
+| they don't | no evidence is left against a function that is handed its `Process`: `try process.run()` names no marker. SwiftPM's eight git functions and SwiftLintRuleStudio's eight folder walks would be open to every template and seed |
+
+The tokens stay, because a gate here may only get stricter, and because the same tokens already veto functions that
+don't throw. `reducer-purity-name-tokens.md` has the case for `.run`.
+
+### `async throws`
+
+An `async` function that can't throw was always withheld, since SEI refutes `async` on the signature. `async throws`
+slipped through on `throws`. It is withheld now, which is the largest part of the change.
+
+⚠ **The `@ClockDeterministic` claim doesn't save a template row.** This veto never read the claim, so a claimed `async`
+function had none, and now a claimed `async throws` function loses its rows too. Only the `--seeds` fallbacks honour
+the claim, so such a function keeps the `determinism` law it gets when seeded. No row that moved here was over a
+claimed function: the scanned code has one, MacCloud_server's `reduce`, which doesn't throw and had no row.
+
+Whether the output should say that `async` ruled a function out is
+[#845](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/845).
+
+### Seeds
+
+| seeds | laws for seeded functions, before | after |
+|---|---:|---:|
+| SwiftAssist's (`fixtures/reference-oracle-scaffold-census/`) | 202 | 203 |
+| swift-format's | 18 | 18 |
+
+One SwiftAssist law is withheld, over `parse(_:)`, which reads the file it is given. Two are gained: `buildProseText(from:)`
+and `qualifiedPath(_:)` lost a template row through their partner and so get the fallback. Both are pure. Seeding
+**every** throwing function as both kinds, which no linter would, takes rows from 10,356 to 8,816: 1,317 laws for seeds
+are withheld and 9 gained the same way.
+
+⚠ **Three of those 9 use a database.** They are GRDB's `inserted(_:onConflict:)` and `saved(_:onConflict:)`, which write
+to it, and `fastDecode(fromStatement:atUncheckedIndex:context:)`, which reads from it. The other six are XcodeProj's
+`makeBuildPhase`, `makeFileReference`, `makeFolder`, `makeGroup`, `makeVariantGroup` and `makeVersionGroup`. Each of
+the 9 only passes on an error, so nothing is seen against it, and its partner was what ruled the row out.
+
+**So a seeded function can get a test that runs its effect where it had none.** Take `saved(_ path:) throws`, which
+calls its mutating partner `save(_:)`, which creates a folder at `path`. Before, the pair was a Strong
+`dual-style-consistency`, and accepting it wrote no test. Now `saved` gets `determinism`, Advisory, and accepting that
+writes a test that calls it with random paths. This is what a seeded function without a partner got all along: the seed
+vouches for it, and a `try` that can't be followed doesn't overrule the seed. SwiftProjectLint (read at `ec9f54eb`)
+seeds no such function as pure, because the same `try` refutes it there. A hand-written seed can name one, and so can
+an `idempotency` seed, which doesn't ask whether the function is pure.
+
+### Not answered
+
+- **No law was run.** "Harmless" is a reading of the source.
+- **A throwing function of the package that deletes a file still isn't evidence against its callers.** The join keeps its
+  `!isThrows` seeds ([#899](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/899)).
+- **The pinned census can't price this.** `theShippedVetoMatchesTheScope` counts this repository, where nothing moved.
+
+<details>
+<summary>Corpora and revisions</summary>
+
+| corpus | revision | in the manifest | directories | rows before | rows after |
+|---|---|---|---:|---:|---:|
+| cycle27-surface | `42f3daca` | yes | 1 | 0 | 0 |
+| GRDB.swift | `0d8cf958` | yes | 1 | 270 | 265 |
+| Harmonize | `41923397` | yes | 3 | 19 | 19 |
+| leaderboard-sort | `42f3daca` | yes | 1 | 7 | 7 |
+| MacCloud_client_iOS | `9b3139e1` | yes | 1 | 23 | 21 |
+| planted-defect-arm | `42f3daca` | yes | 1 | 9 | 9 |
+| swift | `a7749f93` | yes | 1 | 1,472 | 1,471 |
+| swift-algorithms | `5b7143f8` | yes | 1 | 18 | 18 |
+| swift-argument-parser | `efd239f0` | yes | 3 | 36 | 36 |
+| swift-collections | `1fafba02` | yes | 13 | 760 | 758 |
+| swift-format | `b15dd59f` | yes | 5 | 116 | 116 |
+| swift-foundation | `a211bea2` | yes | 4 | 829 | 786 |
+| swift-nio | `d09ffc8a` | yes | 36 | 352 | 276 |
+| swift-numerics | `dc02281e` | yes | 5 | 439 | 439 |
+| swift-package-manager | `778e5678` | yes | 51 | 658 | 631 |
+| swift-syntax | `0f7a57c5` | yes | 28 | 1,206 | 1,202 |
+| SwiftEffectInference | `f7d28e83` | yes | 1 | 189 | 189 |
+| SwiftFormatRuleStudio | `786d2af1` | yes | 1 | 95 | 90 |
+| SwiftInferProperties | `42f3daca` | yes | 9 | 1,006 | 1,006 |
+| SwiftLintRuleStudio | `f89938c1` | yes | 2 | 314 | 308 |
+| SwiftProjectLint | `ec9f54eb` | yes | 10 | 816 | 816 |
+| SwiftPropertyLaws | `e3605c5e` | yes | 11 | 133 | 133 |
+| jwt-kit | `2fb935a1` | no | 1 | 36 | 36 |
+| MacCloud_server | `c46d51a8` | no | 2 | 41 | 41 |
+| muter | `7bc299b1` | no | 5 | 90 | 89 |
+| sourcekit-lsp | `395089a9` | no | 26 | 242 | 231 |
+| swift-docc | `1167e3db` | no | 10 | 378 | 370 |
+| swift-protobuf | `61e40fbe` | no | 29 | 597 | 595 |
+| SwiftAssist | `2d05179e` | no | 23 | 451 | 412 |
+| SwiftUMLStudio | `d7066337` | no | 8 | 247 | 245 |
+| vapor | `0f2a8ee9` | no | 6 | 101 | 100 |
+| XcodeGen | `783a19e8` | no | 6 | 55 | 55 |
+| XcodeProj | `5d313c99` | no | 1 | 147 | 140 |
+| Yams | `df801bc4` | no | 1 | 26 | 26 |
+
+At the latest revision that the manifest records:
+
+| corpus | revision | directories | rows before | rows after |
+|---|---|---:|---:|---:|
+| cycle27-surface | `6848025e` | 1 | 0 | 0 |
+| GRDB.swift | `b83108d1` | 1 | 270 | 265 |
+| Harmonize | `56959664` | 3 | 19 | 19 |
+| leaderboard-sort | `ed1f9702` | 1 | 7 | 7 |
+| MacCloud_client_iOS | `1491c44f` | 1 | 4 | 2 |
+| planted-defect-arm | `8c9845b2` | 1 | 9 | 9 |
+| swift-argument-parser | `2f77f2fc` | 3 | 34 | 34 |
+| swift-collections | `c8080d05` | 12 | 740 | 738 |
+| swift-format | `d2bd4b39` | 5 | 116 | 116 |
+| swift-foundation | `96d40946` | 3 | 740 | 699 |
+| swift-nio | `590dd7b4` | 36 | 349 | 273 |
+| swift-package-manager | `5bf62ec1` | 51 | 586 | 560 |
+| swift-syntax | `1b5cd99f` | 28 | 1,178 | 1,174 |
+| SwiftEffectInference | `1f2265a0` | 1 | 26 | 26 |
+| SwiftFormatRuleStudio | `2799291f` | 1 | 28 | 26 |
+| SwiftInferProperties | `0cc4345d` | 8 | 615 | 615 |
+| SwiftProjectLint | `feeea0f9` | 10 | 369 | 369 |
+| SwiftPropertyLaws | `b59cdb4e` | 10 | 55 | 53 |
+
+</details>
 
 ## "False positive" had to be defined before it could be counted
 

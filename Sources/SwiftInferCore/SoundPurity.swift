@@ -161,18 +161,36 @@ public struct SoundPurity: Sendable {
     /// - `ReducerPurityAnalyzer` is the other half of the meet and names no witness, so it must
     ///   independently say `.pure`.
     ///
+    /// **For a throwing function the last two clauses are asked exactly**, not under-claimed. Its trap
+    /// withheld nothing until the veto read its witness (#841), so an under-claim there would take a law
+    /// away: the defaults are judged apart from the body, by SEI, and the reducer question is the one the
+    /// verdict asked. A non-throwing function keeps the under-claims, since answering them would admit laws.
+    /// A trap in a default answers `nil` for both: it doesn't depend on the input.
+    ///
     /// What this cannot see is a callee settled impure elsewhere in the package. That is
     /// `PackagePurityJoin.refutingNames`, which the veto checks beside this.
     ///
     /// The scanner asks only of a `.refuted` function — no other can have a sole trap — so this
     /// second walk stays off the common path.
     public func soleTrap(of function: FunctionDeclSyntax) -> PurityRefutation.Partiality? {
-        let hasDefault = function.signature.parameterClause.parameters.contains { $0.defaultValue != nil }
-        guard !hasDefault, ReducerPurityAnalyzer.analyze(function) == .pure,
-              case .partiality(let trap) = inferrer.refutation(for: function) else {
-            return nil
+        guard case .partiality(let trap) = inferrer.refutation(for: function) else { return nil }
+        if function.signature.effectSpecifiers?.throwsClause != nil {
+            let bodyless = function.with(\.body, CodeBlockSyntax(statements: []))
+            return reducerPurity(of: function) == .pure && inferrer.refutation(for: bodyless) == nil ? trap : nil
         }
-        return trap
+        let hasDefault = function.signature.parameterClause.parameters.contains { $0.defaultValue != nil }
+        return !hasDefault && ReducerPurityAnalyzer.analyze(function) == .pure ? trap : nil
+    }
+
+    /// Whether a `try` that can't be followed is the **only** thing refuting `function`.
+    ///
+    /// The impure-subject veto spares such a function: the refutation is the analyzer failing to see past
+    /// the `try`, and names nothing the function does. Every other refutation of a throwing function is the
+    /// evidence it would be without `throws`. SEI checks `.propagatedTry` **last**, after the markers, the
+    /// traps and the default arguments, so that witness means none of them fired.
+    /// `ReducerPurityAnalyzer` names no witness, so it must say `.pure` on its own.
+    public func refutedOnlyByPropagatedTry(_ function: FunctionDeclSyntax) -> Bool {
+        reducerPurity(of: function) == .pure && inferrer.refutation(for: function) == .propagatedTry
     }
 
     /// The same verdict for a **read-only computed property's getter**, which

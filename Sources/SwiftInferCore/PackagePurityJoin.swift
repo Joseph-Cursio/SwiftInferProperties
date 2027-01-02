@@ -29,20 +29,21 @@
 ///
 /// ## Only evidence propagates, established from the summary alone
 ///
-/// `PurityVerdict` carries no witness, and a `FunctionSummary` carries only the verdict. SEI's
-/// first witness IS public now (`PurityInferrer.refutation(for:)`, surfaced here as
-/// `SoundPurity.inferrerRefutation(for:)`), but it is not on the summary this join reads — so
-/// the witness is still established indirectly, and soundly: `propagatedTry` requires a
-/// `throws` clause by definition, and `noBody` is structurally unreachable here because the
-/// scanner skips protocol requirements. **A `.refuted` declaration that does not throw
-/// therefore cannot be an ignorance-only refutation.**
+/// `PurityVerdict` carries no witness. SEI's first witness IS public now
+/// (`PurityInferrer.refutation(for:)`, surfaced here as `SoundPurity.inferrerRefutation(for:)`),
+/// but this join doesn't read it — so the witness is still established indirectly, and
+/// soundly: `propagatedTry` requires a `throws` clause by definition, and `noBody` is
+/// structurally unreachable here because the scanner skips protocol requirements. **A
+/// `.refuted` declaration that does not throw therefore cannot be an ignorance-only
+/// refutation.**
 ///
 /// **The `!isThrows` proxy is kept deliberately, and it is now visibly narrow.** Construction
 /// facts give a THROWING function a witness the proxy cannot see: on this repo two rows
 /// (`dispatchSideOrchestrator`, `runInteractiveBranch`) changed their first witness from
-/// `propagatedTry` to a construction, and neither seeds this join. Carrying SEI's witness on
-/// the summary would let them seed — which retracts more rows, a verdict-moving change of its
-/// own, so it is its own A/B and not part of the wiring that exposed it
+/// `propagatedTry` to a construction, and neither seeds this join. Since 2027-01-01 the summary
+/// says whether a `try` is all that refutes it (`refutedOnlyByPropagatedTry`), and the veto reads
+/// that (#841). Reading it here too would let them seed — which retracts more rows, a
+/// verdict-moving change of its own, so it is its own A/B (#899)
 /// (`docs/measurements/construction-facts-wiring.md`).
 ///
 /// Spreading ignorance would retract advice on the grounds that something *might* be
@@ -63,10 +64,11 @@ public enum PackagePurityJoin {
     /// measured on its first run.
     ///
     /// **`public` because the veto consumes it** (`TemplateRegistry.applyImpureSubjectVeto`,
-    /// in another module). Sharing the predicate rather than restating it is what makes the
-    /// veto's scope and this join's scope the *same* rule — a second copy would drift, and
+    /// in another module). Sharing the predicate rather than restating it is what makes an impure
+    /// callee the *same* rule in the veto and in this join — a second copy would drift, and
     /// drift between two statements of one rule is what relocating `PurityInferrer` into SEI
-    /// ended.
+    /// ended. Which *subjects* the veto withholds is its own, wider rule: it reads a throwing
+    /// function's witness, and this join doesn't.
     public static func refutingNames(in summaries: [FunctionSummary]) -> Set<String> {
         var byName: [String: [FunctionSummary]] = [:]
         for summary in summaries {

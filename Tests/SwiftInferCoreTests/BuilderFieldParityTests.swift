@@ -54,6 +54,7 @@ struct BuilderFieldParityTests {
         declaredEffect: .pure,
         inferredEffect: nil,
         purityVerdict: .pureButPartial,
+        refutedOnlyByPropagatedTry: true,
         bodyFingerprint: "FEEDFACE",
         globalActor: "MainActor",
         declaresNonisolated: true,
