@@ -146,6 +146,7 @@ extension SwiftInferCommand.Index {
             typeShape: typeShape,
             secondaryFunctionName: secondary.name,
             secondaryMemberShape: secondary.shape,
+            secondaryOwner: secondary.owner,
             // #701 — the bounds the doc comment states, which only `DocumentedRangeTemplate`
             // computes; every other template's match carries none, so this is `nil` there.
             documentedRange: suggestion.match?.documentedRangeMatch,
@@ -166,23 +167,21 @@ extension SwiftInferCommand.Index {
         )
     }
 
-    /// The entry's generator carrier and its shape: the suggestion's own, except for a `(T) -> T`
-    /// round trip over a namespace, which quantifies over `T` and not over the namespace (a type
-    /// with no values). Re-attributing that one shape is what stops `caselessEnumCarrier`'s
-    /// decline from firing where the carrier is unambiguous — see
-    /// `StructuralBlocker.endomorphicNamespaceRoundTripDomain`, which keeps every other shape on
-    /// the namespace and so keeps it declining.
+    /// The entry's generator carrier and its shape: the suggestion's own, except for a round trip
+    /// over a namespace, which quantifies over its first function's parameter and not over the
+    /// namespace (a type with no values). See `StructuralBlocker.namespaceRoundTripDomain`, which
+    /// keeps what verify can't call on the namespace and so keeps it declining.
     ///
     /// **Only a new projection sees this.** An `index.json` written before it keeps the old
     /// `structuralBlocker` until `swift-infer index` runs again: verify's implicit reindex
     /// (`VerifyHarness.isStale`) compares source mtimes, not the tool that wrote the index, so a
-    /// survey over an untouched package still files the pair as `not-a-candidate`.
+    /// survey over an untouched package still declines the pair.
     private static func attributedCarrier(
         for suggestion: Suggestion,
         typeShapesByName: [String: PropertyLawCore.TypeShape]
     ) -> (carrierTypeName: String?, typeShape: IndexedTypeShape?) {
         let ownerShape = indexedTypeShape(for: suggestion, typeShapesByName: typeShapesByName)
-        let namespaceDomain = StructuralBlocker.endomorphicNamespaceRoundTripDomain(
+        let namespaceDomain = StructuralBlocker.namespaceRoundTripDomain(
             templateName: suggestion.templateName,
             ownerShape: ownerShape,
             evidence: suggestion.evidence
@@ -194,8 +193,8 @@ extension SwiftInferCommand.Index {
     /// V1.49.C.2 — read the second-half function name from the Suggestion's
     /// evidence array, for the templates whose law names TWO functions. The
     /// round-trip template emits `evidence = [forward, reverse]`; v1.49
-    /// persists the second half so the verify resolver can use it as a
-    /// non-curated fallback. Returns `nil` for single-function templates and
+    /// persists the second half so that verify calls the function that the
+    /// suggestion names. Returns `nil` for single-function templates and
     /// for evidence arrays with fewer than 2 entries.
     ///
     /// **`differential-equivalence` joined 2026-08-08**, and it needed no new
@@ -234,12 +233,22 @@ extension SwiftInferCommand.Index {
         return suggestion.evidence[1].displayName
     }
 
-    /// Both second-half columns at once, so `buildEntry` spends one line on them, not two —
+    /// The second-half columns at once, so `buildEntry` spends one line on them —
     /// it sits at SwiftLint's 50-line body cap.
     private static func secondaryHalf(
         for suggestion: Suggestion
-    ) -> (name: String?, shape: MemberAccessShape?) {
-        (secondaryFunctionName(for: suggestion), secondaryMemberShape(for: suggestion))
+    ) -> SecondaryHalf {
+        SecondaryHalf(
+            name: secondaryFunctionName(for: suggestion),
+            shape: secondaryMemberShape(for: suggestion),
+            owner: secondaryFunctionName(for: suggestion).flatMap { _ in .ofSecondFunction(in: suggestion) }
+        )
+    }
+
+    private struct SecondaryHalf {
+        let name: String?
+        let shape: MemberAccessShape?
+        let owner: FunctionOwner?
     }
 
     /// #701 — whether the second evidence row is a computed property, for the one template

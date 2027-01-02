@@ -32,6 +32,7 @@ public extension SemanticIndexEntry {
             // From `other`, with the name it describes: a member that changed from a property to
             // a method between scans changes how the law must be spelled.
             secondaryMemberShape: other.secondaryMemberShape,
+            secondaryOwner: other.secondaryOwner,
             // From `other`: an edited doc comment is an edited law.
             documentedRange: other.documentedRange,
             // From `other`: an edited body is an edited route.

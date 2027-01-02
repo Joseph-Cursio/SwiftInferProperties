@@ -234,6 +234,7 @@ struct FieldCoverageReflectionTests {
                 ),
                 secondaryFunctionName: "denormalize",
                 secondaryMemberShape: .computedProperty,
+                secondaryOwner: FunctionOwner(qualifiedTypeName: "Carrier"),
                 documentedRange: DocumentedRange(lower: "0.0", upper: "1.0"),
                 dedupeBody: DedupeBody(route: .dictionary),
                 carrierTypeName: "Carrier",

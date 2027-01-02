@@ -93,12 +93,12 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
     /// re-parsing the user's source.
     public var typeShape: IndexedTypeShape?
 
-    /// V1.49.C — non-curated round-trip pair inverse-half name.
+    /// V1.49.C — the second function of a law that names two.
     /// Populated by discover when the suggestion's evidence array
-    /// surfaces both pair halves (round-trip template emits
-    /// `[forward, inverse]`); the verify resolver consults this
-    /// field after the curated-pair lookup misses. `nil` for all
-    /// non-round-trip templates and for v1.47-and-earlier persisted
+    /// surfaces both (round-trip template emits
+    /// `[forward, inverse]`). It is the one verify calls; the curated
+    /// pairs answer only where this is `nil`: every template with one
+    /// function, and v1.47-and-earlier persisted
     /// entries. Format: bare function name in the same shape
     /// `primaryFunctionName` carries (e.g. `"_scale(forMinimumCapacity:)"`).
     public var secondaryFunctionName: String?
@@ -114,6 +114,12 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
     /// an `emptiness-agreement` entry means *not recorded*, and verify declines it as stale
     /// (`VerifyError.staleIndexEntry`) instead of guessing.
     public var secondaryMemberShape: MemberAccessShape?
+
+    /// #875 — the type that declares the second function, which need not be the first one's. Written
+    /// with `secondaryFunctionName`. Beside a name, `nil` means *not recorded*: verify declines the
+    /// row as stale (`VerifyError.staleIndexEntry`), since calling the function on the first type can
+    /// run a different one that has the same name.
+    public var secondaryOwner: FunctionOwner?
 
     /// #701 — the closed range a `documented-range` entry's doc comment states, as the two
     /// literals the author wrote (`0.0`, `1.0`). `nil` for every other template and for entries
@@ -219,6 +225,7 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         typeShape: IndexedTypeShape? = nil,
         secondaryFunctionName: String? = nil,
         secondaryMemberShape: MemberAccessShape? = nil,
+        secondaryOwner: FunctionOwner? = nil,
         documentedRange: DocumentedRange? = nil,
         dedupeBody: DedupeBody? = nil,
         carrierTypeName: String? = nil,
@@ -253,6 +260,7 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
             typeShape: typeShape,
             secondaryFunctionName: secondaryFunctionName,
             secondaryMemberShape: secondaryMemberShape,
+            secondaryOwner: secondaryOwner,
             documentedRange: documentedRange,
             dedupeBody: dedupeBody,
             carrierTypeName: carrierTypeName,
@@ -290,6 +298,8 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         // No default — see `EveryColumn`. A converter that forgot it would silently write `nil`,
         // which verify reads as a stale entry and declines.
         secondaryMemberShape: MemberAccessShape?,
+        // No default, for the same reason.
+        secondaryOwner: FunctionOwner?,
         // No default, for the same reason: a forgotten `nil` reads as a stale entry.
         documentedRange: DocumentedRange?,
         // No default: a forgotten `nil` would silently verify a dedupe as plain idempotence.
@@ -326,6 +336,7 @@ public struct SemanticIndexEntry: Codable, Sendable, Equatable {
         self.typeShape = typeShape
         self.secondaryFunctionName = secondaryFunctionName
         self.secondaryMemberShape = secondaryMemberShape
+        self.secondaryOwner = secondaryOwner
         self.documentedRange = documentedRange
         self.dedupeBody = dedupeBody
         self.carrierTypeName = carrierTypeName

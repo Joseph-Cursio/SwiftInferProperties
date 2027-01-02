@@ -198,4 +198,29 @@ struct VerifyImportSetTests {
         )
         #expect(modules == ["Templates", "Core"], "entry module first, remainder sorted")
     }
+
+    /// #880 — the map has one file for a name, whichever target was indexed last. Importing that
+    /// target too made the name ambiguous, and a fixed bug could not be shown to be fixed.
+    @Test func aTypeOfTheEntryModuleNeedsNoOtherOfItsName() throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("import-set-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sources = root.appendingPathComponent("Sources")
+        for (module, source) in [
+            ("Core", "public struct Token {}; public struct Rule {}"),
+            ("Util", "struct Token {}; extension Rule {}; struct Outer { struct Rule {} }"),
+        ] {
+            let directory = sources.appendingPathComponent(module)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(source.utf8).write(to: directory.appendingPathComponent("A.swift"))
+        }
+        func modules(_ name: String) -> [String] {
+            VerifyImportSet.modules(
+                forTypes: [name], entryModule: "Util",
+                sourceFileByTypeName: [name: sources.appendingPathComponent("Core/A.swift").path], packageRoot: root
+            )
+        }
+        #expect(modules("Token") == ["Util"])
+        #expect(modules("Rule") == ["Util", "Core"], "an extension or a nested type isn't that type")
+    }
 }

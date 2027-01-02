@@ -3,21 +3,12 @@ import SwiftInferCore
 /// V1.42.C.6 — resolves the inverse-side function name + the verifier
 /// call expressions for a round-trip `SemanticIndexEntry`.
 ///
-/// **Why this exists.** `SemanticIndexEntry` (v1.33) stores only the
-/// forward side of a round-trip pair in `primaryFunctionName`. To
-/// synthesize the verify stub we need *both* halves. v1.42 ships a
-/// **curated lookup table**: a small set of well-known round-trip
-/// pairs (Complex's `exp/log`, `cos/acos`, `sin/asin`, `tan/atan` plus
-/// their hyperbolic siblings). Suggestions outside the curated list
-/// error with `.unsupportedPair`, pointing the user at the v1.43+
-/// roadmap.
-///
-/// **Why curated, not derived from Evidence.** The full
-/// `Suggestion.evidence: [Evidence]` array carries both names, but
-/// the verify pipeline currently reads only the persisted
-/// SemanticIndex (no fresh discover pass). A future cycle could store
-/// both halves in the index (schema bump) or rerun discover for the
-/// matched entry — both deferred past v1.42.
+/// **Where the second half comes from.** The index keeps its name
+/// (`secondaryFunctionName`) and its type (`secondaryOwner`), and both are
+/// used as recorded. v1.42 had neither, so it shipped a **curated lookup
+/// table**: a small set of well-known round-trip pairs (Complex's `exp/log`,
+/// `cos/acos`, `sin/asin`, `tan/atan` plus their hyperbolic siblings). It
+/// still answers for a row old enough to have no second name.
 ///
 /// **Carrier scope.** v1.42 supports `Complex<Double>` only. The pair
 /// list keys on the *bare* function name (e.g. `"exp(_:)"`); the
@@ -77,8 +68,9 @@ public enum RoundTripPairResolver {
     ///   - `.unsupportedCarrier` if `entry.typeName` is not in
     ///     `RoundTripStubEmitter.supportedCarriers` — v1.42 supports
     ///     `Complex<Double>` only.
-    ///   - `.unsupportedPair` if `entry.primaryFunctionName` is not
-    ///     in the curated list.
+    ///   - `.unsupportedPair` if the entry names no second function and
+    ///     `entry.primaryFunctionName` is not in the curated list.
+    ///   - `.staleIndexEntry` if it names one and not the type it is on.
     public static func resolve(_ entry: SemanticIndexEntry) throws -> Resolved {
         guard entry.templateName == "round-trip" else {
             throw VerifyError.unsupportedTemplate(
@@ -93,40 +85,65 @@ public enum RoundTripPairResolver {
                 expected: RoundTripStubEmitter.supportedCarriers
             )
         }
-        let forwardBare = entry.primaryFunctionName
         let typeQualifier = bareTypeName(from: carrier)
-        // V1.49.C.3 — first try the curated pair lookup; on miss,
-        // fall back to the entry's secondaryFunctionName (populated
-        // discover-side from the round-trip suggestion's evidence[1]).
-        // The .unsupportedPair error fires only when both lookups fail.
-        if let pair = curated.first(where: { $0.forwardName == forwardBare }) {
-            return Resolved(
-                forwardCall: CallExpressionShape.render(
-                    typeQualifier: typeQualifier,
-                    bareFunctionName: stripParameterLabels(pair.forwardName)
-                ),
-                inverseCall: CallExpressionShape.render(
-                    typeQualifier: typeQualifier,
-                    bareFunctionName: stripParameterLabels(pair.inverseName)
-                )
+        return Resolved(
+            forwardCall: reference(to: entry.primaryFunctionName, on: typeQualifier),
+            inverseCall: reference(
+                to: try inverseName(for: entry),
+                on: try secondQualifier(for: entry, firstQualifier: typeQualifier)
             )
-        }
-        if let inverseBare = entry.secondaryFunctionName {
-            return Resolved(
-                forwardCall: CallExpressionShape.render(
-                    typeQualifier: typeQualifier,
-                    bareFunctionName: stripParameterLabels(forwardBare)
-                ),
-                inverseCall: CallExpressionShape.render(
-                    typeQualifier: typeQualifier,
-                    bareFunctionName: stripParameterLabels(inverseBare)
-                )
-            )
-        }
-        throw VerifyError.unsupportedPair(
-            forward: forwardBare,
-            supported: curated.map(\.forwardName)
         )
+    }
+
+    /// A function of one argument, as something that can be applied to it: `Codec.encode`, or
+    /// `Codec.decode(legacy:)` where the argument has a label.
+    ///
+    /// The label is part of the name. Without it `Codec.decode(legacy:)` was run as the
+    /// `Codec.decode(_:)` beside it, and a false rule was said to hold (#875).
+    static func reference(to functionName: String, on typeQualifier: String) -> String {
+        let bareName = stripParameterLabels(functionName)
+        let reference = CallExpressionShape.render(typeQualifier: typeQualifier, bareFunctionName: bareName)
+        let labels = SwiftInferCommand.Verify.argumentLabels(from: functionName)
+        guard labels.count == 1, labels[0] != "_", !CallExpressionShape.isOperatorName(bareName) else {
+            return reference
+        }
+        return "\(reference)(\(labels[0]):)"
+    }
+
+    /// The name of the round trip's second function: the one the suggestion pairs with the first.
+    ///
+    /// Until #875 the curated table was asked first, so `exp` was always undone by `log`, whatever
+    /// the suggestion said. It now answers only for a row from before the index kept the second name
+    /// (v1.49), and only for the number types it was written about.
+    static func inverseName(for entry: SemanticIndexEntry) throws -> String {
+        if let secondary = entry.secondaryFunctionName { return secondary }
+        let carrier = GenericBindingResolver.bound(entry.typeName ?? "(none)")
+        guard RoundTripStubEmitter.supportedCarriers.contains(carrier),
+              let pair = curated.first(where: { $0.forwardName == entry.primaryFunctionName }) else {
+            throw VerifyError.unsupportedPair(
+                forward: entry.primaryFunctionName,
+                supported: curated.map(\.forwardName)
+            )
+        }
+        return pair.inverseName
+    }
+
+    /// The type to call the second function on, spelled as `CallExpressionShape` takes it.
+    ///
+    /// A row that names the function and not its type is refused. Calling it on the first type is a
+    /// guess, and where that type has a function of the same name the guess compiles, runs, and can
+    /// report a false rule as holding (#875).
+    static func secondQualifier(for entry: SemanticIndexEntry, firstQualifier: String) throws -> String {
+        guard let secondary = entry.secondaryFunctionName else { return firstQualifier }
+        guard let owner = entry.secondaryOwner else {
+            throw VerifyError.staleIndexEntry(
+                template: entry.templateName,
+                primary: entry.primaryFunctionName,
+                reason: "it does not record which type declares '\(secondary)' "
+                    + "(`secondaryOwner`, added 2027-01-01)"
+            )
+        }
+        return owner.qualifiedTypeName.map(bareTypeName) ?? "(none)"
     }
 
     /// `"Complex<Double>"` → `"Complex"`. Strips the generic argument

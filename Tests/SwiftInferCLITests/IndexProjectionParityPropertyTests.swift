@@ -58,14 +58,14 @@ struct IndexProjectionParityPropertyTests {
             decision: "accepted-\(tag)",
             decisionAt: "2026-07-\(tag)T00:00:00Z",
             typeShape: IndexedTypeShape(
-                name: "Shape\(tag)",
-                kind: .enum,
+                name: "Shape\(tag)", kind: .enum,
                 inheritedTypes: ["String"],
                 hasUserGen: flags,
                 enumCases: [IndexedTypeShape.EnumCase(name: "case\(tag)")]
             ),
             secondaryFunctionName: "secondary\(tag)",
             secondaryMemberShape: MemberAccessShape(isComputedProperty: flags),
+            secondaryOwner: FunctionOwner(qualifiedTypeName: "Owner\(tag)"),
             documentedRange: DocumentedRange(lower: "0", upper: "1\(tag)"),
             carrierTypeName: "Carrier\(tag)",
             isInstanceMethod: flags,
@@ -123,6 +123,7 @@ struct IndexProjectionParityPropertyTests {
             // Optional, and drawn from `flags`: `!flags` on `theirs` tells a dropped column (nil,
             // or `self`'s value) from one taken from the fresh scan.
             #expect(merged.secondaryMemberShape == theirs.secondaryMemberShape, "secondaryMemberShape dropped")
+            #expect(merged.secondaryOwner == theirs.secondaryOwner, "secondaryOwner dropped")
             // Drawn from `tag`, which differs between the two inputs whenever the property
             // draws `left != right`; equal to `theirs` either way when the column is carried.
             #expect(merged.documentedRange == theirs.documentedRange, "documentedRange dropped")

@@ -275,8 +275,9 @@ extension SwiftInferCommand.Verify {
             )
             let extraImports = wiring.extraImports
             let userPackage = wiring.userPackage
+            let called = callingThroughModules(entry, imports: extraImports, packageRoot: packageRoot)
             let stubBundle = try Self.buildStubBundle(
-                entry: entry,
+                entry: called,
                 budget: config.budget,
                 extraImports: extraImports,
                 allShapes: config.allShapes
@@ -291,7 +292,8 @@ extension SwiftInferCommand.Verify {
                     // default and never named it, so nothing in the old call site said
                     // so. Naming it here means a future interaction survey is a
                     // compile-time decision instead of a silent inheritance.
-                    mode: .algebraic
+                    mode: .algebraic,
+                    called: called
                 )
             )
         } catch let error as VerifyError {
@@ -371,8 +373,8 @@ extension SwiftInferCommand.Verify {
             )
             let parsed = VerifyResultParser.parse(runOutput)
             bankRefutation(
-                parsed, entry: member.entry, packageRoot: packageRoot, allShapes: config.allShapes,
-                enabled: config.emitRegression
+                parsed, entry: member.called ?? member.entry, packageRoot: packageRoot,
+                allShapes: config.allShapes, enabled: config.emitRegression
             )
             var record = surveyRecord(from: parsed, context: context)
             record.companionLaws = VerifyResultParser.recordedCompanionLaws(runOutput)

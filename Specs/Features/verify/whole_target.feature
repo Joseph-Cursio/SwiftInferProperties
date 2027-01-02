@@ -79,13 +79,10 @@ Feature: Finding out which of a target's suggested rules the code keeps
           ✓ (free)  idempotence  normalize(_:)
         """
 
-  Rule: Every suggestion is tested, if one by one it could be
+  Rule: A suggestion is tested if one by one it could be, unless its two types may not belong together
 
-    # `verify` tests this very pair and finds -1. Today prove-then-show leaves it out, as the enum has no values, though
-    # the rule is about an Int. It counts the pair as "subject not visible to tests" and says to make it less private.
-    # A struct in place of the enum is tested.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/880
-    @builds @wip
+    # The enum has no values, but the rule is about an Int.
+    @builds
     Scenario: An encoder and decoder kept in an enum with no cases are tested
       Given the Swift file:
         """swift
@@ -100,6 +97,23 @@ Feature: Finding out which of a target's suggested rules the code keeps
   # No scenario below here builds anything: none of these suggestions can be tested.
 
   Rule: The report says what stands in the way of a test, and what would help
+
+    # Every version of a codec is paired with every other, and few of those pairs were meant to fit together.
+    Scenario: A pair of functions from two types is left for you to test by itself
+      Given the Swift file:
+        """swift
+        public enum CodecV1 {
+          public static func encode(_ value: Int) -> UInt { UInt(bitPattern: value) }
+        }
+
+        public enum CodecV2 {
+          public static func decode(_ raw: UInt) -> Int { Int(bitPattern: ~raw) }
+        }
+        """
+      When I run "swift-infer prove-then-show --target Demo --template round-trip"
+      Then it says "Prove-then-show — 0 of 1 pick(s) tested"
+      And it says "Unverifiable by cause: functions of two different types 1"
+      And it says "Test one that was with `swift-infer verify --suggestion <hash>`."
 
     Scenario: A type that no value can be made of needs a function that makes one
       Given the Swift file:

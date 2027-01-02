@@ -51,7 +51,7 @@ extension SwiftInferCommand.Verify {
         return surveyErrorRecord(context, .architecturalCoveragePending, detail(for: error))
     }
 
-    /// Decline an entry a DISCOVERY signal already knew could not type-check.
+    /// Decline an entry a DISCOVERY signal already knew not to try (`StructuralBlocker`).
     ///
     /// Trying it would report whichever error the composer reaches first, and that
     /// error names the carrier — which is not the reason. Measured 2026-08-05: all
@@ -68,7 +68,13 @@ extension SwiftInferCommand.Verify {
         context: RecordContext
     ) -> SurveyRecord? {
         guard let blocker = entry.structuralBlocker else { return nil }
-        return surveyErrorRecord(context, .architecturalCoveragePending, "not-a-candidate: \(blocker)")
+        // A prefix for each cause, so `report` doesn't tell the reader to widen what is public (#880).
+        let detail = switch StructuralBlocker.obstacle(named: blocker) {
+        case .crossTypePair: "cross-type-pair: \(StructuralBlocker.crossTypePairReason)"
+        case .namespaceCarrier: "namespace-carrier: \(blocker)"
+        case .hiddenSubject: "not-a-candidate: \(blocker)"
+        }
+        return surveyErrorRecord(context, .architecturalCoveragePending, detail)
     }
 
     /// V1.89 lint pass — extracted from `surveyRecord(for:…)` so the

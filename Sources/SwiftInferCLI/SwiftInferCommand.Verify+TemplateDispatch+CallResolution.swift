@@ -45,8 +45,8 @@ extension SwiftInferCommand.Verify {
     }
 
     /// Pair / single-function resolution layer shared across templates
-    /// when the strategist path emits. Round-trip resolves the curated
-    /// forward+inverse pair; idempotence / commutativity / associativity
+    /// when the strategist path emits. Round-trip resolves the two
+    /// functions its entry names; idempotence / commutativity / associativity
     /// resolve the single function call.
     struct ResolvedCalls {
         let expressions: [String]
@@ -58,9 +58,8 @@ extension SwiftInferCommand.Verify {
     /// resolvers' call-construction logic to sidestep their v1.46
     /// `supportedCarriers` validation (which would reject `String` /
     /// `Bool` / enum / `.userGen` carriers that the strategist emits
-    /// fine). Round-trip still looks up the curated pair list to
-    /// discover the inverse half — strategist routing doesn't change
-    /// that piece of the design.
+    /// fine). Round-trip takes its second function from the entry
+    /// (`RoundTripPairResolver.inverseName`).
     /// V1.48.B — pair of expressions: `[nonMutCall, mutMethodName]`. The resolver fires its
     /// own validation (carrier-agnostic; curated pair-list check), and the renderer surfaces
     /// both halves as forward / inverse names. Split out of `resolveFunctionCalls` only for
@@ -182,31 +181,20 @@ extension SwiftInferCommand.Verify {
     }
 
     /// V1.89 lint pass — extracted from `resolveFunctionCalls` so the
-    /// switch body stays under SwiftLint's 50-line cap. Mirrors
-    /// `RoundTripPairResolver.resolve`'s curated-first /
-    /// `secondaryFunctionName`-fallback chain; skips the carrier check
-    /// because the strategist owns carrier validation at this layer.
+    /// switch body stays under SwiftLint's 50-line cap. Finds the second
+    /// function as `RoundTripPairResolver.resolve` does; skips the carrier
+    /// check because the strategist owns carrier validation at this layer.
     static func resolveRoundTripCalls(
         entry: SemanticIndexEntry,
         typeQualifier: String
     ) throws -> ResolvedCalls {
         let forwardBare = entry.primaryFunctionName
-        let inverseBare: String
-        if let pair = RoundTripPairResolver.curated.first(where: { $0.forwardName == forwardBare }) {
-            inverseBare = pair.inverseName
-        } else if let secondary = entry.secondaryFunctionName {
-            inverseBare = secondary
-        } else {
-            throw VerifyError.unsupportedPair(
-                forward: forwardBare,
-                supported: RoundTripPairResolver.curated.map(\.forwardName)
-            )
-        }
+        let inverseBare = try RoundTripPairResolver.inverseName(for: entry)
         // Each half renders static/free by default; a half that IS the entry's
         // signalled instance method emits the receiver shape (self-inverse
         // instance-method round-trips like `value.negated().negated() == value`).
         let forwardCall = roundTripHalfCall(entry: entry, typeQualifier: typeQualifier, bareName: forwardBare)
-        let inverseCall = roundTripHalfCall(entry: entry, typeQualifier: typeQualifier, bareName: inverseBare)
+        let inverseCall = try secondHalfCall(entry: entry, firstQualifier: typeQualifier, bareName: inverseBare)
         return ResolvedCalls(
             expressions: [forwardCall, inverseCall],
             rendererForwardName: forwardCall,
@@ -234,17 +222,17 @@ extension SwiftInferCommand.Verify {
 
     /// Resolve the two halves of `reference(x) == variant(x)`.
     ///
-    /// **No curated table, deliberately.** `round-trip` tries
-    /// `RoundTripPairResolver.curated` before falling back to the entry, and
+    /// **No curated table, deliberately.** `round-trip` keeps one for an entry too old
+    /// to name its second function (`RoundTripPairResolver.curated`), and
     /// `dual-style-consistency` has only the curated route. Neither applies
     /// here: a differential pair is discovered by NAME MARKER (`fooSlow`,
     /// `appendUnchecked`) over the user's own corpus, so there is no fixed list
     /// to curate — any table would be a list of names this repo happened to
     /// have seen. The entry carries the pair, so the entry is the source.
     ///
-    /// Both halves render through `roundTripHalfCall`, which gives each one the
-    /// receiver shape when it is the entry's signalled instance method and the
-    /// static/free shape otherwise. That matters more here than for round-trip:
+    /// The halves render through `roundTripHalfCall` and `secondHalfCall`, which give
+    /// each one the receiver shape when it is the entry's signalled instance method and
+    /// the static/free shape otherwise. That matters more here than for round-trip:
     /// a variant pair is frequently one instance method and one free function
     /// (`x.sortedFast()` against `referenceSort(x)`), so assuming a single shape
     /// for both halves would emit a call that does not compile.
@@ -262,8 +250,8 @@ extension SwiftInferCommand.Verify {
         let referenceCall = roundTripHalfCall(
             entry: entry, typeQualifier: typeQualifier, bareName: referenceBare
         )
-        let variantCall = roundTripHalfCall(
-            entry: entry, typeQualifier: typeQualifier, bareName: variantBare
+        let variantCall = try secondHalfCall(
+            entry: entry, firstQualifier: typeQualifier, bareName: variantBare
         )
         return ResolvedCalls(
             expressions: [referenceCall, variantCall],

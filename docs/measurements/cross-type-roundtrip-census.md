@@ -36,6 +36,11 @@ uninformative control into a decisive one.**
 > on.
 >
 > **The verdict is unchanged and now rests on evidence rather than on an empty control.**
+>
+> **2027-01-01 (#875): such a law could always be stated, and can now be run.** The signal's
+> *"cannot type-check across distinct containing types"* was true of the call verify wrote, which put
+> both functions on the first type. The index now records the second function's type and
+> `verify --suggestion` calls it there. The survey still leaves these pairs out, on the evidence here.
 
 ---
 

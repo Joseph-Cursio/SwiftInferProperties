@@ -91,8 +91,8 @@ public extension VerifyError {
         case let .staleIndexEntry(template, primary, reason):
             return "swift-infer verify: the '\(template)' entry for '\(primary)' was indexed "
                 + "without what its law needs: \(reason). Verify will not guess it, because a "
-                + "guess emits a call that may not compile. Re-run `swift-infer index` to "
-                + "repopulate the entry."
+                + "guess emits a call that may not compile. Re-run `swift-infer index --target <X>` "
+                + "to repopulate the entry."
 
         case let .noInputToGenerate(template, primary):
             return "swift-infer verify: '\(primary)' takes no input — a static member with no "

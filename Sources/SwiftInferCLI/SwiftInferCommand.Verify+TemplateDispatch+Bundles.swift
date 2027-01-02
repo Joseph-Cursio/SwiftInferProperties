@@ -214,24 +214,19 @@ extension SwiftInferCommand.Verify {
     /// Render one half (forward or inverse) of a round-trip call. Emits the
     /// instance-method receiver shape (`{ $0.method() }`) only when this half
     /// IS the entry's signalled non-mutating instance method — i.e. when its
-    /// bare name matches `primaryFunctionName`. This covers the self-inverse
+    /// name matches `primaryFunctionName`, label and all. This covers the self-inverse
     /// instance method (forward == inverse == the method, applied twice ==
     /// identity, e.g. `negated()`); a half we have no instance signal for
-    /// keeps the static/free shape. Mutating and free/static halves fall back
-    /// via `receiverCallExpression`.
+    /// keeps the static/free shape, as mutating and free/static halves do.
     static func roundTripHalfCall(
         entry: SemanticIndexEntry,
         typeQualifier: String,
         bareName: String
     ) -> String {
         let stripped = RoundTripPairResolver.stripParameterLabels(bareName)
-        let reference = CallExpressionShape.render(
-            typeQualifier: typeQualifier,
-            bareFunctionName: stripped
-        )
-        let primaryStripped = RoundTripPairResolver.stripParameterLabels(entry.primaryFunctionName)
+        let isPrimary = bareName == entry.primaryFunctionName
         // The half that is NOT the primary carries no shape flags of its own — the
-        // index records it as a bare `secondaryFunctionName`, and every
+        // index records its name and its type, and every
         // `isInstanceMethod`/`isNullary` field describes the primary. Its name is
         // still evidence: a round-trip inverse must CONSUME the forward's result, so
         // one taking no arguments cannot be a static function. It has to be an
@@ -241,12 +236,36 @@ extension SwiftInferCommand.Verify {
         //
         // This is the same curried-reference trap `idempotence` documents for
         // `Decisions.merge`; round-trip reaches it through the *inverse* half, which
-        // the `stripped == primaryStripped` gate below is structurally unable to see.
-        if stripped != primaryStripped, argumentLabels(from: bareName).isEmpty {
+        // the `isPrimary` gate below is structurally unable to see.
+        if !isPrimary, argumentLabels(from: bareName).isEmpty {
             let methodName = stripped.split(separator: ".").last.map(String.init) ?? stripped
             return "{ $0.\(methodName)() }"
         }
-        guard entry.isInstanceMethod, stripped == primaryStripped else { return reference }
+        let reference = RoundTripPairResolver.reference(to: bareName, on: typeQualifier)
+        guard entry.isInstanceMethod, !entry.isMutatingMethod, isPrimary else { return reference }
         return receiverCallExpression(entry: entry, reference: reference, bareFunctionName: stripped)
+    }
+
+    /// The second function of a two-function law, called on the type that declares it (#875).
+    ///
+    /// On the first function's type it renders as it always did. On another, the two can share a
+    /// name without being the same function, so nothing known about the first says how to call it.
+    static func secondHalfCall(
+        entry: SemanticIndexEntry,
+        firstQualifier: String,
+        bareName: String
+    ) throws -> String {
+        let isArgumentFree = argumentLabels(from: bareName).isEmpty
+        // `{ $0.serialized() }` names no type, so it can be written for a row that records none.
+        if isArgumentFree, bareName != entry.primaryFunctionName {
+            return roundTripHalfCall(entry: entry, typeQualifier: firstQualifier, bareName: bareName)
+        }
+        let qualifier = try RoundTripPairResolver.secondQualifier(for: entry, firstQualifier: firstQualifier)
+        guard qualifier != firstQualifier else {
+            return roundTripHalfCall(entry: entry, typeQualifier: firstQualifier, bareName: bareName)
+        }
+        return isArgumentFree
+            ? "{ $0.\(RoundTripPairResolver.stripParameterLabels(bareName))() }"
+            : RoundTripPairResolver.reference(to: bareName, on: qualifier)
     }
 }

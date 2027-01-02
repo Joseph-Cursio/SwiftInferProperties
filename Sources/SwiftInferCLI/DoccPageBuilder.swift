@@ -252,13 +252,20 @@ public enum DoccPageBuilder {
 
     static func algebraicProperty(_ entry: SemanticIndexEntry) -> DoccProperty {
         let symbol = entry.primaryFunctionName
-        let secondary = entry.secondaryFunctionName ?? "its inverse"
+        let secondary = entry.secondaryFunctionName.map { qualified($0, secondOf: entry) } ?? "its inverse"
         let described = algebraicDescriptions[entry.templateName]
             ?? ("Verified property", "SwiftInfer verified a `\(entry.templateName)` property of `{sym}`.")
         let consequence = described.template
             .replacingOccurrences(of: "{sym}", with: symbol)
             .replacingOccurrences(of: "{sec}", with: secondary)
         return DoccProperty(container: entry.typeName, headline: described.headline, consequence: consequence)
+    }
+
+    /// The page is the first function's type's, so a function of another is named with its own (#875).
+    private static func qualified(_ function: String, secondOf entry: SemanticIndexEntry) -> String {
+        guard let owner = entry.secondaryOwner?.qualifiedTypeName,
+              owner != entry.qualifiedTypeName ?? entry.typeName else { return function }
+        return "\(owner).\(function)"
     }
 
     static func interactionProperty(_ entry: InteractionIndexEntry) -> DoccProperty {

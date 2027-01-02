@@ -9,8 +9,9 @@ import Testing
 /// `Slug.decode` over `String`, with a planted bug: `%20` is never decoded).
 ///
 /// - **Survey mode finds the planted bug.** It used to file the pair as `not-a-candidate:
-///   carrier Slug is a caseless enum` while `--suggestion` measured it; a `(T) -> T` round trip on
-///   a namespace is now indexed over `T` (`StructuralBlocker.endomorphicNamespaceRoundTripDomain`).
+///   carrier Slug is a caseless enum` while `--suggestion` measured it; a round trip on a
+///   namespace is now indexed over its first function's parameter
+///   (`StructuralBlocker.namespaceRoundTripDomain`).
 /// - **`--fail-on-refutation` exits non-zero in both modes**, and without it the same run exits
 ///   zero — the command is driven end to end through `execute(workingDirectory:)`.
 /// - **`--suggestion … --no-persist-evidence` writes neither the evidence log nor the replay

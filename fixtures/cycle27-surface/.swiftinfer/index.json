@@ -79,6 +79,9 @@
       "primaryFunctionName": "tan(_:)",
       "score": 30,
       "secondaryFunctionName": "atan(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -246,6 +249,9 @@
       "primaryFunctionName": "exp(_:)",
       "score": 30,
       "secondaryFunctionName": "log(onePlus:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -305,6 +311,9 @@
       "primaryFunctionName": "sinh(_:)",
       "score": 30,
       "secondaryFunctionName": "asinh(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -336,6 +345,9 @@
       "primaryFunctionName": "cosh(_:)",
       "score": 30,
       "secondaryFunctionName": "acosh(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -514,6 +526,9 @@
       "primaryFunctionName": "sin(_:)",
       "score": 30,
       "secondaryFunctionName": "asin(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -545,6 +560,9 @@
       "primaryFunctionName": "cos(_:)",
       "score": 30,
       "secondaryFunctionName": "acos(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -747,6 +765,9 @@
       "primaryFunctionName": "exp(_:)",
       "score": 30,
       "secondaryFunctionName": "log(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",
@@ -894,6 +915,9 @@
       "primaryFunctionName": "tanh(_:)",
       "score": 30,
       "secondaryFunctionName": "atanh(_:)",
+      "secondaryOwner": {
+        "qualifiedTypeName": "Complex"
+      },
       "templateName": "round-trip",
       "tier": "Possible",
       "typeName": "Complex",

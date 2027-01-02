@@ -28,7 +28,7 @@ struct ReplayReport {
     /// Map a re-verify outcome to a replay status. A recorded counterexample
     /// that still fails is a present bug; a now-passing one means the property
     /// was fixed (the corpus entry is holding); error / coverage-pending are
-    /// inconclusive (the run couldn't render a verdict).
+    /// inconclusive (the run couldn't render a verdict), and fail the gate too.
     static func status(for outcome: SwiftInferCommand.Verify.SurveyOutcome) -> Status {
         switch outcome {
         case .measuredDefaultFails: return .stillFailing
@@ -39,8 +39,10 @@ struct ReplayReport {
 
     func count(_ status: Status) -> Int { lines.filter { $0.status == status }.count }
 
-    /// The CI gate: red while any recorded counterexample still fails.
-    var hasRegressions: Bool { count(.stillFailing) > 0 }
+    /// The CI gate: red while any recorded counterexample still fails, or could not be run. Until
+    /// #880 the second kind left it green, so code that no longer compiled passed the check.
+    /// A skipped one doesn't count: the law is gone from the index, so there is nothing to run.
+    var failsGate: Bool { count(.stillFailing) + count(.inconclusive) > 0 }
 
     func render() -> String {
         let copies = Dictionary(grouping: lines, by: \.identityHash)
@@ -49,6 +51,16 @@ struct ReplayReport {
             "  ✓ now holds: \(count(.nowHolds))   ✗ still failing: \(count(.stillFailing))"
                 + "   ? inconclusive: \(count(.inconclusive))   – skipped: \(count(.skipped))",
         ]
+        if count(.inconclusive) > 0 {
+            out.append("  An inconclusive one fails the check: it could not be run, so nothing shows that it is fixed.")
+        }
+        let stale = lines.filter { UnverifiableCause.classify(detail: $0.detail) == .staleIndexEntry }
+        if !stale.isEmpty {
+            out.append("  The index is older than this swift-infer. Run this, then the check again:")
+            for target in Set(stale.map { $0.target ?? "<X>" }).sorted() {
+                out.append("    swift-infer index --target \(target)")
+            }
+        }
         for line in lines.sorted(by: { $0.identityHash < $1.identityHash }) {
             let suffix = line.detail.map { " — \($0)" } ?? ""
             let isAlone = copies[line.identityHash]?.count == 1
@@ -77,8 +89,8 @@ extension SwiftInferCommand.Verify {
     /// the verify seed is deterministic from the identity hash, re-verifying an
     /// identity reproduces its recorded counterexample when the property is
     /// still broken, or passes once it's fixed. Exits non-zero if any recorded
-    /// counterexample still fails — a CI guard that stays red until the known
-    /// bugs are fixed, then green forever (catching any later regression).
+    /// counterexample still fails or can't be run — a CI guard that stays red until
+    /// the known bugs are fixed, then green forever (catching any later regression).
     static func runReplayOnly(
         indexPathOverride: String?,
         budgetString: String,
@@ -99,12 +111,15 @@ extension SwiftInferCommand.Verify {
             budget: parseBudget(budgetString),
             corpusModuleName: nil,
             corpusProductName: nil,
-            emitRegression: false
+            emitRegression: false,
+            allShapes: index.typeShapes,
+            sourceFileByTypeName: index.sourceFileByTypeName
         )
 
         var lines: [ReplayReport.Line] = []
         var matched: Set<String> = []
-        for entry in index.entries {
+        for indexed in index.entries {
+            let entry = replayable(indexed)
             let normalized = VerifyEvidenceRecorder.normalizedIdentityHash(entry.identityHash)
             guard corpusIdentities.contains(normalized) else { continue }
             matched.insert(normalized)
@@ -132,6 +147,14 @@ extension SwiftInferCommand.Verify {
         }
         let report = ReplayReport(lines: lines)
         print(report.render())
-        if report.hasRegressions { throw ExitCode.failure }
+        if report.failsGate { throw ExitCode.failure }
+    }
+
+    /// A row that a survey would leave out (`StructuralBlocker`) is run here, as it has been once:
+    /// `verify --suggestion` found its counterexample.
+    static func replayable(_ entry: SemanticIndexEntry) -> SemanticIndexEntry {
+        var entry = entry
+        entry.structuralBlocker = nil
+        return entry
     }
 }

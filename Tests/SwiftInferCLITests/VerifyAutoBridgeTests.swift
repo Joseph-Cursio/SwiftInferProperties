@@ -26,7 +26,8 @@ struct VerifyAutoBridgeTests {
             firstSeenAt: "2026-06-26T00:00:00Z",
             lastSeenAt: "2026-06-26T00:00:00Z",
             typeName: carrier,
-            secondaryFunctionName: secondary
+            secondaryFunctionName: secondary,
+            secondaryOwner: secondary.map { _ in FunctionOwner(qualifiedTypeName: carrier) }
         )
     }
 

@@ -61,7 +61,7 @@ struct CaselessEnumCarrierTests {
         #expect(StructuralBlocker.caselessEnumCarrier(nil) == nil)
     }
 
-    // MARK: - The one re-attributed shape: `(T) -> T` both ways
+    // MARK: - The re-attributed shape: a round trip between two static functions
 
     private func half(
         _ name: String,
@@ -88,7 +88,7 @@ struct CaselessEnumCarrierTests {
         template: String = "round-trip",
         shapes: [String: IndexedTypeShape] = [:]
     ) -> String? {
-        StructuralBlocker.endomorphicNamespaceRoundTripDomain(
+        StructuralBlocker.namespaceRoundTripDomain(
             templateName: template,
             ownerShape: owner ?? shape("Slug", kind: .enum),
             evidence: evidence
@@ -117,15 +117,35 @@ struct CaselessEnumCarrierTests {
         #expect(domain(pair, shapes: ["Token": shape("Token", kind: .struct)]) == "Token")
     }
 
-    /// **The general case keeps declining**, as `caselessEnumCarrier`'s doc says: `A -> B` has
-    /// two candidate carriers. This is `SamplingSeed`'s shape, the measured case.
-    @Test("a T -> U pair on a namespace still declines")
-    func crossTypePairStillDeclines() {
+    /// **This test said the opposite until #880**, "a T -> U pair on a namespace still declines",
+    /// on the ground that `A -> B` has two candidate carriers. The program runs one direction, and
+    /// it is the one `verify --suggestion` always ran: the first function's parameter is generated.
+    @Test("a T -> U pair on a namespace re-attributes to T")
+    func pairOfTwoValueTypesReattributes() {
         let pair = [
             half("encode(_:)", "(String) -> Data", parameters: ["String"]),
             half("decode(_:)", "(Data) -> String", parameters: ["Data"]),
         ]
+        #expect(domain(pair) == "String")
+        #expect(domain(pair.reversed()) == "Data")
+    }
+
+    @Test("a half with a second argument still declines")
+    func twoArgumentHalfStillDeclines() {
+        let pair = [
+            half("encode(_:)", "(String) -> Data", parameters: ["String"]),
+            half("decode(_:_:)", "(Data, Int) -> String", parameters: ["Data", "Int"]),
+        ]
         #expect(domain(pair) == nil)
+    }
+
+    /// Each has its own advice, and one of them was given for all three (#880).
+    @Test("a reason is filed under what it says")
+    func obstacles() throws {
+        let namespace = try #require(StructuralBlocker.caselessEnumCarrier(shape("Slug", kind: .enum)))
+        #expect(StructuralBlocker.obstacle(named: namespace) == .namespaceCarrier)
+        #expect(StructuralBlocker.obstacle(named: StructuralBlocker.crossTypePairReason) == .crossTypePair)
+        #expect(StructuralBlocker.obstacle(named: "`scrub(_:)` is private") == .hiddenSubject)
     }
 
     @Test(

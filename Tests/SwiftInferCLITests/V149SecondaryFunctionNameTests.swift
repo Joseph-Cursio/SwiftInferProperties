@@ -24,29 +24,38 @@ struct V149SecondaryFunctionNameTests {
             firstSeenAt: "2026-05-12T00:00:00Z",
             lastSeenAt: "2026-05-12T00:00:00Z",
             typeName: carrier,
-            secondaryFunctionName: secondary
+            secondaryFunctionName: secondary,
+            secondaryOwner: secondary.map { _ in FunctionOwner(qualifiedTypeName: carrier) }
         )
     }
 
-    @Test("curated pair lookup still wins when present")
-    func curatedTakesPrecedence() throws {
-        // exp(_:) is in the curated list. The resolver uses the
-        // curated inverse `log(_:)`, ignoring any secondaryFunctionName.
+    /// The curated inverse used to win over the row's own (#875): `exp` paired with anything else
+    /// ran `log`, and `verify` reported on a pair nobody had suggested.
+    @Test("the recorded second function wins over the curated one")
+    func recordedTakesPrecedence() throws {
+        let result = try RoundTripPairResolver.resolve(
+            Self.entry(primary: "exp(_:)", secondary: "logarithm(_:)")
+        )
+        #expect(result.forwardCall == "Complex.exp")
+        #expect(result.inverseCall == "Complex.logarithm")
+    }
+
+    @Test("a row with no second function still gets the curated one")
+    func curatedAnswersForAnOldRow() throws {
         // V1.54.A — restored to the v1.51 `.staticMethod` shape after
         // cycle-50 showed the v1.52.A free-function form fails to
         // compile from a workdir that imports ComplexModule but not
         // the `_Numerics`-globals module.
         let result = try RoundTripPairResolver.resolve(
-            Self.entry(primary: "exp(_:)", secondary: "WRONG(_:)")
+            Self.entry(primary: "exp(_:)", secondary: nil)
         )
         #expect(result.forwardCall == "Complex.exp")
         #expect(result.inverseCall == "Complex.log")
     }
 
-    @Test("non-curated pair falls back to secondaryFunctionName")
+    @Test("non-curated pair uses secondaryFunctionName")
     func nonCuratedFallbackUsesSecondary() throws {
-        // _minimumCapacity/_scale isn't in the curated list. The
-        // resolver should reach for the secondaryFunctionName.
+        // _minimumCapacity/_scale isn't in the curated list.
         let result = try RoundTripPairResolver.resolve(
             Self.entry(
                 primary: "_minimumCapacity(forScale:)",
@@ -54,8 +63,8 @@ struct V149SecondaryFunctionNameTests {
                 carrier: "Int"
             )
         )
-        #expect(result.forwardCall == "Int._minimumCapacity")
-        #expect(result.inverseCall == "Int._scale")
+        #expect(result.forwardCall == "Int._minimumCapacity(forScale:)")
+        #expect(result.inverseCall == "Int._scale(forMinimumCapacity:)")
     }
 
     @Test("no curated match + no secondary → .unsupportedPair")
