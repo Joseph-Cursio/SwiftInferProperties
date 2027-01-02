@@ -129,15 +129,19 @@ public extension SwiftInferCommand {
         @Flag(
             name: .long,
             help: """
-            Walk surviving suggestions one at a time, prompting \
-            [A/C/s/n/?]: Accept records `accepted` in \
+            Walk the suggestions that the plain list shows one at a \
+            time, but those already accepted or rejected, prompting \
+            [A/C/s/n/?]. Pass --include-possible to be asked about \
+            the Possible ones too. Accept records `accepted` in \
             .swiftinfer/interaction-decisions.json; Conformance \
             records `accepted-as-conformance` (signals the invariant \
             should be expressed as a SwiftPropertyLaws-side protocol); \
             Skip / Reject behave as in v1 (skip re-surfaces, reject \
-            hides from future drift warnings). Mutually exclusive \
-            with --update-baseline; honors --dry-run by skipping the \
-            decisions write. (V1.98 cycle-95, PRD §9.4 per-suggestion \
+            hides from future --interactive runs and drift warnings). \
+            To change a decision, use `accept-interaction`; with \
+            --sources, delete its record from that file instead. \
+            Mutually exclusive with --update-baseline; honors \
+            --dry-run by skipping the decisions write. (V1.98 cycle-95, PRD §9.4 per-suggestion \
             form.)
             """
         )
