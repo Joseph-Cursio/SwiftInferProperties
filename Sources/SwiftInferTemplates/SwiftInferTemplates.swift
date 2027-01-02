@@ -340,7 +340,7 @@ public enum TemplateRegistry {
             effectAnnotations: EffectAnnotationAdvice.adviceList(from: corpus.summaries),
             restrictedFunctions: restricted,
             typeAliases: corpus.typeAliases,
-            qualifiedAliases: corpus.qualifiedAliases
+            aliasesByFile: corpus.aliasesByFile
         )
     }
 }

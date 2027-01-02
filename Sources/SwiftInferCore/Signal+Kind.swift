@@ -149,7 +149,6 @@ public extension Signal {
         case generatorQualityPenalty
         case asymmetricAssertion
         case antiCommutativityNaming
-        case partialFunction
         /// B24 — fires on an associativity / commutativity candidate that
         /// matched only on the bare `(T, T) -> T` type shape, with nothing to
         /// corroborate that this particular operation is a genuine monoid /
@@ -282,6 +281,8 @@ public extension Signal {
 
         // Veto (collapses score to suppressed)
         case nonDeterministicBody
+        /// The law compares results of a type that its target declares and nothing makes `Equatable`, so
+        /// it can't be written. Only on proof: a type that the scan can't see passes.
         case nonEquatableOutput
         /// V1.66 — `swift-infer verify` ran the synthesized property and
         /// it failed on the default pass (`measuredDefaultFails`): the

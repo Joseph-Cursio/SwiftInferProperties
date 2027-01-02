@@ -99,6 +99,4 @@ Feature: Which pairs that undo each other get an inverse-pair suggestion
       When I run "swift-infer discover --target Demo --include-possible"
       Then it suggests:
         | rule         | functions                 | score | tier     |
-        | idempotence  | mirror(_:)                | 30    | Possible |
-        | idempotence  | antipodal(_:)             | 30    | Possible |
         | inverse-pair | mirror(_:), antipodal(_:) | 25    | Possible |

@@ -69,7 +69,7 @@ and two paths reach a stub writer after it:
   namesake leaves the row alone.
 - **The `--seeds` fallbacks** (`synthesizeGenericLaws`, `synthesizeMutatorLaws`) write a law for a
   seeded function no template covers. The veto made an impure subject *uncovered*, so it earned
-  `f(x) == f(x)`, a stub calling the impurity twice per trial. `ImpureSeedGate` withholds those laws
+  `f(x) == f(x)`, a stub calling the impurity twice per trial. `ImpureSeedGate` (now `SeedGate`) withholds those laws
   with a note. An `async` function carrying `@ClockDeterministic` keeps its law: SEI refutes every
   `async` declaration on its signature, which is no witness, and the clock claim is what admits it.
 

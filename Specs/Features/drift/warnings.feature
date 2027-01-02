@@ -5,7 +5,8 @@ Feature: When `swift-infer drift` warns
 
   # The suggestions here are idempotence ones: templates/idempotence.feature says why a method named `normalized` is
   # Strong in a struct and Likely in a class. The number after `0x` identifies the suggestion, worked out from the
-  # template and the function's signature.
+  # template and the function's signature. Each `Path` has a `==`, as discover suggests no such rule for values that can't
+  # be compared.
 
   Rule: A Strong suggestion that isn't in the baseline is a warning
 
@@ -15,6 +16,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -28,6 +30,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -37,6 +40,7 @@ Feature: When `swift-infer drift` warns
           var parts: [String]
           func normalized() -> Path { self }
           func trimmed() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -50,6 +54,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -58,6 +63,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func canonicalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -71,6 +77,7 @@ Feature: When `swift-infer drift` warns
         class Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns of nothing
@@ -83,6 +90,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -92,6 +100,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { Path(parts: parts.filter { !$0.isEmpty }) }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns of nothing
@@ -104,6 +113,7 @@ Feature: When `swift-infer drift` warns
         class Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -112,6 +122,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -129,6 +140,7 @@ Feature: When `swift-infer drift` warns
         public struct Path {
             var parts: [String]
             public func normalized() -> Path { self }
+          public static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And the file "Sources/Shop/Shop.swift":
@@ -151,6 +163,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And the idempotence suggestion for "normalized()" was <decision>

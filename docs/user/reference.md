@@ -716,14 +716,13 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 | `.sideEffectPenalty` | (defined; not active) | Reserved |
 | `.generatorQualityPenalty` | (defined; not active) | Reserved |
 | `.asymmetricAssertion` | (defined; not active in scoring; -25 in TestLifter counter-signal) | Reserved on the score path |
-| `.partialFunction` | (defined; not active) | Reserved |
 
 **Veto signals (force `.suppressed`):**
 
 | Kind | Trigger |
 |---|---|
 | `.nonDeterministicBody` | `FunctionSummary.bodySignals.hasNonDeterministicCall == true` (system clock, `Date()`, `random*`, network calls, etc.) — applied by all templates with body-signal access |
-| `.nonEquatableOutput` | Defined; reserved for future use (return-type non-Equatable will short-circuit when SemanticIndex lands in v1.5+) |
+| `.nonEquatableOutput` | The law compares results of a type that its target declares and no file makes `Equatable`: see below |
 
 Veto weight is `Int.min` per `Signal.vetoWeight`; any non-empty veto on a suggestion drops its tier to `.suppressed` regardless of positive contributions.
 
@@ -779,7 +778,18 @@ When fired, the rendered explainability block surfaces the API name(s) so the de
 
 ### `.nonEquatableOutput`
 
-Defined but not currently emitted. Reserved for the v1.5+ SemanticIndex integration that can definitively answer "is type `T` Equatable?" — the v1.4 textual proxy isn't reliable enough to ship as a veto. Until then, suggestions on non-Equatable types simply fail to compile when accepted; this is a known surface where v1.4's conservative bias errs.
+Fires when the law compares results with `==` and their type has none, since `f(f(x)) == f(x)` can't be written for it. Only on proof: the type is declared in the function's own target, and nothing that `discover` reads gives the type a route to `==`. It looks for
+
+- `Equatable`, or a protocol that refines it, in the type's declaration or an extension, directly or through the project's own protocols and superclasses
+- a `==` written for the type
+- an enum whose cases carry no values, which Swift makes `Equatable` by itself
+- any of these in the test targets that test the code, and in the targets that those depend on. An Xcode project has no manifest that names them, so pass `--test-dir`. Nor does it have one that tells its targets apart, so they count as one
+
+So a type passes if `discover` can't tell: one from another module or another target of the package, one that inherits from a class or conforms to a protocol that it can't see (`NSObject`, `View`), one with a macro that may add a conformance, a method on a protocol that gives back `Self`, or a name that may mean a generic parameter or an associated type, such as `Element` in an extension of `Array` or in a type that conforms to `Collection`. `[Item]`, `Item?`, a dictionary or a tuple is judged by what it holds, but `Result<Item, Never>`, where `Result` can be a type of your own, passes.
+
+Applied by: idempotence, involution, role-closure, binary-idempotence, commutativity, associativity, identity-element, dual-style-consistency. Not by round-trip and inverse-pair, where accepting one for such a type writes no test, and says why.
+
+With `--seeds`, a function that such a law is about, each half of a pair included, gets no law of its own that needs the same `==`, and a note says so: not `f(x) == f(x)` if it gives back a value of that type, nor the two laws of a mutator if it changes one. One whose seed says what to declare `Equatable` first keeps them, with that advice. So does a function that no such law was found for, even if its own need that `==`: `negate()`, say, which isn't idempotent by its name, or a mutator whose other half calls `Int.random`. Add the conformance before you accept those.
 
 ---
 

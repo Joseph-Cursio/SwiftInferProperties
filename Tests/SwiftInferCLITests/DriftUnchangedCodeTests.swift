@@ -239,6 +239,39 @@ struct DriftUnchangedCodeTests {
         #expect(seeded.baseline.isEmpty, "\(seeded)")
     }
 
+    /// The one in `Demo` can be SwiftUI's, or the target's own.
+    @Test("with a type in another target that can't be compared", arguments: [
+        "import SwiftUI", "public enum Path { case left, right }",
+    ])
+    func incomparableNamesake(path: String) throws {
+        let normalize = "\npublic enum Draw { public static func normalize(_ path: Path) -> Path { path } }"
+        let result = try Self.warnings(
+            package: ["Sources/Demo/Path.swift": path + normalize, "Sources/Apart/Path.swift": "struct Path {}"],
+            scanning: "Sources"
+        )
+        #expect(result.baseline == [.strong] && result.warnings.isEmpty, "\(result)")
+    }
+
+    /// The manifest has one target, so no scan of a target shows the law, and it isn't written down. It is new once
+    /// `Item` can be compared.
+    @Test("with a type in another folder of the target")
+    func otherFolder() throws {
+        let result = try Self.warnings(
+            package: [
+                "Package.swift": """
+                    // swift-tools-version:6.1
+                    import PackageDescription
+                    let package = Package(name: "P", targets: [.target(name: "All", path: "Sources")])
+                    """,
+                "Sources/Models/Item.swift": "public struct Item { var n = 0 }",
+                "Sources/Demo/Draw.swift":
+                    "public enum Draw { public static func normalize(_ item: Item) -> Item { item } }",
+            ],
+            scanning: "Sources", of: "Sources"
+        )
+        #expect(result.baseline.isEmpty && result.warnings.isEmpty, "\(result)")
+    }
+
     @Test("and one that is Likely in every scan is written down as Likely")
     func likelyStaysLikely() throws {
         let result = try Self.warnings(

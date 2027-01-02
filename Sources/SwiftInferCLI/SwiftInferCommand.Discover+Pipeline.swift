@@ -219,7 +219,10 @@ extension SwiftInferCommand.Discover {
             : skipFiltered.filter { !counterSignalKeys.contains($0.crossValidationKey) }
         // The impure-subject veto, for the rows that joined after `TemplateRegistry.discover`
         // ran it. By callee name, unanimously: see `applyImpureSubjectVetoByCallee`.
-        let everyCopy = withoutOtherIdentityTypes(artifacts, setup: setup)
+        let judged = vetoingIncomparableResults(
+            withoutOtherIdentityTypes(artifacts, setup: setup), artifacts: artifacts, setup: setup
+        )
+        let everyCopy = judged.suggestions
             + TemplateRegistry.applyImpureSubjectVetoByCallee(to: counterFiltered, summaries: artifacts.summaries)
         // Collapse rows that are the same law about the same function before anything
         // downstream counts them. `crossValidationKey` suppression above catches the
@@ -279,7 +282,7 @@ extension SwiftInferCommand.Discover {
 
         return VisibilityCut(
             visible: visible,
-            everyCopy: everyCopy,
+            everyCopy: everyCopy, incomparable: judged.incomparable,
             hiddenRefutable: live.filter { candidate in
                 Refutability.isRefutable(candidate) && !visibleIdentities.contains(candidate.identity)
             },
@@ -315,6 +318,8 @@ extension SwiftInferCommand.Discover {
         let visible: [Suggestion]
         /// Before copies with one identity were collapsed, and with the vetoed ones still in.
         let everyCopy: [Suggestion]
+        /// See `vetoingIncomparableResults(_:artifacts:setup:)`.
+        let incomparable: [SourceLocation: String]
         let hiddenRefutable: [Suggestion]
         /// Picks a measured counterexample refuted. Carried OUT of the cut rather than
         /// dropped with the rest of `.suppressed`: the veto is right and the silence was

@@ -125,8 +125,6 @@ Feature: A project's settings change what discover suggests
       When I run "swift-infer discover --target Demo --include-possible"
       Then it suggests:
         | rule         | functions                 | score | tier     |
-        | idempotence  | mirror(_:)                | 35    | Possible |
-        | idempotence  | antipodal(_:)             | 35    | Possible |
         | inverse-pair | mirror(_:), antipodal(_:) | 30    | Possible |
 
     # This is the guide's example, whole. The tool can't read the last two entries as the guide writes them, and then

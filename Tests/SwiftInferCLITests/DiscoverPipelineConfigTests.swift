@@ -176,6 +176,7 @@ struct DiscoverPipelineConfigTests {
     func commutativityFixtureRenders() throws {
         let directory = try writeDPFixture(name: "CommutativityUnion", contents: """
         struct IntSet {
+            static func == (lhs: IntSet, rhs: IntSet) -> Bool { true }
             func merge(_ lhs: IntSet, _ rhs: IntSet) -> IntSet {
                 return lhs
             }
@@ -223,6 +224,7 @@ struct DiscoverPipelineConfigTests {
     func projectVocabularyCommutativityFlowsThrough() throws {
         let directory = try writeDPFixture(name: "CommutativityProjectVocab", contents: """
         struct Graph {
+            static func == (lhs: Graph, rhs: Graph) -> Bool { true }
             func unionGraphs(_ a: Graph, _ b: Graph) -> Graph {
                 return a
             }

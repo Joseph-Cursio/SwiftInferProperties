@@ -20,9 +20,9 @@ struct InferStepsTests {
             testDescription: "a wrong score",
             steps: """
                     Given a suggestion with these signals:
-                      | signal           | weight |
-                      | exact name match | +40    |
-                      | partial function | -15    |
+                      | signal              | weight |
+                      | exact name match    | +40    |
+                      | side effect penalty | -15    |
                     Then it scores 40
 
                 """,
@@ -136,10 +136,10 @@ struct InferStepsTests {
             testDescription: "weights that add up, with and without a sign",
             steps: """
                     Given a suggestion with these signals:
-                      | signal           | weight |
-                      | exact name match | 40     |
-                      | cross validation | +20    |
-                      | partial function | -15    |
+                      | signal              | weight |
+                      | exact name match    | 40     |
+                      | cross validation    | +20    |
+                      | side effect penalty | -15    |
                     Then it scores 45
                     And its tier is Likely, shown by default: yes
 

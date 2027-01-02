@@ -217,7 +217,7 @@ Feature: A comment in the code hides a suggestion
     Scenario: After the function is renamed, the suggestion is back, with a new number
       Given the Swift file:
         """swift
-        public struct Path {
+        public struct Path: Equatable {
             var parts: [String]
             // swiftinfer: skip 0x0F72CD900ED8CEBC
             public func normalized() -> Path { Path(parts: parts.filter { $0 != "." }) }
@@ -227,7 +227,7 @@ Feature: A comment in the code hides a suggestion
       Then it suggests nothing
       When the Swift file is changed to:
         """swift
-        public struct Path {
+        public struct Path: Equatable {
             var parts: [String]
             // swiftinfer: skip 0x0F72CD900ED8CEBC
             public func canonicalized() -> Path { Path(parts: parts.filter { $0 != "." }) }
@@ -244,7 +244,7 @@ Feature: A comment in the code hides a suggestion
     Scenario: A comment left behind by a rename gets a warning from drift
       Given the Swift file:
         """swift
-        public struct Path {
+        public struct Path: Equatable {
             var parts: [String]
             // swiftinfer: skip 0x0F72CD900ED8CEBC
             public func canonicalized() -> Path { Path(parts: parts.filter { $0 != "." }) }
@@ -259,7 +259,7 @@ Feature: A comment in the code hides a suggestion
     Scenario: discover shows the suggestion and says nothing about the comment
       Given the Swift file:
         """swift
-        public struct Path {
+        public struct Path: Equatable {
             var parts: [String]
             // swiftinfer: skip 0x0F72CD900ED8CEBC
             public func canonicalized() -> Path { Path(parts: parts.filter { $0 != "." }) }

@@ -342,8 +342,7 @@ extension SwiftInferCommand.Discover {
             dryRun: triageIO.dryRun
         )
         context.receiverConstructions = ReceiverConstructionSource(
-            packageRoot: packageRoot,
-            wanted: Set(pipeline.typeShapesByName.keys)
+            packageRoot: packageRoot, wanted: Set(pipeline.typeShapesByName.keys)
         )
         try runInteractive(suggestions: visible, packageRoot: packageRoot, context: context)
     }

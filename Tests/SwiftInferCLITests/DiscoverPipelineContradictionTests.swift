@@ -8,7 +8,7 @@ struct DiscoverPipelineGeneratorTests {
     @Test("CLI surfaces .derivedMemberwise generator line for struct-typed property")
     func cliRendersDerivedMemberwiseGenerator() throws {
         let directory = try writeDPFixture(name: "GenSelectMemberwiseCLI", contents: """
-        struct Money {
+        struct Money: Equatable {
             let amount: Int
             let currency: String
         }
@@ -77,7 +77,7 @@ struct DiscoverPipelineGeneratorTests {
     @Test("CLI surfaces .registered generator line for static gen() property")
     func cliRendersRegisteredGenerator() throws {
         let directory = try writeDPFixture(name: "GenSelectUserGenCLI", contents: """
-        struct Widget {
+        struct Widget: Equatable {
             let id: Int
             static func gen() -> Int { 0 }
         }
@@ -99,8 +99,9 @@ struct DiscoverPipelineGeneratorTests {
     @Test("CLI surfaces .todo generator line (no confidence) for class-typed property")
     func cliRendersTodoGenerator() throws {
         let directory = try writeDPFixture(name: "GenSelectTodoCLI", contents: """
-        class Logger {
+        class Logger: Equatable {
             let prefix: String = ""
+            static func == (lhs: Logger, rhs: Logger) -> Bool { lhs === rhs }
         }
         struct Helpers {
             func normalize(_ value: Logger) -> Logger {

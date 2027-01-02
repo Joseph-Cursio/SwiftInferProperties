@@ -25,7 +25,10 @@ public struct ScannedCorpus: Sendable, Equatable {
 
     /// The same aliases under their full names only, for a reader that follows Swift's scopes: here `Word` is an
     /// alias declared at file scope, and never `BigUInt.Word`.
-    public let qualifiedAliases: [String: String]
+    public var qualifiedAliases: [String: String] { TypeAliasMap.merged(Array(aliasesByFile.values)) }
+
+    /// `qualifiedAliases` as each file declares them, for a reader that tells the targets apart.
+    public let aliasesByFile: [String: [String: String]]
 
     /// Every function whose body calls a precondition function, as `PreconditionHelperHop` keys it
     /// (`Owner.name`, or `name` for a free function) — including `private` helpers the summaries skip.
@@ -37,7 +40,7 @@ public struct ScannedCorpus: Sendable, Equatable {
         typeDecls: [TypeDecl],
         restricted: [RestrictedFunction] = [],
         typeAliases: [String: String] = [:],
-        qualifiedAliases: [String: String] = [:],
+        aliasesByFile: [String: [String: String]] = [:],
         trappingFunctions: Set<String> = []
     ) {
         self.summaries = summaries
@@ -45,7 +48,7 @@ public struct ScannedCorpus: Sendable, Equatable {
         self.typeDecls = typeDecls
         self.restricted = restricted
         self.typeAliases = typeAliases
-        self.qualifiedAliases = qualifiedAliases
+        self.aliasesByFile = aliasesByFile
         self.trappingFunctions = trappingFunctions
     }
 

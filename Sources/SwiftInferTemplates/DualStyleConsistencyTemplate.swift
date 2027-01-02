@@ -142,8 +142,7 @@ public enum DualStyleConsistencyTemplate {
     static func makeCaveats() -> [String] {
         [
             "T must conform to Equatable for the emitted property to compile. "
-                + "SwiftInfer V1.18 does not verify protocol conformance — "
-                + "confirm before applying.",
+                + "The scan found nothing that rules it out, and nothing that proves it — confirm before applying.",
             "Property assumes the non-mutating member is the value-returning "
                 + "counterpart of the mutating member — i.e. both implementations "
                 + "describe the same logical operation. A sibling pair with the "

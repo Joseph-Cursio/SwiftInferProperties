@@ -93,11 +93,14 @@ struct NestedCarrierGateTests {
             + "public struct Outer { public struct Item: Holder { public typealias Part = Int } }\n\(normalize)",
     ]
 
+    /// `discover` asks the same gate, so there is nothing to accept.
     @Test("a nested type with no `==` gets none, however the signature spells it", arguments: unequatable)
     func unequatableNestedType(source: String) throws {
         let accepted = try AcceptedFiles.accept(source)
         #expect(accepted.files.isEmpty, "\(accepted)")
-        #expect(accepted.notes.contains("which no scanned declaration makes Equatable"), "\(accepted)")
+        let laws = try IncomparableResultsTests.laws(in: source)
+        #expect(!laws.shown.contains("idempotence"), "\(laws)")
+        #expect(laws.vetoed["idempotence"]?.contains("which no scanned declaration makes Equatable") == true)
     }
 
     /// `Item: Equatable` in one type says nothing about the `Item` of another.

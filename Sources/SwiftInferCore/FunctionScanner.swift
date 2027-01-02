@@ -361,7 +361,7 @@ public enum FunctionScanner {
             typeDecls: PreconditionHelperHop.applied(to: visitor.typeDecls, trapping: visitor.trappingFunctions),
             restricted: visitor.restricted,
             typeAliases: TypeAliasMap.merged([visitor.typeAliases]),
-            qualifiedAliases: TypeAliasMap.merged([visitor.qualifiedAliases]),
+            aliasesByFile: [file: TypeAliasMap.merged([visitor.qualifiedAliases])],
             trappingFunctions: visitor.trappingFunctions
         )
     }

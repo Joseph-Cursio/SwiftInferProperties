@@ -57,7 +57,10 @@ public extension TemplateRegistry {
         public let typeAliases: [String: String]
 
         /// See `ScannedCorpus.qualifiedAliases`.
-        public let qualifiedAliases: [String: String]
+        public var qualifiedAliases: [String: String] { TypeAliasMap.merged(Array(aliasesByFile.values)) }
+
+        /// See `ScannedCorpus.aliasesByFile`.
+        public let aliasesByFile: [String: [String: String]]
 
         public init(
             suggestions: [Suggestion],
@@ -68,7 +71,7 @@ public extension TemplateRegistry {
             effectAnnotations: [EffectAnnotationAdvice] = [],
             restrictedFunctions: [RestrictedFunction] = [],
             typeAliases: [String: String] = [:],
-            qualifiedAliases: [String: String] = [:]
+            aliasesByFile: [String: [String: String]] = [:]
         ) {
             self.suggestions = suggestions
             self.inverseElementPairs = inverseElementPairs
@@ -78,7 +81,7 @@ public extension TemplateRegistry {
             self.effectAnnotations = effectAnnotations
             self.restrictedFunctions = restrictedFunctions
             self.typeAliases = typeAliases
-            self.qualifiedAliases = qualifiedAliases
+            self.aliasesByFile = aliasesByFile
         }
     }
 }

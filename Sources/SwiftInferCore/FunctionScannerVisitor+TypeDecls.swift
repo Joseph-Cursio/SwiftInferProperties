@@ -61,7 +61,6 @@ extension FunctionScannerVisitor {
         // (`CodableRoundTripTemplate`). `InitializerDecodeSynthesizer` stays
         // struct-gated, so extension inits reach only the codable-round-trip
         // recogniser, which hard-filters to `Decoder`-typed inits.
-        let genericParameters = Self.genericParameters(in: genericParameterClause)
         let records = (kind == .struct || kind == .class || kind == .extension)
             ? MemberBlockInspector.initializerRecords(in: memberBlock, owner: name)
             : []
@@ -85,7 +84,8 @@ extension FunctionScannerVisitor {
             // qualified); Swift forbids nested extensions, so there is no case
             // where an extension picks up a spurious prefix.
             qualifiedName: (typeStack + [name]).joined(separator: "."),
-            genericParameters: genericParameters,
+            genericParameters: Self.genericParameters(in: genericParameterClause),
+            associatedTypeNames: Self.associatedTypeNames(in: memberBlock),
             isConditionalExtension: isConditionalExtension,
             // Reuses `access(of:)` rather than re-reading the modifier list, so the record and
             // the `enclosingTypeAccess` stack cannot disagree about what `private` means.
@@ -121,6 +121,10 @@ extension FunctionScannerVisitor {
                   requirement.leftType.trimmedDescription == "Self" else { return nil }
             return requirement.rightType.trimmedDescription
         }
+    }
+
+    private static func associatedTypeNames(in members: MemberBlockSyntax) -> [String] {
+        members.members.compactMap { $0.decl.as(AssociatedTypeDeclSyntax.self)?.name.text }
     }
 
     /// Whether `node` is inside an initializer, an accessor or a closure. The bodies of functions are never

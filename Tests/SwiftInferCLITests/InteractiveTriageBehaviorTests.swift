@@ -197,6 +197,8 @@ struct InteractiveTriageBehaviorTests {
         #expect(InteractiveTriage.paramType(from: "(MyType) -> Data") == "MyType")
         #expect(InteractiveTriage.paramType(from: "(Int, Int) -> Int") == "Int")
         #expect(InteractiveTriage.paramType(from: "() -> Int") == nil)
+        #expect(InteractiveTriage.paramType(from: "((Item, Int)) -> (Item, Int)") == "(Item, Int)")
+        #expect(InteractiveTriage.paramType(from: "(Result<Item, Never>, Int) -> Item") == "Result<Item, Never>")
     }
 
     @Test

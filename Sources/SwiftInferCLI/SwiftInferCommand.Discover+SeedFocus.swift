@@ -136,13 +136,15 @@ extension SwiftInferCommand.Discover {
             summaries: pipeline.summaries,
             covered: covered,
             diagnostics: diagnostics,
-            restrictedFunctions: pipeline.restrictedFunctions
+            restrictedFunctions: pipeline.restrictedFunctions,
+            incomparable: pipeline.incomparable
         ) + synthesizeMutatorLaws(
             for: manifest,
             summaries: pipeline.summaries,
             covered: covered,
             diagnostics: diagnostics,
-            restrictedFunctions: pipeline.restrictedFunctions
+            restrictedFunctions: pipeline.restrictedFunctions,
+            incomparable: pipeline.incomparable
         )
     }
 

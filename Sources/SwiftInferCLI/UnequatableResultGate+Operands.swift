@@ -15,30 +15,33 @@ extension UnequatableResultGate {
 
     /// The type names whose own `==` comparing two values spelled `spelling` needs, in order.
     ///
-    /// Sugar and `argumentComparingGenerics` are looked through to their arguments — `[K: V]` to
+    /// Sugar and `generics` are looked through to their arguments — `[K: V]` to
     /// both, a tuple to each member with its label dropped. Any other generic gives its base name
     /// alone, so `KeyPath<Row, String>` gives `KeyPath` and `Row` is never asked about; a generic
     /// whose arguments do not close the spelling (`Outer<Int>.Inner`) gives the spelling whole,
     /// which names no scanned key. `some P` and `any P` give nothing: neither is a type to judge.
-    static func operandTypeNames(in spelling: String) -> [String] {
+    static func operandTypeNames(
+        in spelling: String, lookingThrough generics: Set<String> = argumentComparingGenerics
+    ) -> [String] {
+        func names(in part: String) -> [String] { operandTypeNames(in: part, lookingThrough: generics) }
         let type = spelling.trimmingCharacters(in: .whitespaces)
         if type.isEmpty || type.hasPrefix("some ") || type.hasPrefix("any ") { return [] }
         if type.hasSuffix("?") || type.hasSuffix("!") {
-            return operandTypeNames(in: String(type.dropLast()))
+            return names(in: String(type.dropLast()))
         }
         if let inner = enclosedContents(of: type, opening: "[", closing: "]") {
-            return topLevelParts(of: inner, separatedBy: ":").flatMap { operandTypeNames(in: $0) }
+            return topLevelParts(of: inner, separatedBy: ":").flatMap(names)
         }
         if let inner = enclosedContents(of: type, opening: "(", closing: ")") {
-            return topLevelParts(of: inner, separatedBy: ",").flatMap { operandTypeNames(in: droppingLabel($0)) }
+            return topLevelParts(of: inner, separatedBy: ",").flatMap { names(in: droppingLabel($0)) }
         }
         guard let open = type.firstIndex(of: "<"),
               let arguments = enclosedContents(of: String(type[open...]), opening: "<", closing: ">")
         else { return [type] }
         let base = String(type[..<open])
         let unqualified = base.hasPrefix("Swift.") ? String(base.dropFirst("Swift.".count)) : base
-        guard argumentComparingGenerics.contains(unqualified) else { return [base] }
-        return topLevelParts(of: arguments, separatedBy: ",").flatMap { operandTypeNames(in: $0) }
+        guard generics.contains(unqualified) else { return [base] }
+        return topLevelParts(of: arguments, separatedBy: ",").flatMap(names)
     }
 
     /// The text inside `text`'s first character, when that is `opening` and the bracket closing it

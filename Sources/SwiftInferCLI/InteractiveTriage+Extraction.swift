@@ -15,20 +15,10 @@ extension InteractiveTriage {
         return name
     }
 
-    /// Pull the first parameter type out of a signature like
-    /// `"(String) -> String"` or `"(Money, Money) -> Money"`.
-    /// Whitespace tolerant; returns `nil` if the parens are missing.
+    /// The first parameter type of a signature like `"(String) -> String"` or `"(Money, Money) -> Money"`, or `nil`
+    /// if there is none.
     static func paramType(from signature: String) -> String? {
-        guard let openIndex = signature.firstIndex(of: "("),
-              let closeIndex = signature.firstIndex(of: ")") else {
-            return nil
-        }
-        let inside = signature[signature.index(after: openIndex)..<closeIndex]
-        let trimmed = inside.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return nil }
-        let firstComponent = trimmed.split(separator: ",").first.map(String.init) ?? trimmed
-        let stripped = firstComponent.trimmingCharacters(in: .whitespaces)
-        return stripped.isEmpty ? nil : stripped
+        parameterTypes(from: signature).first
     }
 
     /// The external labels of a function's parameters from a display name like
