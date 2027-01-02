@@ -222,6 +222,7 @@ struct DoccPageBuilderTests {
         #expect(markdown.contains("## Verified Properties"))
         #expect(markdown.contains("- **Idempotent** — Applying it twice equals once."))
         #expect(markdown.contains("backed by a passing property test"))
+        #expect(markdown.contains("A later change in a function that the tested one calls isn't noticed"))
     }
 
     @Test("V1.142 — free-function article uses @PageKind(article), not a symbol title")

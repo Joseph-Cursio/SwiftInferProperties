@@ -62,9 +62,11 @@ public struct InversePair: Sendable, Equatable {
 /// ```
 ///
 /// Decoding is missing-key-tolerant — every key defaults to an empty array
-/// when absent. Unknown top-level keys are silently ignored at the Codable
-/// layer; the CLI `VocabularyLoader` (M2.1.5) inspects raw JSON separately
-/// if it wants to surface unknowns as warnings.
+/// when absent. An entry that can't be read throws here; `VocabularyLoader` reads
+/// through `VocabularyReading`, which leaves out only that entry. Unknown
+/// top-level keys are silently ignored at the Codable layer; the CLI
+/// `VocabularyLoader` (M2.1.5) inspects raw JSON separately if it wants to
+/// surface unknowns as warnings.
 ///
 /// Pure value type; no I/O. Loading from disk lives in `VocabularyLoader`.
 public struct Vocabulary: Sendable, Equatable {

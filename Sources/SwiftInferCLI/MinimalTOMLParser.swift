@@ -45,24 +45,36 @@ public struct TOMLParseError: Error, Equatable, CustomStringConvertible {
 /// vocabularyPath = "vocab.json"    # string with \\ \" \n \t escapes
 /// ```
 ///
-/// **Explicitly unsupported (throws on encounter).** Numbers, dates,
+/// **Explicitly unsupported (reported on encounter).** Numbers, dates,
 /// arrays, inline tables, dotted keys, multi-line strings, literal
 /// strings, sub-tables. Any of these mean the input outgrew the M2
 /// plan's assumption — surfacing as a parse error keeps the tool
 /// honest about what it actually understands.
+///
+/// **One bad entry, or a file that can't be followed.** An entry whose key
+/// or value isn't supported goes to the caller, which may go on without it
+/// (#847). A section header that can't be read, or a line that is neither a
+/// header nor an entry, always throws: what comes after it can't be placed.
 public enum MinimalTOMLParser {
 
     /// Parse a TOML subset. Returns `[section: [key: value]]` where the
     /// root section (keys outside any `[header]`) is keyed by `""`.
     /// Sections are only created in the result when they hold at least
     /// one key, so an empty file decodes to an empty dictionary.
-    public static func parse(_ text: String) throws -> [String: [String: TOMLValue]] {
+    ///
+    /// `onBadEntry` gets each `key = value` that can't be read, which is then left out, with the lines
+    /// its value runs over. By default it is thrown.
+    public static func parse(
+        _ text: String,
+        onBadEntry: (TOMLParseError) throws -> Void = { throw $0 }
+    ) throws -> [String: [String: TOMLValue]] {
         var sections: [String: [String: TOMLValue]] = [:]
         var openedHeaderSections: Set<String> = []
         var currentSection = ""
+        var lastLineOfBadEntry = -1
 
         let lines = text.components(separatedBy: "\n")
-        for (idx, rawLine) in lines.enumerated() {
+        for (idx, rawLine) in lines.enumerated() where idx > lastLineOfBadEntry {
             let lineNumber = idx + 1
             let withoutComment = stripComment(from: rawLine)
             let trimmed = withoutComment.trimmingCharacters(in: .whitespaces)
@@ -77,14 +89,63 @@ public enum MinimalTOMLParser {
                 )
                 continue
             }
-            try parseKeyValueLine(
-                trimmed,
-                into: &sections,
-                section: currentSection,
-                lineNumber: lineNumber
-            )
+            guard let equalsIdx = trimmed.firstIndex(of: "=") else {
+                throw TOMLParseError(
+                    line: lineNumber,
+                    message: "expected key-value or section header, got: \(trimmed)"
+                )
+            }
+            let key = trimmed[..<equalsIdx].trimmingCharacters(in: .whitespaces)
+            let value = trimmed[trimmed.index(after: equalsIdx)...].trimmingCharacters(in: .whitespaces)
+            do {
+                try parseEntry(
+                    key, value, into: &sections, section: currentSection, lineNumber: lineNumber
+                )
+            } catch let error as TOMLParseError {
+                try onBadEntry(error)
+                lastLineOfBadEntry = try lastLineOfValue(at: idx, in: lines)
+            }
         }
         return sections
+    }
+
+    /// The index of the last line of the value on line `index`. An array, an inline table, or a string in
+    /// three quotes can run over several.
+    private static func lastLineOfValue(at index: Int, in lines: [String]) throws -> Int {
+        var depth = 0
+        var openQuotes: String?
+        for line in lines.indices.dropFirst(index) {
+            var rest = lines[line][...]
+            if line == index { rest = rest.drop { $0 != "=" }.dropFirst().drop(while: \.isWhitespace) }
+            while !rest.isEmpty {
+                depth += skipNext(in: &rest, openQuotes: &openQuotes)
+                if openQuotes == nil, depth <= 0 { return line }
+            }
+            // Only three quotes hold a string open past the end of its line.
+            if openQuotes?.count == 1 { openQuotes = nil }
+            if openQuotes == nil, depth <= 0 { return line }
+        }
+        throw TOMLParseError(line: index + 1, message: "the value that starts here has no end")
+    }
+
+    /// Skips quotes, a comment or one character. Returns 1 for an opening bracket or brace, -1 for a closing
+    /// one, and 0 for the rest, such as one inside a string.
+    private static func skipNext(in rest: inout Substring, openQuotes: inout String?) -> Int {
+        if let quotes = openQuotes {
+            // Of more than three quotes in a row, the last three close the string.
+            if rest.hasPrefix(quotes), !rest.dropFirst().hasPrefix(quotes) {
+                openQuotes = nil
+                rest = rest.dropFirst(quotes.count)
+            } else {
+                rest = rest.dropFirst(rest.first == "\\" && quotes.hasPrefix("\"") ? 2 : 1)
+            }
+            return 0
+        }
+        openQuotes = ["\"\"\"", "'''", "\"", "'"].first(where: rest.hasPrefix)
+        let char = rest.first
+        rest = char == "#" ? "" : rest.dropFirst(openQuotes?.count ?? 1)
+        if char == "[" || char == "{" { return 1 }
+        return char == "]" || char == "}" ? -1 : 0
     }
 
     // MARK: - Section + key-value lines
@@ -114,20 +175,13 @@ public enum MinimalTOMLParser {
         return inner
     }
 
-    private static func parseKeyValueLine(
-        _ line: String,
+    private static func parseEntry(
+        _ key: String,
+        _ valueText: String,
         into sections: inout [String: [String: TOMLValue]],
         section: String,
         lineNumber: Int
     ) throws {
-        guard let equalsIdx = line.firstIndex(of: "=") else {
-            throw TOMLParseError(
-                line: lineNumber,
-                message: "expected key-value or section header, got: \(line)"
-            )
-        }
-        let key = String(line[..<equalsIdx]).trimmingCharacters(in: .whitespaces)
-        let valueText = String(line[line.index(after: equalsIdx)...]).trimmingCharacters(in: .whitespaces)
         guard isValidBareKey(key) else {
             throw TOMLParseError(line: lineNumber, message: "invalid key '\(key)'")
         }
@@ -137,13 +191,13 @@ public enum MinimalTOMLParser {
                 message: "duplicate key '\(key)' in section [\(section.isEmpty ? "<root>" : section)]"
             )
         }
-        let value = try parseValue(valueText, lineNumber: lineNumber)
+        let value = try parseValue(valueText, of: key, lineNumber: lineNumber)
         sections[section, default: [:]][key] = value
     }
 
     // MARK: - Value parsing
 
-    private static func parseValue(_ text: String, lineNumber: Int) throws -> TOMLValue {
+    private static func parseValue(_ text: String, of key: String, lineNumber: Int) throws -> TOMLValue {
         if text == "true" {
             return .boolean(true)
         }
@@ -151,35 +205,33 @@ public enum MinimalTOMLParser {
             return .boolean(false)
         }
         if text.hasPrefix("\"") {
-            return .string(try parseStringLiteral(text, lineNumber: lineNumber))
+            return .string(try parseStringLiteral(text, of: key, lineNumber: lineNumber))
         }
         throw TOMLParseError(
             line: lineNumber,
-            message: "unsupported value '\(text)' — M2 understands only true/false and \"quoted strings\""
+            message: "unsupported value '\(text)' for '\(key)', as only true, false and \"quoted strings\" can be read"
         )
     }
 
-    private static func parseStringLiteral(_ text: String, lineNumber: Int) throws -> String {
+    /// What each character means after a backslash.
+    private static let escapes: [Character: Character] = ["\"": "\"", "\\": "\\", "n": "\n", "t": "\t"]
+
+    private static func parseStringLiteral(_ text: String, of key: String, lineNumber: Int) throws -> String {
         guard text.hasPrefix("\""), text.hasSuffix("\""), text.count >= 2 else {
-            throw TOMLParseError(line: lineNumber, message: "malformed string literal: \(text)")
+            throw TOMLParseError(line: lineNumber, message: "malformed string for '\(key)': \(text)")
         }
         let body = text.dropFirst().dropLast()
         var result = ""
         var escape = false
         for char in body {
             if escape {
-                switch char {
-                case "\"": result.append("\"")
-                case "\\": result.append("\\")
-                case "n": result.append("\n")
-                case "t": result.append("\t")
-
-                default:
+                guard let meant = escapes[char] else {
                     throw TOMLParseError(
                         line: lineNumber,
-                        message: "unsupported escape sequence \\\(char)"
+                        message: "unsupported escape sequence \\\(char) for '\(key)'"
                     )
                 }
+                result.append(meant)
                 escape = false
                 continue
             }
@@ -187,10 +239,13 @@ public enum MinimalTOMLParser {
                 escape = true
                 continue
             }
+            if char == "\"" {
+                throw TOMLParseError(line: lineNumber, message: "malformed string for '\(key)': \(text)")
+            }
             result.append(char)
         }
         if escape {
-            throw TOMLParseError(line: lineNumber, message: "unterminated escape in string literal")
+            throw TOMLParseError(line: lineNumber, message: "unterminated escape in the string for '\(key)'")
         }
         return result
     }

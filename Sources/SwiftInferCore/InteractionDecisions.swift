@@ -21,8 +21,8 @@ import Foundation
 ///   Distinct from `.accepted` so future metrics can split per-arm
 ///   adoption rates per peer-proposal family. Drift treats this as
 ///   suppression-equivalent to `.accepted`.
-/// - `rejected` — user chose `n` in triage; the invariant is hidden
-///   from future runs and from drift warnings.
+/// - `rejected` — user chose `n` in triage; future triages don't ask
+///   about the invariant again, and drift doesn't warn on it.
 /// - `skipped` — user chose `s`; the invariant re-surfaces in future
 ///   `discover-interaction` runs but `drift-interaction` doesn't
 ///   warn on it (acknowledged but undecided).
@@ -31,6 +31,9 @@ public enum InteractionDecision: String, Sendable, Equatable, Codable, CaseItera
     case acceptedAsConformance = "accepted-as-conformance"
     case rejected
     case skipped
+
+    /// Whether it answers the question for good, as `Decision.isSettled`. A skip only means "not now".
+    public var isSettled: Bool { self != .skipped }
 }
 
 /// V2.0 — one entry in `.swiftinfer/interaction-decisions.json`.
@@ -153,6 +156,11 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
     /// records are `accepted` / `acceptedAsConformance`?"). Of two, the newest counts, as in `Decisions`.
     public func record(for identityHash: String) -> InteractionDecisionRecord? {
         records.reversed().filter { $0.identityHash == identityHash }.max { $0.timestamp < $1.timestamp }
+    }
+
+    /// Whether `suggestion` was accepted or rejected, rather than skipped or never asked about.
+    public func isSettled(_ suggestion: InteractionInvariantSuggestion) -> Bool {
+        record(for: suggestion.identity.normalized)?.decision.isSettled == true
     }
 
     /// Append-or-overwrite by identity. Mirrors v1's upserting

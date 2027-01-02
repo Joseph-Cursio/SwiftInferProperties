@@ -80,10 +80,8 @@ Feature: Which pairs that undo each other get an inverse-pair suggestion
 
   Rule: A project can name inverse pairs of its own
 
-    # docs/user/reference.md says that these verbs raise the score. The pair stays a hidden guess at 25, as it is without
-    # the file. To count, the two names have to be given as a pair, under `inversePairs`. Should the verbs count too?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/847
-    @undecided
+    # The pair stays a hidden guess at 25, as it is without the file. To count, the two names have to be given as a pair,
+    # under `inversePairs`. `inverseElementVerbs` is for proposing a Group (discover/settings.feature).
     Scenario: The project's inverse verbs don't raise the score
       Given the file ".swiftinfer/vocabulary.json":
         """json

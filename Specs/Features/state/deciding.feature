@@ -115,7 +115,7 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
-      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a, n, c, s, s"
+      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a, n, c, s"
       Then it exits with 0
       And the decisions in ".swiftinfer/interaction-decisions.json" are:
         | rule        | decision                |
@@ -131,7 +131,7 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
-      When I run "swift-infer discover-interaction --target Demo --interactive --dry-run" and answer "a, n, s"
+      When I run "swift-infer discover-interaction --target Demo --interactive --dry-run" and answer "a, n"
       Then it exits with 0
       And it says "Recorded accepted."
       And it changes no file
@@ -148,40 +148,33 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
-      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a, a"
+      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a"
       Then it changes these files:
         | file                                    | change |
         | .swiftinfer/interaction-decisions.json | new    |
 
-    # `discover --interactive` leaves out what has been decided. This one asks again, although the reference says that
-    # skipping and rejecting behave as they do there. Should it leave decided rules out as well?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/872
-    @undecided
-    Scenario: A rule that was rejected is asked about again the next time
+    Scenario: A rule that was accepted or rejected isn't asked about again
       Given the Swift file:
         """swift
         struct Playlist: Equatable { var tracks: [String] = [] }
-        enum PlaylistAction { case add(String), clear }
+        enum PlaylistAction { case add(String), clear, reset }
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
       When I run "swift-infer accept-interaction --target Demo --identity 458CE3CB615CCD5D --decision rejected"
-      And I run "swift-infer discover-interaction --target Demo --interactive" and answer "s, s"
+      And I run "swift-infer discover-interaction --target Demo --interactive" and answer "a"
       Then it says:
         """
-        [1/2] [Interaction-Invariant Suggestion]
+        [1/1] [Interaction-Invariant Suggestion]
         Family:    idempotence
         Score:     40 (Likely)
         Reducer:   reduce
-        Predicate: .clear
-        Identity:  0x458CE3CB615CCD5D
+        Predicate: .reset
         """
+      When I run "swift-infer discover-interaction --target Demo --interactive"
+      Then it says "No new suggestions to triage."
 
-    # Without --interactive, one rule is listed here, and the other is hidden as only Possible. `discover --interactive`
-    # asks only about what it would list. Should this one do the same, unless --include-possible is given?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/872
-    @undecided
-    Scenario: It also asks about the rules that the plain list hides
+    Scenario: A rule that was skipped is asked about again
       Given the Swift file:
         """swift
         struct Playlist: Equatable { var tracks: [String] = [] }
@@ -189,17 +182,65 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
-      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "s, s"
+      When I run "swift-infer accept-interaction --target Demo --identity 458CE3CB615CCD5D --decision skipped"
+      And I run "swift-infer discover-interaction --target Demo --interactive" and answer "s"
+      Then it says:
+        """
+        [1/1] [Interaction-Invariant Suggestion]
+        Family:    idempotence
+        Score:     40 (Likely)
+        Reducer:   reduce
+        Predicate: .clear
+        """
+
+    Scenario: A Possible rule is asked about only with --include-possible, as it is listed
+      Given the Swift file:
+        """swift
+        struct Playlist: Equatable { var tracks: [String] = [] }
+        enum PlaylistAction { case add(String), clear }
+
+        func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
+        """
+      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "s"
+      Then it says "[1/1] [Interaction-Invariant Suggestion]"
+      When I run "swift-infer discover-interaction --target Demo --interactive --include-possible" and answer "s, s"
       Then it says:
         """
         [2/2] [Interaction-Invariant Suggestion]
         Family:    determinism
         Score:     30 (Possible)
         """
-      And it says "1 interaction-invariant suggestion."
+
+    Scenario: A rule that failed its check isn't asked about, as it isn't listed
+      Given the Swift file:
+        """swift
+        struct Playlist: Equatable { var tracks: [String] = [] }
+        enum PlaylistAction: CaseIterable { case shuffle, clear }
+
+        func reduce(state: Playlist, action: PlaylistAction) -> Playlist {
+          Playlist(tracks: action == .clear ? [] : state.tracks.reversed())
+        }
+        """
+      And the file ".swiftinfer/verify-evidence.json":
+        """json
+        {
+          "schemaVersion": 1,
+          "records": [{
+            "identityHash": "458CE3CB615CCD5D", "template": "idempotence", "outcome": "measured-defaultFails",
+            "detail": "failed at sequence 3", "excludedActionCount": 0,
+            "subjectFingerprint": "CF3CFE6035525FC9", "capturedAt": "2026-12-01T09:00:00Z", "swiftInferVersion": "1.160.0"
+          }]
+        }
+        """
+      When I run "swift-infer discover-interaction --target Demo --interactive --include-possible" and answer "s"
+      Then it says:
+        """
+        [1/1] [Interaction-Invariant Suggestion]
+        Family:    determinism
+        """
 
     # Today the two rules have the same identity, so the second decision takes the place of the first, and only the
-    # rejection is kept.
+    # rejection is kept. Once one of them is accepted or rejected, a later run asks about neither.
     # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/757
     @wip
     Scenario: Reducers with the same name in two modules are decided on separately
@@ -224,7 +265,7 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Shelf, action: ShelfAction) -> Shelf { Shelf() }
         """
-      When I run "swift-infer discover-interaction --target Player --target Library --interactive" and answer "a, n, s, s"
+      When I run "swift-infer discover-interaction --target Player --target Library --interactive" and answer "a, n"
       Then the decisions in ".swiftinfer/interaction-decisions.json" are:
         | rule        | decision |
         | idempotence | accepted |
@@ -240,7 +281,7 @@ Feature: Deciding on the rules suggested about an app's state
 
         func reduce(state: Playlist, action: PlaylistAction) -> Playlist { state }
         """
-      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a, n, s"
+      When I run "swift-infer discover-interaction --target Demo --interactive" and answer "a, n"
       And I run "swift-infer metrics-interaction"
       Then it says:
         """

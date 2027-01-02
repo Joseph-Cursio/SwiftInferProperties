@@ -149,6 +149,22 @@ extension KitSuiteEmitter {
         if conformance == "Sequence" || conformance == "Collection" {
             return ",\n                        elementSameResult: { $0 == $1 }"
         }
+        if conformance == "Codable" {
+            return """
+            ,
+                            // `.strict` fails this test when a value isn't the same after it is saved and loaded.
+                            // The kit's default only warns. If this type drops a property on purpose, name the
+                            // ones it keeps, in an argument before `options`:
+                            //     config: CodableLawConfig(mode: .partial(fields: [\\.name, \\.date])),
+                            // or delete `options` to be warned only.
+                            \(strictCodableOptions)
+            """
+        }
         return ""
     }
+
+    /// Losing data is what people test `Codable` for, and the kit files the round trip under its
+    /// Conventional tier, whose failures are warnings that a build server shows as green (#897).
+    /// Only for `Codable`: elsewhere those tiers hold advice, such as `Hashable.distribution`.
+    static let strictCodableOptions = "options: LawCheckOptions(enforcement: .strict)"
 }

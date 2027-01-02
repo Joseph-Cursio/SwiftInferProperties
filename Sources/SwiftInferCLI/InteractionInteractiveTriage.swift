@@ -66,9 +66,11 @@ public enum InteractionInteractiveTriage {
     }
 
     /// V1.98 — drive a full triage session. Loads existing decisions,
-    /// walks each suggestion, but those whose record can't be read, through `readChoice`, upserts the new
-    /// record, persists it at once (unless `dryRun`). Returns the updated
-    /// `InteractionDecisions` for testability.
+    /// walks each suggestion, but those already accepted or rejected and those whose record can't be read,
+    /// through `readChoice`, upserts the new record, persists it at once (unless `dryRun`). Returns the
+    /// updated `InteractionDecisions` for testability.
+    ///
+    /// The caller leaves out what its list would hide, as `discover --interactive` does.
     @discardableResult
     public static func run(
         suggestions: [InteractionInvariantSuggestion],
@@ -90,8 +92,10 @@ public enum InteractionInteractiveTriage {
         }
         var decisions = load.decisions
         let unread = decisions.unreadIdentities
-        let pending = suggestions.filter { !unread.contains($0.identity.normalized) }
-        if pending.isEmpty, !suggestions.isEmpty {
+        let pending = suggestions.filter { suggestion in
+            !load.decisions.isSettled(suggestion) && !unread.contains(suggestion.identity.normalized)
+        }
+        if pending.isEmpty {
             inputs.output.write("No new suggestions to triage.")
         }
         for (index, suggestion) in pending.enumerated() {
@@ -170,8 +174,9 @@ public enum InteractionInteractiveTriage {
     static func helpText() -> String {
         """
         A — accept this interaction invariant. Records `accepted` in
-            .swiftinfer/interaction-decisions.json; subsequent
-            drift-interaction runs stop warning on this identity.
+            .swiftinfer/interaction-decisions.json; future
+            --interactive runs don't ask about it again, and
+            drift-interaction stops warning on this identity.
         C — accept as a kit-side conformance candidate. Records
             `accepted-as-conformance`; signals that this invariant
             should be expressed via a SwiftPropertyLaws-side protocol
@@ -179,7 +184,7 @@ public enum InteractionInteractiveTriage {
         s — skip for now. No record written; re-surfaces in future
             --interactive runs. (Also the default if you press Enter.)
         n — reject. Records `rejected`; hides this suggestion from
-            future drift warnings.
+            future --interactive runs and drift warnings.
         ? — show this help.
         """
     }

@@ -73,6 +73,26 @@ public struct MarkerSet: Sendable, Equatable, Hashable, Codable {
         self.name = name
         self.markers = markers
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case markers
+    }
+
+    /// The guide's name for `markers`, which counts where both are given.
+    private enum GuideKeys: String, CodingKey {
+        case values
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let guide = try decoder.container(keyedBy: GuideKeys.self)
+        self.init(
+            name: try container.decode(String.self, forKey: .name),
+            markers: try container.decodeIfPresent([String].self, forKey: .markers)
+                ?? guide.decode([String].self, forKey: .values)
+        )
+    }
 }
 
 /// Combined marker-table data model — pairs (two-class M11/M13) plus
