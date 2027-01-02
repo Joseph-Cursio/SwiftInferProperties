@@ -215,7 +215,7 @@ Query the SemanticIndex at `.swiftinfer/index.json` (PRD §20.1). Filter by temp
 
 ### `docc`
 
-Generate DocC docs for VERIFIED properties only (measured `bothPass` in verify-evidence). Inferred-but-unverified properties are never documented, nor are passes that left some actions untried or whose code has changed since.
+Generate DocC docs for VERIFIED properties only (measured `bothPass` in verify-evidence). Inferred-but-unverified properties are never documented, nor are passes that left some actions untried or whose code has changed since. A change in a function that the tested one calls isn't noticed: run `verify` again first.
 
 | Flag | Description |
 |---|---|

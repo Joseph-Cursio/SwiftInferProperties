@@ -50,7 +50,8 @@ public struct DoccPage: Equatable, Sendable {
 ///
 /// So is a pass measured on code that has since changed, by the rule `discover` uses
 /// (`VerifyEvidenceScoring.stalenessCaveat`): it is no longer evidence about what the
-/// docs describe.
+/// docs describe. The code compared is the tested function's own, not that of the functions it
+/// calls, and each page says so (#902).
 public enum DoccPageBuilder {
 
     // MARK: - Verified gate
@@ -331,7 +332,8 @@ public enum DoccPageBuilder {
     private static let provenanceNote =
         "- Note: \(provenanceMarker) from measured verify evidence — "
             + "every property here is backed by a passing property test. "
-            + "Regenerate after `swift-infer verify`; do not edit by hand."
+            + "A later change in a function that the tested one calls isn't noticed, so run "
+            + "`swift-infer verify` or `verify-interaction` again before you regenerate; do not edit by hand."
 
     // MARK: - Helpers
 
