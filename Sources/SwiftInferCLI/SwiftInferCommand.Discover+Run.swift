@@ -131,9 +131,7 @@ extension SwiftInferCommand.Discover {
         warnIfConflictingModes(interactive: interactive, updateBaseline: updateBaseline, diagnostics: diagnostics)
         if interactive {
             try runInteractiveBranch(
-                visible: visible,
-                pipeline: pipeline,
-                directory: directory,
+                visible: visible, pipeline: pipeline, directory: directory,
                 triageIO: interactiveIO(
                     prompt: promptInput, output: output, dryRun: dryRun,
                     diagnostics: diagnostics, outputDirectoryOverride: explicitOutputDirectory
@@ -144,10 +142,12 @@ extension SwiftInferCommand.Discover {
         }
         if updateBaseline {
             try runUpdateBaseline(
-                suggestions: visible,
-                packageRoot: pipeline.packageRoot ?? directory,
-                dryRun: dryRun,
-                output: output
+                suggestions: dryRun ? visible : withBestOfEachTarget(
+                    visible, scanned: directory, paths: (explicitVocabularyPath, explicitConfigPath),
+                    evidence: evidence,
+                    isNarrowed: seedManifest != nil || packsOverride != nil || requireCorroboration
+                ),
+                packageRoot: pipeline.packageRoot ?? directory, dryRun: dryRun, output: output
             )
         }
         renderTerminalOutput(

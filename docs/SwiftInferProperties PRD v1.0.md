@@ -131,7 +131,7 @@ The intended end-to-end workflow. Each step lists its owning milestone (§5.8 fo
 4. **Generator completion.** Developer resolves any `.todo` generators. Mock-based synthesis (§7.4) reduces this step's frequency. Inferred preconditions (§7.8) on mock-synthesized generators surface as `// Inferred precondition:` comment lines inside the generated `Gen<T>` body so the user can tighten the generator from `Gen.int()` to e.g. `Gen.int(in: 1...5)` when the test corpus shows that pattern.
 5. **Execution.** `PropertyBackend` (single backend: `swift-property-based`) executes the tests via the standard `swift test` flow.
 6. **Counterexample feedback.** When a property fails, the shrunk counterexample is convertible into a focused unit test via `swift-infer convert-counterexample`.
-7. **Drift checking.** CI runs `swift-infer drift --baseline .swiftinfer/baseline.json` on every PR, warning (non-fatally) about new Strong-tier suggestions added since baseline that lack a recorded decision.
+7. **Drift checking.** CI runs `swift-infer drift --baseline .swiftinfer/baseline.json` on every PR, warning (non-fatally) about Strong-tier suggestions that are new since the baseline, or were below Strong in it, and lack a recorded decision.
 8. **Decision persistence.** Accept / reject / skip decisions live in `.swiftinfer/decisions.json`, keyed by stable suggestion-identity hash (§7.5). Decisions survive refactors that don't change function signatures or AST shape.
 
 -----
@@ -550,7 +550,7 @@ Decisions logged to `.swiftinfer/decisions.json`.
 
 ## 9. CI Drift Mode
 
-`swift-infer drift --baseline .swiftinfer/baseline.json` emits a non-fatal warning per new Strong-tier suggestion lacking a recorded decision after the baseline date. GitHub Actions annotation surface in PR review UI. Drift never fails the build (PRD §16 #3) — it surfaces signal for the developer to act on.
+`swift-infer drift --baseline .swiftinfer/baseline.json` emits a non-fatal warning per Strong-tier suggestion that is new, or was below Strong in the baseline, and lacks a recorded decision after the baseline date. The second isn't new, and its warning says which tier it was. GitHub Actions annotation surface in PR review UI. Drift never fails the build (PRD §16 #3) — it surfaces signal for the developer to act on.
 
 -----
 

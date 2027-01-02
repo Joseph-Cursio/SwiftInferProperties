@@ -45,7 +45,7 @@ The four subcommands:
 | Subcommand | Purpose |
 |---|---|
 | `discover` | Scan a target and surface ranked property suggestions. |
-| `drift` | Compare current discovery output against a baseline; emit non-fatal warnings for new Strong-tier suggestions. |
+| `drift` | Compare current discovery output against a baseline; emit non-fatal warnings for Strong-tier suggestions that are new, or weren't Strong before. |
 | `convert-counterexample` | Pin a failed property-test counterexample as a regression test. |
 | `metrics` | Aggregate `.swiftinfer/decisions.json` into per-template acceptance / rejection / suppression rates. |
 
@@ -301,7 +301,7 @@ If the explicit path doesn't exist, the tool warns on stderr and falls back to t
 
 ## Running drift in CI
 
-The `drift` subcommand answers "what *new* Strong-tier suggestions would my CI complain about, given a frozen baseline?"
+The `drift` subcommand answers "which Strong-tier suggestions are new, or weren't Strong before, given a frozen baseline?"
 
 The two-step flow:
 
@@ -311,7 +311,7 @@ The two-step flow:
    swift run swift-infer discover --target Foo --update-baseline
    ```
 
-   This writes `.swiftinfer/baseline.json` with the identity-hash list of every visible suggestion at the snapshot moment. Commit the file.
+   This writes `.swiftinfer/baseline.json` with the identity hash and the tier of every visible suggestion at the snapshot moment. Commit the file.
 
 2. **Run drift on every PR**:
 
@@ -325,11 +325,11 @@ The two-step flow:
    2 drift warnings emitted.
    ```
 
-   Output on stderr (one line per new Strong-tier suggestion that lacks a recorded decision):
+   Output on stderr (one line per suggestion):
 
    ```
    warning: drift: new Strong suggestion 0xAB12CD34EF567890 for normalize(_:) at Sources/Foo/Sanitizer.swift:42 — idempotence (no recorded decision)
-   warning: drift: new Strong suggestion 0xCD34EF567890AB12 for encode(_:) at Sources/Foo/Codec.swift:88 — round-trip (no recorded decision)
+   warning: drift: suggestion 0xCD34EF567890AB12 for encode(_:) at Sources/Foo/Codec.swift:88 is now Strong, was Likely — round-trip (no recorded decision)
    ```
 
 `drift` always exits 0. The non-fatal posture is deliberate (PRD §9): drift surfaces information, never blocks a merge. CI integrations that want to fail on drift can grep stderr for `warning: drift:` lines:
@@ -342,9 +342,9 @@ if grep -q '^warning: drift:' drift.log; then
 fi
 ```
 
-What drift considers "new":
+Drift warns when all of these hold:
 
-- The suggestion's identity hash is **not** in `.swiftinfer/baseline.json`.
+- The suggestion's identity hash is **not** in `.swiftinfer/baseline.json`, or it was below Strong there.
 - The suggestion's identity hash is **not** in `.swiftinfer/decisions.json` (if you've already triaged it, drift stays quiet).
 - The suggestion is **Strong** tier. Likely / Possible / Advisory suggestions never trigger drift, even when new.
 

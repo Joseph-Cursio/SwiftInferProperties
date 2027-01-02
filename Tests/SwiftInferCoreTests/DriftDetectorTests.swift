@@ -36,6 +36,43 @@ struct DriftDetectorTests {
         #expect(warnings.isEmpty)
     }
 
+    /// #818: it was never warned about, as the baseline had it below Strong.
+    @Test(arguments: [Tier.likely, .possible])
+    func aSuggestionThatMovedUpToStrongProducesItsOwnWarning(tier: Tier) throws {
+        let suggestion = makeStrongSuggestion(canonical: "moved-up")
+        let warnings = DriftDetector.warnings(
+            currentSuggestions: [suggestion],
+            baseline: baseline(of: suggestion, tier: tier),
+            decisions: .empty
+        )
+        let warning = try #require(warnings.first)
+        #expect(warnings.count == 1)
+        #expect(warning.renderedLine() == "warning: drift: suggestion 0x\(suggestion.identity.normalized) for "
+            + "normalize(_:) at Test.swift:1 is now Strong, was \(tier.label) — idempotence (no recorded decision)")
+    }
+
+    @Test
+    func aSuggestionThatIsStillBelowStrongIsSilent() {
+        let suggestion = makeSuggestion(canonical: "moved-up-a-bit", score: 70)
+        let warnings = DriftDetector.warnings(
+            currentSuggestions: [suggestion],
+            baseline: baseline(of: suggestion, tier: .possible),
+            decisions: .empty
+        )
+        #expect(warnings.isEmpty)
+    }
+
+    @Test
+    func aDecisionSilencesASuggestionThatMovedUpToStrong() {
+        let suggestion = makeStrongSuggestion(canonical: "moved-up-decided")
+        let warnings = DriftDetector.warnings(
+            currentSuggestions: [suggestion],
+            baseline: baseline(of: suggestion, tier: .likely),
+            decisions: decisions(.skipped, on: suggestion)
+        )
+        #expect(warnings.isEmpty)
+    }
+
     // MARK: - Strong-tier filter
 
     @Test
@@ -183,7 +220,16 @@ struct DriftDetectorTests {
 
     private func assertDecisionSuppresses(_ decision: Decision) {
         let suggestion = makeStrongSuggestion(canonical: "decided")
-        let decisions = Decisions(records: [
+        let warnings = DriftDetector.warnings(
+            currentSuggestions: [suggestion],
+            baseline: .empty,
+            decisions: decisions(decision, on: suggestion)
+        )
+        #expect(warnings.isEmpty)
+    }
+
+    private func decisions(_ decision: Decision, on suggestion: Suggestion) -> Decisions {
+        Decisions(records: [
             DecisionRecord(
                 identityHash: suggestion.identity.normalized,
                 template: "idempotence",
@@ -193,12 +239,17 @@ struct DriftDetectorTests {
                 timestamp: Date(timeIntervalSince1970: 0)
             ),
         ])
-        let warnings = DriftDetector.warnings(
-            currentSuggestions: [suggestion],
-            baseline: .empty,
-            decisions: decisions
-        )
-        #expect(warnings.isEmpty)
+    }
+
+    private func baseline(of suggestion: Suggestion, tier: Tier) -> Baseline {
+        Baseline(entries: [
+            BaselineEntry(
+                identityHash: suggestion.identity.normalized,
+                template: "idempotence",
+                scoreAtSnapshot: tier == .likely ? 70 : 30,
+                tier: tier
+            ),
+        ])
     }
 
     private func makeStrongSuggestion(canonical: String) -> Suggestion {

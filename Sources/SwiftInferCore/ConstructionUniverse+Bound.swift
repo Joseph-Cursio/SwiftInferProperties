@@ -40,7 +40,7 @@ extension ConstructionUniverse {
     /// An absolute path's canonical form — symlinks resolved and, on a volume that folds case, the
     /// on-disk letter case, as `realpath(3)` gives it — or the path itself when it does not resolve.
     /// The closure compares every location this way (amendments H and Q), as SwiftProjectLint does.
-    static func canonicalPath(_ path: String) -> String {
+    package static func canonicalPath(_ path: String) -> String {
         guard let canonical = realpath(path, nil) else { return path }
         defer { free(canonical) }
         return String(cString: canonical)
