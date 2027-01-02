@@ -17,7 +17,8 @@ import SwiftInferCore
 /// silently ignored to leave room for M3+ knobs without breaking older
 /// loaders. A *known* key with the wrong value type produces a warning
 /// and that key stays at its default while the rest of the config
-/// loads.
+/// loads. So does an entry that the parser can't read, such as a number;
+/// a file whose structure it can't follow is malformed.
 ///
 /// The loader never throws; all failure modes flatten to
 /// `(Config.defaults, [warningLines])`.
@@ -100,8 +101,11 @@ public enum ConfigLoader {
                     packageRoot: packageRoot
                 )
             }
-            let tree = try MinimalTOMLParser.parse(text)
-            return decode(tree, from: path, packageRoot: packageRoot)
+            var warnings: [String] = []
+            let tree = try MinimalTOMLParser.parse(text) { error in
+                warnings.append("config at \(path.path): line \(error.line): \(error.message), ignoring it")
+            }
+            return decode(tree, from: path, packageRoot: packageRoot, warnings: warnings)
         } catch let error as TOMLParseError {
             return Result(
                 config: .defaults,
@@ -125,10 +129,11 @@ public enum ConfigLoader {
     private static func decode(
         _ tree: [String: [String: TOMLValue]],
         from path: URL,
-        packageRoot: URL?
+        packageRoot: URL?,
+        warnings: [String]
     ) -> Result {
         let discover = tree["discover"] ?? [:]
-        var warnings: [String] = []
+        var warnings = warnings
         let reader = KeyReader(discover: discover, path: path)
 
         let config = Config(

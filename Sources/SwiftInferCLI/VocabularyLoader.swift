@@ -34,7 +34,10 @@ public struct DefaultFileSystemReader: FileSystemReader {
 ///    silent (vocabulary is opt-in); a malformed file produces a warning
 ///    and falls back to `.empty`.
 ///
-/// The loader never throws. All failure modes flatten to
+/// Only a file that isn't a JSON object is malformed. In one that is, an entry of the wrong shape
+/// is left out, a warning names it, and the rest counts.
+///
+/// The loader never throws. All other failure modes flatten to
 /// `(Vocabulary.empty, [warningLines])`. Warnings are surfaced via the
 /// CLI's `DiagnosticOutput` so they reach stderr without polluting the
 /// byte-stable suggestion stream on stdout (PRD §16 reproducibility
@@ -97,8 +100,11 @@ public enum VocabularyLoader {
     private static func parse(at path: URL, fileSystem: FileSystemReader) -> Result {
         do {
             let data = try fileSystem.contents(of: path)
-            let vocabulary = try JSONDecoder().decode(Vocabulary.self, from: data)
-            return Result(vocabulary: vocabulary, warnings: [])
+            let reading = try JSONDecoder().decode(VocabularyReading.self, from: data)
+            return Result(
+                vocabulary: reading.vocabulary,
+                warnings: reading.skipped.map { "vocabulary at \(path.path): ignoring \($0)" }
+            )
         } catch {
             return Result(
                 vocabulary: .empty,

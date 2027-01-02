@@ -482,7 +482,7 @@ Each template fires under specific shape conditions and contributes signals to a
 |---|---|---|
 | `idempotence` | `f(f(x)) == f(x)` | Single-param `(T) -> T`; curated verb (normalize, canonicalize, trim, flatten, sort, deduplicate, sanitize, format) or vocabulary match |
 | `round-trip` | `g(f(x)) == x` | Function pair `(T) -> U` + `(U) -> T`; curated inverse pair or vocabulary match |
-| `inverse-pair` | `g(f(x)) == x` | Same shape as round-trip; curated inverse-element verbs (mirror, antipodal) — distinct from codec naming |
+| `inverse-pair` | `g(f(x)) == x` | Same shape as round-trip, where `T` isn't known to be `Equatable`; curated inverse pair or `inversePairs` vocabulary match |
 | `commutativity` | `f(a, b) == f(b, a)` | `(T, T) -> T`; curated verb (add, combine, merge, union, intersect) |
 | `associativity` | `f(f(a, b), c) == f(a, f(b, c))` | `(T, T) -> T`; reuses commutativity verb list; +20 when corpus uses the function as a reducer |
 | `identity-element` | `f(x, e) == x` for some `e` | `(T, T) -> T` plus a constant named `empty`, `zero`, `identity`, `none`, `default` |
@@ -692,7 +692,7 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 
 | Kind | Default weight | Used by |
 |---|---|---|
-| `.exactNameMatch` | +40 (round-trip, idempotence, commutativity, associativity, identity-element, inverse-element); +10 (inverse-pair, monotonicity) | Curated naming or vocabulary inverse-pair / verb match |
+| `.exactNameMatch` | +40 (round-trip, idempotence, commutativity, associativity, identity-element); +10 (inverse-pair, monotonicity) | Curated naming or vocabulary inverse-pair / verb match |
 | `.typeSymmetrySignature` | +30 (most templates); +25 (inverse-pair) | Symmetric-type signature shape |
 | `.orderedCodomainSignature` | +25 | Monotonicity (Comparable codomain) |
 | `.discoverableAnnotation` | +35 (round-trip cross-pair group); +80 (invariant-preservation `@CheckProperty`) | `@Discoverable(group:)` or `@CheckProperty(.preservesInvariant(...))` |
@@ -914,13 +914,15 @@ Path: `<package-root>/.swiftinfer/vocabulary.json`. Or via `--vocabulary <path>`
 | `commutativityVerbs` | `[String]` | commutativity + associativity name signal (positive) |
 | `antiCommutativityVerbs` | `[String]` | commutativity name signal (negative; `-30`) |
 | `monotonicityVerbs` | `[String]` | monotonicity name signal |
-| `inverseElementVerbs` | `[String]` | inverse-pair name signal |
-| `markerPairs` | `[[String, String]]` | M13 two-class equivalence-class detector |
-| `markerSets` | `[{ "name": String, "values": [String] }]` | M13.2 N-class equivalence-class detector |
+| `inverseElementVerbs` | `[String]` | the inverse operation in a `Group` proposal (see [RefactorBridge](#refactorbridge-protocol-clusters)); adds to no score, so name two functions that undo each other under `inversePairs` |
+| `markerPairs` | `[[String, String]]`, each pair `[positive, negative]`; `{ "positive": String, "negative": String }` is read too | M13 two-class equivalence-class detector |
+| `markerSets` | `[{ "name": String, "values": [String] }]`; `markers` is read too, and counts where both are given | M13.2 N-class equivalence-class detector |
 
 **Curated baselines.** The curated lists (e.g., the 11 inverse pairs in `RoundTripTemplate.curatedInversePairs`) take precedence over project vocabulary — repeating a curated entry is a no-op rather than a double-fire. Project vocabulary contributes the same weights as curated entries; only the rendered detail line differs (`Project-vocabulary inverse name pair: ...` vs. `Curated inverse name pair: ...`).
 
 **Unknown keys** are silently ignored (forward compatibility).
+
+**Entries of the wrong shape** are left out, each with a warning on stderr that names it, such as `ignoring entry 2 of markerPairs, which should look like ["Pass", "Fail"]`. The others count. A file that isn't valid JSON, or isn't an object, is ignored as a whole, with a warning.
 
 ### `config.toml`
 
@@ -947,11 +949,13 @@ vocabularyPath = "path/to/vocab.json"
 - Double-quoted strings with escapes (`\\`, `\"`, `\n`, `\t`)
 - `#` line comments
 
-**Not supported** (will produce stderr warnings):
+**Not supported.** An entry that uses one of these is left out, with a stderr warning that names it, and the rest of the file counts:
 
 - Numbers, dates, arrays, inline tables
 - Dotted keys
 - Multi-line strings, literal strings (single-quote)
+
+So is the second of two entries with the same key. A section header that can't be read or comes twice, a line that is neither a header nor `key = value`, or a value with no end makes the tool ignore the whole file, with a warning.
 
 Unknown sections and keys are silently ignored.
 
