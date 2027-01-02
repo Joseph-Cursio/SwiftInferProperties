@@ -46,7 +46,7 @@ import SwiftInferCore
 /// The measurement above priced this function, which runs inside `TemplateRegistry.discover`.
 /// Two paths reached the stub writers without it: TestLifter's promoted rows, which join later
 /// (`applyImpureSubjectVetoByCallee`), and the `--seeds` fallbacks, which synthesize a law for a
-/// subject this veto had made uncovered (`SwiftInferCommand.Discover.ImpureSeedGate`). Both apply
+/// subject this veto had made uncovered (`SwiftInferCommand.Discover.SeedGate`). Both apply
 /// `isImpureWithWitness`. What they moved on the pinned corpus, and the hand check of every row,
 /// is in `docs/measurements/purity-veto-precision.md` under *Two paths around the veto*.
 public extension TemplateRegistry {

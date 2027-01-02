@@ -200,9 +200,9 @@ public extension SwiftInferCommand {
             help: """
             Snapshot the current run's surface-suggestion identities to \
             .swiftinfer/baseline.json. Used by `swift-infer drift` to \
-            compute "what's new since the last snapshot" — only Strong-tier \
-            suggestions added after this snapshot (and lacking a recorded \
-            decision) earn a drift warning. Mutually exclusive with \
+            compute "what's new since the last snapshot": a suggestion earns \
+            a drift warning if it is Strong, was not in this snapshot or was \
+            below Strong there, and has no recorded decision. Mutually exclusive with \
             --interactive in v1: triage and snapshot are different gestures. \
             Honors --dry-run by skipping the write. (M6.5, PRD §5.8.)
             """

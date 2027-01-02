@@ -63,7 +63,7 @@ Feature: discover lists the rules a target's functions may keep
 
         public func normalize(_ line: String) -> String { line.lowercased() }
 
-        public struct Path {
+        public struct Path: Equatable {
             var parts: [String]
             public func normalized() -> Path { Path(parts: parts.filter { $0 != "." }) }
         }

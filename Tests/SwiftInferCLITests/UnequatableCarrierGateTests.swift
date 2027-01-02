@@ -98,6 +98,72 @@ struct UnequatableCarrierGateTests {
         ) == nil)
     }
 
+    /// Swift makes an enum `Equatable` if no case carries a value. This was known of a nested one only.
+    @Test("a top-level enum whose cases carry nothing is left alone")
+    func plainEnumIsEquatable() throws {
+        let accepted = try AcceptedFiles.accept(
+            "public enum Side { case left, right }\npublic func normalize(_ side: Side) -> Side { side }"
+        )
+        #expect(accepted.files == ["NormalizeIdempotenceTests.swift"], "\(accepted)")
+    }
+
+    @Test("an array or an optional is judged by what it holds", arguments: ["[LayoutGraph]", "LayoutGraph?"])
+    func wrappersAreLookedThrough(carrier: String) {
+        func reason(_ clause: Set<String>) -> String? {
+            UnequatableCarrierGate.declineReason(
+                for: suggestion(template: "idempotence", carrier: carrier),
+                typeShapesByName: [:], typeNames: Self.names(["LayoutGraph": clause])
+            )
+        }
+        #expect(reason(["Sendable"])?.contains("takes \(carrier), and with it LayoutGraph, which no") == true)
+        #expect(reason(["Hashable"]) == nil)
+    }
+
+    /// `discover` leaves out only what it is sure of, and so less than this gate does.
+    @Test("on proof only, a protocol that the scan didn't read clears a top-level type too")
+    func proofOnly() {
+        for (clause, isSure) in [("View", false), ("Sendable", true)] {
+            #expect((UnequatableCarrierGate.declineReason(
+                for: suggestion(template: "idempotence", carrier: "LayoutGraph"),
+                typeShapesByName: [:], typeNames: Self.names(["LayoutGraph": [clause], "DagreLayoutEngine": []]),
+                proofOnly: true
+            ) != nil) == isSure)
+        }
+    }
+
+    /// A `==` alone doesn't say that a test can compare two values with it.
+    @Test("a top-level carrier gets no test because of a function `==`", arguments: [
+        "extension Item { static func == (one: Item, other: String) -> Bool { true } }",
+        "func == (one: Item, other: Int) -> Bool { true }",
+        "extension Item { fileprivate static func == (one: Item, other: Item) -> Bool { true } }",
+    ])
+    func equalityOfSomeKind(source: String) throws {
+        let accepted = try AcceptedFiles.accept(
+            "struct Item { let count: Int }\n\(source)\nfunc normalize(_ item: Item) -> Item { item }"
+        )
+        #expect(accepted.files.isEmpty && accepted.notes.contains("no stub written — normalize(_:) takes Item"))
+    }
+
+    @Test("nor if the `==` is for some of its arguments only")
+    func equalityOfSomeArguments() throws {
+        let accepted = try AcceptedFiles.accept("""
+            struct Plain { let count: Int }; struct Item<Value> { let value: Value }
+            extension Item where Value: Equatable { static func == (one: Item, other: Item) -> Bool { true } }
+            func normalize(_ item: Item<Plain>) -> Item<Plain> { item }
+            """)
+        #expect(accepted.files.isEmpty && accepted.notes.contains("no stub written — normalize(_:) takes Item<Plain>"))
+    }
+
+    /// The test would say `Item`, which there is the one at file scope.
+    @Test("nor for a name that means another type where the function is", arguments: [
+        "extension Array where Item: Hashable { static func normalize(_ value: Item) -> Item { value } }",
+        "struct Ring: Collection { static func normalize(_ value: Item) -> Item { value } }",
+    ])
+    func nameOfAnotherType(source: String) throws {
+        let accepted = try AcceptedFiles.accept("struct Item { let count: Int }\n" + source)
+        #expect(accepted.files.isEmpty, "\(accepted)")
+    }
+
     /// The conformance may be declared in an extension anywhere, so the walk steps through
     /// scanned names rather than stopping at the declaration.
     @Test("a conformance reached through another scanned type counts")

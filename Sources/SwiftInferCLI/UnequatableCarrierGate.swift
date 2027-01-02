@@ -35,10 +35,8 @@ import SwiftInferCore
 /// whose every member is `Equatable` is not itself `Equatable` until it says so, so there is no
 /// member walk here and adding one would make the gate wrong in the direction that costs laws.
 /// **The exception is an enum with at least one case, none of which carries a payload**, which
-/// Swift makes `Equatable` and `Hashable` without being asked — a caseless enum gets no `==`. This
-/// gate reads cases for a nested type only and can decline such a top-level carrier wrongly;
-/// `UnequatableResultGate`, which asks the same question of a RESULT, reads the cases first (and why
-/// it lets a caseless enum through anyway is in its `isImplicitlyEquatable`).
+/// Swift makes `Equatable` and `Hashable` without being asked — a caseless enum gets no `==`, and why it is
+/// let through anyway is in `UnequatableResultGate.isImplicitlyEquatable`.
 ///
 /// ## A nested type is declined only when nothing can make it `Equatable`
 ///
@@ -46,6 +44,12 @@ import SwiftInferCore
 /// short name. Those tests were all written, and many of them compile although no clause of the scan says
 /// `Equatable`: the clause names a protocol of another module, or `==` is written by hand. So a nested type
 /// is let through on the grounds that `UnequatableResultGate` lists.
+///
+/// ## `discover` asks it too
+///
+/// `discover` doesn't suggest such a law in the first place (#819): see
+/// `Discover.vetoingIncomparableResults(_:artifacts:setup:)`. It asks for `proofOnly`, so what it leaves out, this
+/// gate would have turned down.
 enum UnequatableCarrierGate {
 
     /// `Equatable` and the standard protocols that refine it.
@@ -70,66 +74,125 @@ enum UnequatableCarrierGate {
     ]
 
     /// More such templates. No type was judged for them before, so a top-level one is let through on the same
-    /// grounds as a nested one.
+    /// grounds as a nested one. `role-closure` has no writer: it is here for `discover`.
     static let armsAlsoComparingTheCarrier: Set<String> = [
         "commutativity", "associativity", "identity-element", "inverse-pair", "round-trip", "binary-idempotence",
+        "role-closure",
     ]
 
     /// It compares the two copies of the receiver, with the same benefit of the doubt.
     private static let dualStyle = "dual-style-consistency"
 
-    /// Why no stub can be written, or `nil` when the carrier may have `==`.
-    ///
-    /// Named parameters rather than a `Context`, as its two sibling gates are, so the rule is
-    /// testable without building one.
+    /// The type without `==`, by its full name, and why no stub can be written for it.
+    typealias Decline = (type: String, reason: String)
+
     static func declineReason(
         for suggestion: Suggestion,
         typeShapesByName: [String: TypeShape],
         typeNames: ScannedTypeNames,
-        equalityOutsideInheritance: Set<String> = []
+        equalityOutsideInheritance: Set<String> = [],
+        proofOnly: Bool = false
     ) -> String? {
+        decline(
+            for: suggestion, typeShapesByName: typeShapesByName, typeNames: typeNames,
+            equalityOutsideInheritance: equalityOutsideInheritance, proofOnly: proofOnly
+        )?.reason
+    }
+
+    /// Why no stub can be written, or `nil` when the carrier may have `==`.
+    ///
+    /// Named parameters rather than a `Context`, as its two sibling gates are, so the rule is
+    /// testable without building one.
+    ///
+    /// - Parameter proofOnly: give every type the benefit of the doubt, and not only those that were never judged
+    ///   before. Also a name that may mean another type where the function is: a test, which is what the gate is asked
+    ///   about otherwise, doesn't say it there.
+    static func decline(
+        for suggestion: Suggestion,
+        typeShapesByName: [String: TypeShape],
+        typeNames: ScannedTypeNames,
+        equalityOutsideInheritance: Set<String> = [],
+        proofOnly: Bool = false
+    ) -> Decline? {
         guard let evidence = suggestion.evidence.first,
               let carrier = comparedType(of: suggestion, evidence: evidence)
         else { return nil }
-        let isParameter = suggestion.templateName != dualStyle
+        let isErased = erasedResult(of: suggestion, evidence: evidence) != nil
+        let isParameter = !isErased && !comparesReceiver(suggestion, evidence: evidence)
             && InteractiveTriage.paramType(from: evidence.signature) != nil
-        let name = ProtocolCoverageMap.strippingGenericParameters(
-            carrier.trimmingCharacters(in: .whitespaces)
-        )
-        guard typeNames.isDeclared(name) else { return nil }
         let wasAlwaysJudged = armsComparingTheCarrier.contains(suggestion.templateName) && isParameter
-        let getsBenefitOfDoubt = name.contains(".") || !wasAlwaysJudged
-        switch typeNames.conformance(
-            of: name, to: equatableRefiners, unrelated: UnequatableResultGate.knownNotEquatable,
-            unclear: equalityOutsideInheritance
-        ) {
-        case .conforms:
-            return nil
+        func lacksEquality(_ name: String) -> Bool {
+            guard !proofOnly || !typeNames.mayMeanAnother(name, in: .init(of: evidence)),
+                  typeNames.isDeclared(name, seenFrom: evidence.location.file),
+                  typeShapesByName[name].map(UnequatableResultGate.isImplicitlyEquatable) != true
+            else { return false }
+            switch typeNames.conformance(
+                of: name, to: equatableRefiners, unrelated: UnequatableResultGate.knownNotEquatable,
+                unclear: equalityOutsideInheritance
+            ) {
+            case .conforms:
+                return false
 
-        case .unknown where getsBenefitOfDoubt:
-            return nil
+            case .unknown:
+                return wasAlwaysJudged && !proofOnly && !name.contains(".") && name == strippedName(carrier)
 
-        case .doesNot where getsBenefitOfDoubt:
-            if typeShapesByName[name].map(UnequatableResultGate.isImplicitlyEquatable) == true { return nil }
-
-        case .unknown, .doesNot:
-            break
+            case .doesNot:
+                return true
+            }
         }
-        let role = isParameter ? "takes" : "is a method of"
-        return "\(evidence.displayName) \(role) \(carrier), which no scanned declaration makes "
+        // `[Item]` and `Item?` have `==` only if `Item` has, and an alias for one if what it stands for has. A
+        // `Result<Item, Never>` may be a type of the project's own.
+        let compared = typeNames.fullName(of: carrier, in: .init(of: evidence))
+        guard let unequatable = comparedNames(in: compared).first(where: lacksEquality) else { return nil }
+        let role = isErased ? "gives" : isParameter ? "takes" : "is a method of"
+        let type = unequatable == strippedName(carrier) ? carrier : "\(carrier), and with it \(unequatable)"
+        let reason = "\(evidence.displayName) \(role) \(type), which no scanned declaration makes "
             + "Equatable, and '\(suggestion.templateName)' compares its results with `==`"
+        return (unequatable, reason)
+    }
+
+    /// The types whose own `==` comparing two values of `type`, a full name, needs.
+    static func comparedNames(in type: String) -> [String] {
+        UnequatableResultGate.operandTypeNames(in: type, lookingThrough: []).map(strippedName)
     }
 
     /// The type whose values the law compares, or `nil` for a law that this gate doesn't judge.
     ///
     /// Nor for one read in a test: the test compares the same values with `==`, and it compiles. A test that
     /// only confirms a law doesn't count, because it is matched by the function's bare name.
-    private static func comparedType(of suggestion: Suggestion, evidence: Evidence) -> String? {
+    static func comparedType(of suggestion: Suggestion, evidence: Evidence) -> String? {
         if suggestion.liftedOrigin != nil { return nil }
-        if suggestion.templateName == dualStyle { return evidence.qualifiedTypeName ?? suggestion.carrier }
-        guard armsComparingTheCarrier.union(armsAlsoComparingTheCarrier).contains(suggestion.templateName) else {
-            return nil
+        guard suggestion.templateName == dualStyle
+            || armsComparingTheCarrier.union(armsAlsoComparingTheCarrier).contains(suggestion.templateName)
+        else { return nil }
+        if comparesReceiver(suggestion, evidence: evidence) {
+            return evidence.qualifiedTypeName ?? suggestion.carrier
         }
-        return InteractiveTriage.carrierType(for: evidence)
+        return erasedResult(of: suggestion, evidence: evidence) ?? InteractiveTriage.carrierType(for: evidence)
+    }
+
+    /// The type that a method of a protocol gives, where that is another type: `Syntax`, for
+    /// `SyntaxProtocol.formatted(using: BasicFormat) -> Syntax`. What it takes only configures it. See
+    /// `IdempotenceTemplate.erasedSelfFormSignal(for:inheritedTypesByName:)`.
+    private static func erasedResult(of suggestion: Suggestion, evidence: Evidence) -> String? {
+        guard suggestion.templateName == "idempotence", evidence.isInstanceMethod, !evidence.isMutatingMethod,
+              let owner = evidence.qualifiedTypeName,
+              let result = InteractiveTriage.returnType(from: evidence.signature)
+        else { return nil }
+        let given = strippedName(InteractiveTriage.qualifiedAsDeclaringType(result, in: evidence))
+        let taken = strippedName(InteractiveTriage.carrierType(for: evidence) ?? owner)
+        // `T? -> T` compares the `T`s too.
+        return result == "Self" || taken == given || taken == given + "?" ? nil : result
+    }
+
+    /// Whether the law compares the values that the method was called on. So it does for a mutating method that
+    /// returns nothing, whatever it takes.
+    private static func comparesReceiver(_ suggestion: Suggestion, evidence: Evidence) -> Bool {
+        suggestion.templateName == dualStyle
+            || evidence.isMutatingMethod && evidence.signature.contains("-> Void")
+    }
+
+    private static func strippedName(_ type: String) -> String {
+        ProtocolCoverageMap.strippingGenericParameters(type.trimmingCharacters(in: .whitespaces))
     }
 }

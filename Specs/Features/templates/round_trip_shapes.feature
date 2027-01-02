@@ -173,11 +173,8 @@ Feature: How the two functions of a round trip can be written
         | rule       | functions            | score | tier   |
         | round-trip | pack(_:), unpack(_:) | 75    | Strong |
 
-    # `Date()` reads the clock, and rules a pair out. `Date(timeIntervalSince1970:)` doesn't: it gives the same date for
-    # the same number. It rules the pair out as well, and so do `Date.distantPast` and `UUID(uuidString:)`. Should these
-    # be let through?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/844
-    @undecided
+    # `Date(timeIntervalSince1970:)` reads no clock. Any `Date(…)` rules a pair out all the same: see
+    # discover/side_effects.feature.
     Scenario: Making a date from a number is taken for reading the clock, so the pair isn't suggested
       Given the Swift file:
         """swift

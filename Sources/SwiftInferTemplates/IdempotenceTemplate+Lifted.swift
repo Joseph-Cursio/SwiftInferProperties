@@ -96,8 +96,7 @@ extension IdempotenceTemplate {
     static func makeLiftedCaveats(for lifted: LiftedTransformation) -> [String] {
         [
             "T must conform to Equatable for the emitted property to compile. "
-                + "SwiftInfer V1.19 does not verify protocol conformance — "
-                + "confirm before applying.",
+                + "The scan found nothing that rules it out, and nothing that proves it — confirm before applying.",
             "Property holds iff `\(lifted.carrier)` has value semantics — a "
                 + "broken copy-on-write implementation or a class-typed stored "
                 + "property would invalidate the lift even though the type "

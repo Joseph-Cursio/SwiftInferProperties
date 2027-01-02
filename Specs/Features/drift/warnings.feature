@@ -1,11 +1,12 @@
 Feature: When `swift-infer drift` warns
   A baseline records the suggestions a project has already seen. `swift-infer drift` compares today's with it, and warns
-  of each new Strong one nobody has decided on, for a pull request to show
+  of each Strong one that is new, or wasn't Strong before, and that nobody has decided on, for a pull request to show
   (docs/SwiftInferProperties PRD v1.0.md, §9). It only warns: it never fails the build.
 
   # The suggestions here are idempotence ones: templates/idempotence.feature says why a method named `normalized` is
   # Strong in a struct and Likely in a class. The number after `0x` identifies the suggestion, worked out from the
-  # template and the function's signature.
+  # template and the function's signature. Each `Path` has a `==`, as discover suggests no such rule for values that can't
+  # be compared.
 
   Rule: A Strong suggestion that isn't in the baseline is a warning
 
@@ -15,6 +16,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -28,6 +30,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -37,6 +40,7 @@ Feature: When `swift-infer drift` warns
           var parts: [String]
           func normalized() -> Path { self }
           func trimmed() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -50,6 +54,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -58,6 +63,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func canonicalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns:
@@ -71,11 +77,12 @@ Feature: When `swift-infer drift` warns
         class Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns of nothing
 
-  Rule: A suggestion in the baseline is never a warning
+  Rule: A suggestion in the baseline is a warning only if it wasn't Strong then
 
     Scenario: Nothing has changed but where it is and what it does
       Given the Swift file:
@@ -83,6 +90,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -92,20 +100,20 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { Path(parts: parts.filter { !$0.isEmpty }) }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       Then `swift-infer drift` warns of nothing
 
-    # Baseline.swift says a suggestion that has moved up a tier may be worth looking at again, and keeps the tier it had.
-    # Nothing compares the two, and §9 says only "new". Should this be a warning?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/818
-    @undecided
     Scenario: One that was Likely and is now Strong
+      It isn't new, so the warning says what it was.
+
       Given the Swift file:
         """swift
         class Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And `swift-infer discover --update-baseline` has run
@@ -114,9 +122,13 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String] = []
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
-      Then `swift-infer drift` warns of nothing
+      Then `swift-infer drift` warns:
+        """
+        warning: drift: suggestion 0x0F72CD900ED8CEBC for normalized() at Sources/Demo/Demo.swift:3 is now Strong, was Likely — idempotence (no recorded decision)
+        """
 
     # All targets share one file, and updating it for one target replaces the whole of it. The guide doesn't say so.
     # `discover --update-baseline` without `--target` covers them all. Should each target keep its own entries?
@@ -128,6 +140,7 @@ Feature: When `swift-infer drift` warns
         public struct Path {
             var parts: [String]
             public func normalized() -> Path { self }
+          public static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And the file "Sources/Shop/Shop.swift":
@@ -150,6 +163,7 @@ Feature: When `swift-infer drift` warns
         struct Path {
           var parts: [String]
           func normalized() -> Path { self }
+          static func == (one: Path, other: Path) -> Bool { one.parts == other.parts }
         }
         """
       And the idempotence suggestion for "normalized()" was <decision>

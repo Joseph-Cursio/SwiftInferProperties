@@ -143,7 +143,7 @@ private final class ConstructionVisitor: SyntaxVisitor {
     ) -> (ConstructionShape, [String])? {
         var pairs: [ArgumentPair] = []
         for argument in arguments {
-            guard let kind = literalKind(of: argument.expression) else {
+            guard let kind = ParameterizedValue.Kind(literal: argument.expression) else {
                 return nil
             }
             pairs.append(ArgumentPair(
@@ -176,26 +176,6 @@ private final class ConstructionVisitor: SyntaxVisitor {
         let kind: ParameterizedValue.Kind
         let literal: String
     }
-
-    /// Same kind-detection rule the M1 slicer applies — kept inline
-    /// here rather than promoted to a shared helper because the rule
-    /// is small and Slicer's helper is intentionally `private static`
-    /// (its scope is the slicer's parameterized-value collection).
-    private func literalKind(of expr: ExprSyntax) -> ParameterizedValue.Kind? {
-        if expr.is(IntegerLiteralExprSyntax.self) {
-            return .integer
-        }
-        if expr.is(StringLiteralExprSyntax.self) {
-            return .string
-        }
-        if expr.is(BooleanLiteralExprSyntax.self) {
-            return .boolean
-        }
-        if expr.is(FloatLiteralExprSyntax.self) {
-            return .float
-        }
-        return nil
-    }
 }
 
 /// TestLifter M4.1 — corpus-wide aggregation of `T(...)` constructor
@@ -217,7 +197,12 @@ private final class ConstructionVisitor: SyntaxVisitor {
 /// shapes (different label *sets*) and therefore two distinct entries
 /// in the record. Constructor calls with non-literal arguments
 /// (`Doc(title: makeName())`) are skipped — the mock synthesizer needs
-/// fingerprintable kinds, and `makeName()` is opaque.
+/// fingerprintable kinds, and `makeName()` is opaque. A minus sign is part
+/// of its number, so `Offset(by: -5)` counts.
+///
+/// **Declined (#820): letting a skipped call stop the precondition hint.**
+/// It may well hold the one value that the hint is wrong about, but one
+/// test that passes a variable would then cost the type every hint.
 ///
 /// **Pure function** over its inputs. No FunctionSummary lookup, no
 /// semantic resolution, no I/O. The §13 perf budget for record

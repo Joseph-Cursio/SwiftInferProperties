@@ -5,7 +5,8 @@ import SwiftInferCore
 /// `swift-infer drift` — diff today's discover output against a
 /// previously-snapshotted `.swiftinfer/baseline.json` (M6.5 + PRD
 /// §9). Surfaces the §9 CI-annotation-friendly stderr warning for
-/// each new Strong-tier suggestion that lacks a recorded decision in
+/// each Strong-tier suggestion that is new, or was below Strong in the
+/// baseline, and lacks a recorded decision in
 /// `.swiftinfer/decisions.json` (M6.1).
 ///
 /// Exit code is always 0 — drift is non-fatal per PRD §3 non-goals.
@@ -17,7 +18,7 @@ public extension SwiftInferCommand {
 
         public static let configuration = CommandConfiguration(
             commandName: "drift",
-            abstract: "Diff current suggestions against a baseline; warn on new Strong-tier candidates."
+            abstract: "Diff current suggestions against a baseline; warn on candidates that are new or newly Strong."
         )
 
         @Option(
@@ -73,7 +74,7 @@ public extension SwiftInferCommand {
 
         /// Pure pipeline — exposed at the type level so tests exercise
         /// drift end-to-end without going through ArgumentParser or
-        /// stderr. Loads verify evidence + baseline + decisions, runs the
+        /// stderr. Loads evidence + baseline + decisions, runs the
         /// same discover pipeline as `swift-infer discover`, hands the
         /// three to `DriftDetector`, prints warnings to `diagnostics`.
         /// `output` stays empty when no drift is detected — the
@@ -116,27 +117,16 @@ public extension SwiftInferCommand {
             explicitBaselinePath: URL? = nil,
             diagnostics: any DiagnosticOutput = PrintDiagnosticOutput()
         ) throws {
-            // V1.68 — load persisted `swift-infer verify` evidence so the
-            // discover pipeline applies the same verify-as-signal grading
-            // here as in `discover`: a `defaultFails` veto suppresses the
-            // disproven pick *before* the visibility cut, so it never
-            // reaches `DriftDetector` and drift won't warn on a
-            // verify-disproven Strong-tier candidate. Mirrors
-            // `Discover.run`'s evidence load; absent / unreadable file →
-            // empty map → drift behaves exactly as it did pre-v1.68.
-            let evidenceResult = VerifyEvidenceStore.load(startingFrom: directory)
-            for warning in evidenceResult.warnings {
-                diagnostics.writeDiagnostic("warning: \(warning)")
-            }
-            let evidenceByIdentity = Dictionary(
-                evidenceResult.log.records.map { ($0.identityHash, $0) }
-            ) { _, latest in latest }
+            // What was measured counts here as it does in `discover`, by the
+            // same call: the baseline holds the tiers that `discover` gave, so a
+            // suggestion graded another way would seem to have moved. A law that
+            // `verify` disproved is suppressed, and never reaches `DriftDetector`.
             let pipeline = try SwiftInferCommand.Discover.collectVisibleSuggestions(
                 directory: directory,
                 diagnostics: diagnostics,
                 explicitVocabularyPath: explicitVocabularyPath,
                 explicitConfigPath: explicitConfigPath,
-                evidence: DiscoverEvidenceInputs(verifyByIdentity: evidenceByIdentity)
+                evidence: SwiftInferCommand.Discover.loadEvidence(directory: directory, diagnostics: diagnostics)
             )
             let packageRoot = pipeline.packageRoot ?? directory
             let baselineResult = BaselineLoader.load(

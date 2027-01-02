@@ -78,11 +78,11 @@ extension SwiftInferCommand.Discover {
         return index
     }
 
-    private static func modules(of artifacts: TemplateRegistry.DiscoverArtifacts, setup: PipelineSetup) -> Set<String> {
+    static func modules(of artifacts: TemplateRegistry.DiscoverArtifacts, setup: PipelineSetup) -> Set<String> {
         SourceModuleResolver(packageRoot: setup.packageRoot).modules(of: artifacts.typeDecls, artifacts.summaries)
     }
 
-    private static func typeNames(
+    static func typeNames(
         of artifacts: TemplateRegistry.DiscoverArtifacts, modules: Set<String>
     ) -> ScannedTypeNames {
         ScannedTypeNames(typeDecls: artifacts.typeDecls, aliases: artifacts.qualifiedAliases, modules: modules)
@@ -182,6 +182,7 @@ extension SwiftInferCommand.Discover {
         result.isolatedConstructionFacts = IsolatedConstructionGate.facts(from: artifacts.typeDecls)
         result.typeNames = typeNames(of: artifacts, modules: modules(of: artifacts, setup: setup))
         result.everyCopy = cut.everyCopy
+        result.incomparable = cut.incomparable
         result.testDirectories = setup.testDirectories
         return result
     }

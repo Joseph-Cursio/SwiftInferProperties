@@ -11,7 +11,8 @@ import SwiftInferCore
 /// - **Boolean monomorphism**: `constantBool(value)`.
 ///
 /// **§3.5 conservative bias.** A pattern emits ONLY if every observed
-/// literal in the column matches; one outlier kills it. Under-threshold
+/// literal in the column matches; one outlier kills it. A call the scanner
+/// couldn't read isn't in the column, so it is no outlier. Under-threshold
 /// entries (`siteCount < 3`) emit nothing — same threshold as M4.3's
 /// `MockGeneratorSynthesizer`.
 ///
@@ -109,11 +110,8 @@ public enum PreconditionInferrer {
     }
 
     /// Parse the source-text form of an `IntegerLiteralExprSyntax`'s
-    /// `trimmedDescription`. Handles underscore separators (`1_000`)
-    /// and a leading `-` for defensive cover (today's M4.1 scanner
-    /// doesn't fingerprint negative literals because they parse as
-    /// `PrefixOperatorExpr`, but a future scanner widening might admit
-    /// them). Hex / octal / binary radix prefixes return `nil` —
+    /// `trimmedDescription`, with the `-` in front of it if it has one.
+    /// Handles underscore separators (`1_000`). Hex / octal / binary radix prefixes return `nil` —
     /// per the conservative posture, an unparseable literal kills the
     /// entire column's hint.
     private static func parseIntLiteral(_ literal: String) -> Int? {
@@ -272,7 +270,7 @@ public enum PreconditionInferrer {
         case .positiveInt: return "Gen.int(in: 1...)"
         case .nonNegativeInt: return "Gen.int(in: 0...)"
         case .negativeInt: return "Gen.int(in: ...(-1))"
-        case let .intRange(low, high): return "Gen.int(in: \(low)...\(high))"
+        case let .intRange(low, high): return "Gen.int(in: \(rangeText(low, high)))"
         default: return ""
         }
     }
@@ -290,8 +288,13 @@ public enum PreconditionInferrer {
         case .positiveDouble: return "Gen.double(in: 0.0.nextUp...)"
         case .nonNegativeDouble: return "Gen.double(in: 0.0...)"
         case .negativeDouble: return "Gen.double(in: ...0.0.nextDown)"
-        case let .doubleRange(low, high): return "Gen.double(in: \(low)...\(high))"
+        case let .doubleRange(low, high): return "Gen.double(in: \(rangeText(low, high)))"
         default: return ""
         }
+    }
+
+    /// `-5...(-1)`: without the brackets, Swift reads `...-` as one operator.
+    private static func rangeText(_ low: some Numeric, _ high: some Numeric) -> String {
+        "\(high)".hasPrefix("-") ? "\(low)...(\(high))" : "\(low)...\(high)"
     }
 }

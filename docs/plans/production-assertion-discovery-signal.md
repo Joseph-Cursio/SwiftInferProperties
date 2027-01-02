@@ -54,9 +54,9 @@ A new production-source scanner (in `SwiftInferCore`, sibling to
    generator constraint on that parameter. This fills the same slot as
    `PreconditionHint` but *directly from source* rather than inferred from
    literals — and it is a source of truth, so when both fire, source wins. It
-   also marks the function **partial**: the declared-but-unemitted
-   `Signal.Kind.partialFunction` case (`Signal.swift:36`, no current emitter)
-   is the natural home.
+   also marks the function **partial**, which would need a `Signal.Kind` of its
+   own: the unused `partialFunction` case went with the PRD's penalty for a guard
+   (#819).
 
 2. **Post-computation assertion → candidate postcondition-as-property.**
    A trailing `assert(result >= 0)` / `assert(output.count == input.count)`
@@ -94,8 +94,6 @@ mirroring how `PreconditionHint` renders today. User inspects and decides.
 
 - **Complements `PreconditionHint`** (inferred-from-literals) with a
   declared-in-source path. Same rendering posture; source is the tiebreaker.
-- **`partialFunction`** (`Signal.swift:36`) is the pre-reserved, currently
-  unemitted signal slot for shape (1).
 - **Cross-references the book** Preface "PBT vs. Design by Contract" — this is
   the tool-side realization of the "properties from contracts" prior art.
 

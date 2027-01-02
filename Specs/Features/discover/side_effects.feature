@@ -79,27 +79,33 @@ Feature: Functions that depend on the world outside aren't suggested
         | rule        | functions     | score | tier   |
         | idempotence | normalize(_:) | 70    | Likely |
 
-    # `Date(timeIntervalSince1970:)` gives the same date for the same number, and reads no clock. The reference lists
-    # `Date()`, with nothing in the brackets, but `Date(` and `UUID(` leave a function out whatever they are given.
-    # Should those that are given a value be let through?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/844
-    @undecided
-    Scenario: A function that makes a date from a number is left out too
+    # `Date(timeIntervalSince1970:)` gives the same date for the same number, and reads no clock. Telling such forms from
+    # those that do, `Date(timeIntervalSinceNow:)` among them, is a list to keep right, and a mistake in it would suggest
+    # a rule that can't hold.
+    Scenario Outline: A function that makes <what> is left out too, to be on the safe side
       Given the Swift file:
         """swift
         import Foundation
 
-        public enum Day {
-            public static func normalize(_ date: Date) -> Date {
-                Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 86_400).rounded(.down) * 86_400)
+        public enum Text {
+            public static func normalize(_ text: String) -> String {
+                <code> ? text : text.lowercased()
             }
             public static func trimmed(_ text: String) -> String { text.lowercased() }
         }
         """
-      When I run "swift-infer discover --target Demo"
+      When I run "swift-infer discover --target Demo --include-possible"
       Then it suggests:
         | rule        | functions   |
         | idempotence | trimmed(_:) |
+
+      Examples:
+        | what                                 | code                                                        |
+        | a date from a number                 | Date(timeIntervalSince1970: 0) > .distantFuture             |
+        | a date from another date             | Date(timeInterval: 1, since: .distantPast) > .distantFuture |
+        | a date that is always the same       | Date.distantPast > .distantFuture                           |
+        | a date some seconds from now         | Date(timeIntervalSinceNow: 1) > .distantFuture              |
+        | a unique identifier (UUID) from text | UUID(uuidString: text) == nil                               |
 
   Rule: A function that changes something outside is left out
 

@@ -24,7 +24,8 @@ extension SwiftInferCommand.Discover {
         summaries: [FunctionSummary],
         covered: [Suggestion],
         diagnostics: any DiagnosticOutput,
-        restrictedFunctions: [RestrictedFunction] = []
+        restrictedFunctions: [RestrictedFunction] = [],
+        incomparable: [SourceLocation: String] = [:]
     ) -> [Suggestion] {
         let seeds = manifest.seeds.filter { $0.kind == .pureMutator }
         guard !seeds.isEmpty else { return [] }
@@ -45,18 +46,21 @@ extension SwiftInferCommand.Discover {
             among: candidates,
             rank: fallbackRank(refutingNames: refutingNames) { mutatedType(of: $0) != nil }
         )
-        var gate = ImpureSeedGate(refutingNames: refutingNames, diagnostics: diagnostics, law: "mutator")
+        var gate = SeedGate(
+            refutingNames: refutingNames, diagnostics: diagnostics, law: "mutator", incomparable: incomparable
+        )
         var synthesized: [Suggestion] = []
         var seen = coveredLocations
         for summary in candidates {
             guard seeded.names(summary), !seen.contains(summary.location),
                   mutatedType(of: summary) != nil else { continue }
-            if gate.withholds(summary) { continue }
+            let requirement = seeded.requirement(for: summary)
+            if gate.withholds(summary, requirement: requirement) { continue }
             seen.insert(summary.location)
             let law = MutatorLawInput(
                 summary: summary,
                 restriction: restrictionByCoordinate[coordinate(of: summary.location)],
-                requirement: seeded.requirement(for: summary)
+                requirement: requirement
             )
             synthesized.append(mutatorDeterminism(law))
             synthesized.append(mutatorIdempotence(law))

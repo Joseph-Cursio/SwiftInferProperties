@@ -17,12 +17,16 @@ extension SwiftInferCommand.Discover {
 
     /// Synthesizes determinism suggestions for seeded functions not already
     /// covered by a (focused) template suggestion.
+    ///
+    /// - Parameter incomparable: the functions whose law here would need the `==` that another law was left out for,
+    ///   and the type. See `vetoingIncomparableResults(_:artifacts:setup:)`.
     static func synthesizeGenericLaws(
         for manifest: SeedManifest,
         summaries: [FunctionSummary],
         covered: [Suggestion],
         diagnostics: any DiagnosticOutput,
-        restrictedFunctions: [RestrictedFunction] = []
+        restrictedFunctions: [RestrictedFunction] = [],
+        incomparable: [SourceLocation: String] = [:]
     ) -> [Suggestion] {
         guard !manifest.seeds.isEmpty else { return [] }
         let candidates = summaries + restrictedFunctions.map(\.summary)
@@ -53,13 +57,15 @@ extension SwiftInferCommand.Discover {
         // law here, exactly as it gets none from a template. Without this the veto made such a
         // subject *uncovered*, and an uncovered seed earned `f(x) == f(x)`: a stub calling the
         // impurity twice per trial (found 2026-11-12, tracing an `NSWorkspace.open` wrapper).
-        var gate = ImpureSeedGate(refutingNames: refutingNames, diagnostics: diagnostics)
+        var gate = SeedGate(
+            refutingNames: refutingNames, diagnostics: diagnostics, law: "determinism", incomparable: incomparable
+        )
         var synthesized: [Suggestion] = []
         var seen = coveredLocations
         for summary in summaries {
-            guard seeded.names(summary), !seen.contains(summary.location) else { continue }
-            guard qualifiesForDeterminism(summary) else { continue }
-            if gate.withholds(summary) { continue }
+            guard seeded.names(summary), !seen.contains(summary.location), qualifiesForDeterminism(summary)
+            else { continue }
+            if gate.withholds(summary, requirement: seeded.requirement(for: summary)) { continue }
             seen.insert(summary.location)
             let restriction = restrictionByCoordinate[coordinate(of: summary.location)]
             synthesized.append(determinismSuggestion(
@@ -79,14 +85,12 @@ extension SwiftInferCommand.Discover {
         // own fix for an afternoon.
         for restricted in restrictedFunctions {
             let summary = restricted.summary
-            guard seeded.names(summary), !seen.contains(summary.location) else { continue }
-            guard qualifiesForDeterminism(summary) else { continue }
-            if gate.withholds(summary) { continue }
+            guard seeded.names(summary), !seen.contains(summary.location), qualifiesForDeterminism(summary)
+            else { continue }
+            if gate.withholds(summary, requirement: seeded.requirement(for: summary)) { continue }
             seen.insert(summary.location)
             synthesized.append(determinismSuggestion(
-                for: summary,
-                accessRestriction: restricted.restriction,
-                requirement: seeded.requirement(for: summary)
+                for: summary, accessRestriction: restricted.restriction, requirement: seeded.requirement(for: summary)
             ))
             diagnostics.writeDiagnostic(
                 "note: seeded function `\(summary.name)` "
@@ -105,33 +109,6 @@ extension SwiftInferCommand.Discover {
             )
         }
         return laws
-    }
-
-    /// The withholding both `--seeds` fallbacks apply, with its note said once per subject.
-    ///
-    /// Keyed by COORDINATE: a pure namesake in the same file is a different function, and a restricted
-    /// function met twice is noted once.
-    struct ImpureSeedGate {
-        private let refutingNames: Set<String>
-        private let diagnostics: any DiagnosticOutput
-        private let law: String
-        private var noted: Set<String> = []
-
-        init(refutingNames: Set<String>, diagnostics: any DiagnosticOutput, law: String = "determinism") {
-            self.refutingNames = refutingNames
-            self.diagnostics = diagnostics
-            self.law = law
-        }
-
-        mutating func withholds(_ summary: FunctionSummary) -> Bool {
-            guard SwiftInferCommand.Discover.isWithheldAsImpure(summary, refutingNames: refutingNames) else {
-                return false
-            }
-            if noted.insert(SwiftInferCommand.Discover.coordinate(of: summary.location)).inserted {
-                diagnostics.writeDiagnostic(SwiftInferCommand.Discover.withheldNote(for: summary, law: law))
-            }
-            return true
-        }
     }
 
     /// Whether a seed fallback withholds its law: the impure-subject veto's scope
@@ -196,7 +173,7 @@ extension SwiftInferCommand.Discover {
     /// seed's purity justification, and the emitted determinism law is
     /// exactly the check that falsifies a wrong claim. Bare async stays
     /// vetoed.
-    private static func qualifiesForDeterminism(_ summary: FunctionSummary) -> Bool {
+    static func qualifiesForDeterminism(_ summary: FunctionSummary) -> Bool {
         guard let returnType = summary.returnTypeText, returnType != "Void", returnType != "()" else {
             return false
         }

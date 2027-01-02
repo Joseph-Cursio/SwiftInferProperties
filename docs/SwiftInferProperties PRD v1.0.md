@@ -131,7 +131,7 @@ The intended end-to-end workflow. Each step lists its owning milestone (§5.8 fo
 4. **Generator completion.** Developer resolves any `.todo` generators. Mock-based synthesis (§7.4) reduces this step's frequency. Inferred preconditions (§7.8) on mock-synthesized generators surface as `// Inferred precondition:` comment lines inside the generated `Gen<T>` body so the user can tighten the generator from `Gen.int()` to e.g. `Gen.int(in: 1...5)` when the test corpus shows that pattern.
 5. **Execution.** `PropertyBackend` (single backend: `swift-property-based`) executes the tests via the standard `swift test` flow.
 6. **Counterexample feedback.** When a property fails, the shrunk counterexample is convertible into a focused unit test via `swift-infer convert-counterexample`.
-7. **Drift checking.** CI runs `swift-infer drift --baseline .swiftinfer/baseline.json` on every PR, warning (non-fatally) about new Strong-tier suggestions added since baseline that lack a recorded decision.
+7. **Drift checking.** CI runs `swift-infer drift --baseline .swiftinfer/baseline.json` on every PR, warning (non-fatally) about Strong-tier suggestions that are new since the baseline, or were below Strong in it, and lack a recorded decision.
 8. **Decision persistence.** Accept / reject / skip decisions live in `.swiftinfer/decisions.json`, keyed by stable suggestion-identity hash (§7.5). Decisions survive refactors that don't change function signatures or AST shape.
 
 -----
@@ -158,9 +158,8 @@ A suggestion's score is the sum of contributing signals (positive and negative).
 | **Generator-quality penalty** | -15 | Best generator available is `.todo` or weakly-typed for an explicitly bounded domain. |
 | **Counter-signal: asymmetric assertion** | -25 | TestLifter found an explicitly asymmetric assertion contradicting a candidate symmetric property in any test. |
 | **Counter-signal: anti-commutativity naming** | -30 | Function name matches a curated anti-commutativity list (`subtract`, `difference`, `divide`, `apply`, `prepend`, `append`, `concat`-family) **or** a project-vocabulary `antiCommutativityVerbs` entry (§4.5). Applies to commutativity, semilattice, and any algebraic-structure claim that requires commutativity. |
-| **Counter-signal: early return / partial function** | -15 | Function body has guard/early-return paths suggesting partiality, contradicting `T → T` totality. |
-| **Counter-signal: non-deterministic body** | -∞ | Type-flow analysis detects calls to `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, or other clock/IO/randomness APIs in the function body. Disqualifies idempotence and most algebraic claims (see Appendix B.3). |
-| **Counter-signal: uses non-Equatable output** | -∞ | The output type is not `Equatable` — the property is structurally untestable. Suggestion is suppressed entirely. |
+| **Counter-signal: non-deterministic body** | -∞ | Type-flow analysis detects calls to `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, or other clock/IO/randomness APIs in the function body. `Date(…)` and `UUID(…)` count whatever they are given, which is deliberate caution. Disqualifies idempotence and most algebraic claims (see Appendix B.3). |
+| **Counter-signal: uses non-Equatable output** | -∞ | The output type is not `Equatable` — the property is structurally untestable. Suggestion is suppressed entirely. Only on proof: the function's own target declares the type, and no file that the scan reads gives it a route to `==`. A type it can't see passes. Applied to idempotence, involution, role-closure, binary-idempotence, commutativity, associativity, identity-element and dual-style-consistency. Not applied to round-trip and inverse-pair yet: whether inverse-pair stands in for round-trip there is open (#854). |
 
 ### 4.2 Tier Mapping
 
@@ -211,7 +210,7 @@ Why this might be wrong:
 
 Every suggestion ships both blocks. The "why this might be wrong" block is constructed from:
 
-- Active counter-signals that didn't fully veto (e.g., -15 partial-function penalty applied but score still Strong)
+- Active counter-signals that didn't fully veto (e.g., -10 floating-point penalty applied but score still Strong)
 - Known caveats for the matched template (e.g., round-trip with throws on either side, monotonicity direction unknown, Numeric vs FloatingPoint distinction for ring claims — see §5.4)
 - Generator confidence below `.high`
 - Sampling coverage gaps
@@ -273,7 +272,7 @@ The two foundational templates — round-trip and idempotence — are specified 
 
 **Sampling test:** generate 25 `T` values, check `g(f(t)) == t` for all of them. Seed is derived from suggestion identity (§16 #6).
 
-**Counter-signals:** non-Equatable `T` (-∞ veto, see Appendix B.1); both functions throw with potentially asymmetric domains (warning surfaced in explainability, see Appendix B.4); type-flow detection of non-deterministic API calls in either body (-∞ veto).
+**Counter-signals:** non-Equatable `T` (-∞ veto, see Appendix B.1; not applied yet, #854); both functions throw with potentially asymmetric domains (warning surfaced in explainability, see Appendix B.4); type-flow detection of non-deterministic API calls in either body (-∞ veto).
 
 **Known caveats** (always rendered in the "why this might be wrong" block): *throws on either side narrows the property's domain to the success set of the inner function; a generator that produces values outside that set will surface false-positive failures.*
 
@@ -305,7 +304,7 @@ The `#require(try? …)` is what makes the caveat above true. On Swift 6.2+, swi
 
 **Sampling test:** generate 25 `T` values, check `f(f(t)) == f(t)` for all of them. Seed is derived from suggestion identity (§16 #6).
 
-**Counter-signals:** non-Equatable output (-∞); type-flow detection of non-deterministic API calls in body — `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, etc. — is a **structural disqualifier** (-∞ veto, see Appendix B.3) since `f(f(x))` cannot equal `f(x)` if `f` reads the clock; partial functions (early-return / guard paths suggesting `T → T` is incomplete) apply -15.
+**Counter-signals:** non-Equatable output (-∞); type-flow detection of non-deterministic API calls in body — `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, etc. — is a **structural disqualifier** (-∞ veto, see Appendix B.3) since `f(f(x))` cannot equal `f(x)` if `f` reads the clock. A guard or an early return costs nothing: many functions that work for every value start with one.
 
 **Known caveats:** *idempotence over an Equatable-by-value type may still differ under reference equality if `T` is a class with custom `==`; the property is over value equality as `T.==` defines it.*
 
@@ -550,7 +549,7 @@ Decisions logged to `.swiftinfer/decisions.json`.
 
 ## 9. CI Drift Mode
 
-`swift-infer drift --baseline .swiftinfer/baseline.json` emits a non-fatal warning per new Strong-tier suggestion lacking a recorded decision after the baseline date. GitHub Actions annotation surface in PR review UI. Drift never fails the build (PRD §16 #3) — it surfaces signal for the developer to act on.
+`swift-infer drift --baseline .swiftinfer/baseline.json` emits a non-fatal warning per Strong-tier suggestion that is new, or was below Strong in the baseline, and lacks a recorded decision after the baseline date. The second isn't new, and its warning says which tier it was. GitHub Actions annotation surface in PR review UI. Drift never fails the build (PRD §16 #3) — it surfaces signal for the developer to act on.
 
 -----
 
@@ -901,7 +900,7 @@ func load(_ key: CacheKey) -> CacheEntry
 
 **Naive matcher would suggest:** round-trip property `load(store(x)) == x`.
 
-**What v1 does instead:** suppresses entirely. The `non-Equatable output` counter-signal weights `-∞`. The explainability block on the *suppressed* state (visible only with `--show-suppressed`, v1.1+) reports: "round-trip detected by name + type symmetry, but `CacheEntry` is not Equatable; property is structurally untestable."
+**What v1 should do instead:** suppress it entirely. That isn't built yet: today it suggests the round trip, and accepting it writes no test and says why (#854). The `non-Equatable output` counter-signal weights `-∞`. The explainability block on the *suppressed* state (visible only with `--show-suppressed`, v1.1+) reports: "round-trip detected by name + type symmetry, but `CacheEntry` is not Equatable; property is structurally untestable."
 
 ### A.2 "Merge" that is not commutative
 

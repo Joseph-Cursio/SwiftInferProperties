@@ -13,14 +13,14 @@ public struct BaselineEntry: Sendable, Equatable, Codable {
     /// Template that produced the suggestion at snapshot time.
     public let template: String
 
-    /// Score the suggestion had at snapshot time. Drift uses this to
-    /// detect score-tier transitions (a suggestion that was Likely at
-    /// baseline and is now Strong is *technically* the same suggestion
-    /// — the identity hash matches — but the tier upgrade may warrant
-    /// re-triage).
+    /// Score the suggestion had at snapshot time. Kept for a reader of the
+    /// file; `drift` goes by `tier`.
     public let scoreAtSnapshot: Int
 
     /// Tier the suggestion fell into at snapshot time per `Score.tier`.
+    /// A suggestion that was below Strong here and is Strong now is the
+    /// same suggestion — the identity hash matches — but `drift` has never
+    /// warned about it, so it warns (#818).
     public let tier: Tier
 
     public init(
@@ -67,17 +67,12 @@ public struct Baseline: Sendable, Equatable, Codable {
     public static let empty = Self()
 
     /// `true` when an entry with the given identity hash exists.
-    /// M6.5's `drift` uses this to ask "is this current suggestion
-    /// new since the baseline?" — `false` here + Strong tier + no
-    /// decision recorded = drift warning candidate.
     public func contains(identityHash: String) -> Bool {
         entries.contains { $0.identityHash == identityHash }
     }
 
-    /// Look up an entry by identity hash. Used by `drift` for
-    /// score-tier-transition detection (currently logged but not
-    /// surfaced as a separate warning class — open decision for
-    /// M6.5's "Likely → Strong promotion" handling).
+    /// Look up an entry by identity hash. `drift` warns about a Strong
+    /// suggestion that has none, or whose entry was below Strong.
     public func entry(for identityHash: String) -> BaselineEntry? {
         entries.first { $0.identityHash == identityHash }
     }

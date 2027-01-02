@@ -58,12 +58,8 @@ struct PreconditionInferrerFloatTests {
         #expect(hints[0].suggestedGenerator == "Gen.double(in: 0.0...)")
     }
 
-    @Test("All-negative single-value column → .negativeDouble (defensive — scanner widening cover)")
+    @Test("All-negative single-value column → .negativeDouble")
     func allNegativeSingleValue() {
-        // Today's M4.1 scanner can't fingerprint "-1.5" — it parses as
-        // PrefixOperatorExpr and falls to .other, not .float. Test
-        // exercises the parse-negative path defensively (parseDoubleLiteral
-        // handles "-1.5" via Double's initializer).
         let entry = Self.entry(
             shape: Self.shape([(label: "delta", kind: .float)]),
             rows: [["-1.5"], ["-1.5"], ["-1.5"]]

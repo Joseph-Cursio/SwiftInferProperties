@@ -12,7 +12,7 @@ struct TypeExtendedElsewhereTests {
 
     private typealias Verify = SwiftInferCommand.Verify
 
-    private static let money = "public struct Money { public var cents: Int; public init(cents: Int) {} }"
+    private static let money = "public struct Money: Equatable { public var cents: Int; public init(cents: Int) {} }"
 
     private static let functions = """
         static func normalize(_ money: Money) -> Money { money }
@@ -66,7 +66,7 @@ struct TypeExtendedElsewhereTests {
 
     @Test("a private type of another file isn't the one the law uses, and a private one of its own file is")
     func privateNamesake() throws {
-        let item = "struct Item { var count: Int }"
+        let item = "struct Item: Equatable { var count: Int }"
         func modules(besideTheLaw: String, elsewhere: String) throws -> [String] {
             try Self.run("idempotence", of: [
                 "Core": ["A.swift": "public \(item)"],

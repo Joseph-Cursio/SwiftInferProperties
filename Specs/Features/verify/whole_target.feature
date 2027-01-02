@@ -171,16 +171,18 @@ Feature: Finding out which of a target's suggested rules the code keeps
         """
       And the Swift file:
         """swift
-        public final class Session {
+        public final class Session: Equatable {
           private init() {}
+          public static func == (one: Session, other: Session) -> Bool { one === other }
         }
 
         public func normalize(_ session: Session) -> Session { session }
         """
       And the file "Sources/Billing/Billing.swift":
         """swift
-        public final class Receipt {
+        public final class Receipt: Equatable {
           private init() {}
+          public static func == (one: Receipt, other: Receipt) -> Bool { one === other }
         }
 
         public func normalize(_ receipt: Receipt) -> Receipt { receipt }

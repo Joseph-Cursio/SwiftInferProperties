@@ -78,6 +78,7 @@ extension UnequatableResultGate {
         }
         let aliases = TypeAliasMap.merged(corpora.map(\.qualifiedAliases))
         let declarations = corpora.flatMap(\.typeDecls)
+        let testNames = ScannedTypeNames(typeDecls: declarations, aliases: aliases)
         let protocols = Dictionary(grouping: declarations.filter { $0.kind == .protocol }, by: \.name)
         func mayLeadToEquatable(_ name: String, below seen: Set<String> = []) -> Bool {
             if names.contains(name) || UnequatableCarrierGate.equatableRefiners.contains(name) { return true }
@@ -92,7 +93,13 @@ extension UnequatableResultGate {
         for decl in declarations where decl.kind == .extension {
             let listed = decl.inheritedTypes.flatMap(conformances)
             guard listed.contains(where: { mayLeadToEquatable($0) }) else { continue }
-            names.formUnion([decl.qualifiedName, aliases[decl.qualifiedName] ?? decl.qualifiedName])
+            names.insert(decl.qualifiedName)
+            guard let target = aliases[decl.qualifiedName] else { continue }
+            // `Item`, as the target of `Outer.Other`, is `Outer.Item` if there is one.
+            let scope = ScannedTypeNames.Scope(
+                owner: decl.qualifiedName.lastIndex(of: ".").map { String(decl.qualifiedName[..<$0]) }
+            )
+            names.insert(typeNames.fullName(of: testNames.fullName(of: target, in: scope), in: scope))
         }
         return names
     }

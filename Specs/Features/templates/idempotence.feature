@@ -25,7 +25,7 @@ Feature: Which functions get an idempotence suggestion
 
       Given the Swift file:
         """swift
-        struct Path {
+        struct Path: Equatable {
           var parts: [String]
           func cleaned() -> Path { Path(parts: parts.filter { !$0.isEmpty }) }
           static func root() -> Path { Path(parts: []) }
@@ -44,7 +44,7 @@ Feature: Which functions get an idempotence suggestion
     Scenario: A mutating method of a struct counts as one that gives back the changed value
       Given the Swift file:
         """swift
-        struct Path {
+        struct Path: Equatable {
           var parts: [String]
           mutating func normalize() { parts = parts.filter { !$0.isEmpty } }
         }
@@ -113,14 +113,15 @@ Feature: Which functions get an idempotence suggestion
     Scenario: The kind of type decides whether a name and a signature are Strong
       Given the Swift file:
         """swift
-        struct Path {
+        struct Path: Equatable {
           var parts: [String]
           func normalized() -> Path { self }
         }
 
-        class Document {
+        class Document: Equatable {
           var parts: [String] = []
           func normalized() -> Document { self }
+          static func == (one: Document, other: Document) -> Bool { one.parts == other.parts }
         }
         """
       Then these functions get an idempotence suggestion:
@@ -167,13 +168,9 @@ Feature: Which functions get an idempotence suggestion
         """
       Then no function gets an idempotence suggestion
 
-  Rule: Two of the PRD's counter-signals for this law aren't there
+  Rule: A guard or an early return costs nothing
 
-    # §5.2 takes 15 off for a function with a guard or an early return, since it may not be defined for every value.
-    # Nothing gives that signal: docs/user/reference.md calls `partialFunction` reserved. Should it be built, or should
-    # the PRD drop it?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/819
-    @undecided
+    # Many functions that work for every value start with one.
     Scenario: A guard doesn't lower the score
       Given the Swift file:
         """swift
@@ -186,16 +183,64 @@ Feature: Which functions get an idempotence suggestion
         | function      | score | tier   |
         | normalize(_:) | 70    | Likely |
 
-    # §5.2 vetoes a function whose result isn't Equatable, since `f(f(x)) == f(x)` can't be written for it. Nothing gives
-    # that signal either: docs/user/reference.md calls `nonEquatableOutput` reserved. Should it be built?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/819
-    @undecided
-    Scenario: A function whose results can't be compared still gets one
+  Rule: Results that can't be compared rule the law out, as `f(f(x)) == f(x)` can't be written for them
+
+    Scenario: A function gets none if nothing makes its type Equatable
       Given the Swift file:
         """swift
-        struct Handlers { var all: [() -> Void] }
-        func deduplicate(_ handlers: Handlers) -> Handlers { handlers }
+        struct Handlers {
+          var all: [() -> Void]
+          func sorted() -> Handlers { self }
+          mutating func trim() { all.removeLast() }
+        }
+        struct Path: Equatable { var parts: [String] }
+        enum Side { case left, right }
+
+        func normalize(_ handlers: Handlers) -> Handlers { handlers }
+        func sanitize(_ lists: [Handlers]) -> [Handlers] { lists }
+        func flatten(_ path: Path) -> Path { path }
+        func canonicalize(_ side: Side) -> Side { .left }
         """
-      Then these functions get an idempotence suggestion:
-        | function        | score | tier   |
-        | deduplicate(_:) | 70    | Likely |
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule               | functions        |
+        | idempotence        | canonicalize(_:) |
+        | idempotence        | flatten(_:)      |
+        | role-postcondition | sorted()         |
+
+    Scenario Outline: A type is Equatable if <where> says so
+      Given the Swift file:
+        """swift
+        struct Path { var parts: [String] }
+        func normalize(_ path: Path) -> Path { path }
+        """
+      And the file "<file>":
+        """swift
+        <code>
+        """
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule        | functions     | score | tier   |
+        | idempotence | normalize(_:) | 70    | Likely |
+
+      Examples:
+        | where           | file                         | code                                                                  |
+        | another file    | Sources/Demo/More.swift      | extension Path: Hashable {}                                           |
+        | a function `==` | Sources/Demo/More.swift      | func == (a: Path, b: Path) -> Bool { a.parts.count == b.parts.count } |
+        | a test file     | Tests/DemoTests/Paths.swift  | @testable import Demo; extension Path: Equatable {}                   |
+
+    Scenario: A type that can't be seen in full is let through
+      Given the Swift file:
+        """swift
+        import SwiftUI
+
+        struct Badge: View { var body: some View { Text("New") } }
+
+        func normalize(_ font: Font) -> Font { font }
+        func sanitize(_ badge: Badge) -> Badge { badge }
+        """
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule        | functions     | score | tier   |
+        | idempotence | sanitize(_:)  | 70    | Likely |
+        | idempotence | normalize(_:) | 70    | Likely |

@@ -119,6 +119,9 @@ public extension SwiftInferCommand.Discover {
         /// though two targets can each hold one. Set by the discover path, for `CurrentFingerprints`.
         var everyCopy: [Suggestion] = []
 
+        /// See `vetoingIncomparableResults(_:artifacts:setup:)`. Set by the discover path, for `--seeds`.
+        var incomparable: [SourceLocation: String] = [:]
+
         /// The test directories laws were lifted from. Set by the discover path, for `index --fresh`.
         var testDirectories: [URL] = []
 

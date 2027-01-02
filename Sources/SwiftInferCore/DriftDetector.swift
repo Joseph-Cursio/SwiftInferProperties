@@ -7,17 +7,21 @@ public struct DriftWarning: Sendable, Equatable {
     public let displayName: String
     public let template: String
     public let location: SourceLocation
+    /// The tier the baseline has for the suggestion, or `nil` for one that isn't in it.
+    public let baselineTier: Tier?
 
     public init(
         identityHash: String,
         displayName: String,
         template: String,
-        location: SourceLocation
+        location: SourceLocation,
+        baselineTier: Tier? = nil
     ) {
         self.identityHash = identityHash
         self.displayName = displayName
         self.template = template
         self.location = location
+        self.baselineTier = baselineTier
     }
 
     /// Build from a `Suggestion`. Picks the first evidence row's
@@ -25,13 +29,14 @@ public struct DriftWarning: Sendable, Equatable {
     /// canonical forward (sorted by file/line per the
     /// `roundTripPairing` template), so the warning anchors at the
     /// natural "first half" of the pair.
-    public init(suggestion: Suggestion) {
+    public init(suggestion: Suggestion, baselineTier: Tier? = nil) {
         let evidence = suggestion.evidence.first
         self.init(
             identityHash: suggestion.identity.normalized,
             displayName: evidence?.displayName ?? "<unknown>",
             template: suggestion.templateName,
-            location: evidence?.location ?? SourceLocation(file: "<unknown>", line: 0, column: 0)
+            location: evidence?.location ?? SourceLocation(file: "<unknown>", line: 0, column: 0),
+            baselineTier: baselineTier
         )
     }
 
@@ -39,9 +44,9 @@ public struct DriftWarning: Sendable, Equatable {
     /// `DriftCommandTests` byte-stable golden so callers can rely on
     /// the format across SwiftInferProperties versions.
     public func renderedLine() -> String {
-        "warning: drift: new Strong suggestion 0x\(identityHash) for "
-            + "\(displayName) at \(location) — "
-            + "\(template) (no recorded decision)"
+        let subject = "suggestion 0x\(identityHash) for \(displayName) at \(location)"
+        let news = baselineTier.map { "\(subject) is now Strong, was \($0.label)" } ?? "new Strong \(subject)"
+        return "warning: drift: \(news) — \(template) (no recorded decision)"
     }
 }
 
@@ -50,8 +55,9 @@ public struct DriftWarning: Sendable, Equatable {
 /// filtered list of warning candidates per PRD §9 +
 /// `git show 53f8f6a:'docs/M6 Plan.md'` open decision #4 (Strong-tier-only):
 ///
-/// 1. **Identity not in baseline** — the suggestion didn't exist (or
-///    wasn't surfaced) at the last `--update-baseline` snapshot.
+/// 1. **Not Strong in the baseline** — the suggestion didn't exist (or
+///    wasn't surfaced) at the last `--update-baseline` snapshot, or it
+///    was below Strong there. The second isn't new, and its warning says so.
 /// 2. **Strong-tier-only** — Likely / Possible additions are silent
 ///    here per PRD §9's "non-fatal warning per new Strong-tier
 ///    suggestion." Future `--include-likely` opt-in is M-post.
@@ -66,7 +72,8 @@ public struct DriftWarning: Sendable, Equatable {
 /// byte-stable across runs against an unchanged corpus.
 public enum DriftDetector {
 
-    /// Strong-tier suggestions absent from `baseline` and undecided in `decisions`: the drift warnings.
+    /// Strong-tier suggestions that weren't Strong in `baseline` and are undecided in `decisions`: the drift
+    /// warnings.
     public static func warnings(
         currentSuggestions: [Suggestion],
         baseline: Baseline,
@@ -74,9 +81,10 @@ public enum DriftDetector {
     ) -> [DriftWarning] {
         currentSuggestions.compactMap { suggestion in
             guard suggestion.score.tier == .strong else { return nil }
-            guard !baseline.contains(identityHash: suggestion.identity.normalized) else { return nil }
+            let baselineTier = baseline.entry(for: suggestion.identity.normalized)?.tier
+            if let baselineTier, baselineTier <= .strong { return nil }
             guard decisions.record(for: suggestion.identity.normalized) == nil else { return nil }
-            return DriftWarning(suggestion: suggestion)
+            return DriftWarning(suggestion: suggestion, baselineTier: baselineTier)
         }
     }
 }

@@ -51,6 +51,7 @@ public struct ScannedTypeNames: Sendable {
     /// Full names only, so `Theme.Duration` doesn't change what `Duration` means at file scope.
     public private(set) var aliases: [String: String] = [:]
     private var genericParameters: [String: Set<String>] = [:]
+    private var associatedTypes: [String: Set<String>] = [:]
     private var protocols: Set<String> = []
     /// The scanned modules, whose names can stand in front of a type's.
     private let modules: Set<String>
@@ -77,6 +78,7 @@ public struct ScannedTypeNames: Sendable {
             if !decl.isFilePrivate { visible.insert(decl.qualifiedName) }
             filesSeeing[decl.qualifiedName, default: []].insert(decl.location.file)
             genericParameters[decl.qualifiedName] = Set(decl.genericParameters.map(\.name))
+            associatedTypes[decl.qualifiedName] = Set(decl.associatedTypeNames)
         }
         visible.forEach { filesSeeing[$0] = nil }
         for decl in typeDecls {
@@ -99,6 +101,11 @@ public struct ScannedTypeNames: Sendable {
         declared.contains(name)
     }
 
+    /// Whether the scan read `name` as a protocol.
+    public func isProtocol(_ name: String) -> Bool {
+        protocols.contains(name)
+    }
+
     /// Whether a test file can write `name` in front of a static member. A protocol has none to offer, and the
     /// arguments of a generic type, or of one around it, can't be told from the member.
     public func canStandBeforeMember(_ name: String) -> Bool {
@@ -106,10 +113,50 @@ public struct ScannedTypeNames: Sendable {
         return sequence(first: name, next: Self.parent).allSatisfy { genericParameters[$0]?.isEmpty != false }
     }
 
-    private func isDeclared(_ name: String, seenFrom file: String?) -> Bool {
+    /// Whether the scan read a declaration of `name` that `file` can see, or any if `file` is `nil`. A type
+    /// that is private in another file isn't the one that is meant.
+    public func isDeclared(_ name: String, seenFrom file: String?) -> Bool {
         guard declared.contains(name) else { return false }
         guard let file, let files = filesSeeing[name] else { return true }
         return files.contains(file)
+    }
+
+    /// Whether `name`, a full name as `fullName(of:in:)` gives it, may mean another type in `scope` than the one
+    /// declared at file scope: a generic parameter of the function or of a type around it, or a member that such a
+    /// type inherits, as it does an associated type. It may if the scan didn't read one of these types, or something
+    /// that one inherits from: `Element` in an extension of `Array`, or in a `Collection`.
+    public func mayMeanAnother(_ name: String, in scope: Scope) -> Bool {
+        let first = String(name.prefix { $0 != "." })
+        if scope.shadowed.contains(first) { return true }
+        // `extension Tree.Leaf` sees the parameters of `Tree` too, though not its other members.
+        let around = scope.owner.map { Array(sequence(first: canonical($0), next: Self.parent)) } ?? []
+        if around.contains(where: { genericParameters[$0]?.contains(first) == true }) { return true }
+        // One of these types, or a member of one.
+        if around.contains(where: { (name + ".").hasPrefix($0 + ".") }) { return false }
+        return !around.allSatisfy(declared.contains) || scope.enclosing.flatMap { ancestors(of: canonical($0)) }
+            .contains { type in
+                let member = "\(type).\(first)"
+                return !declared.contains(type) && !Self.withoutTypeMembers.contains(type)
+                    || associatedTypes[type]?.contains(first) == true
+                    || declared.contains(member) || aliases[member] != nil
+            }
+    }
+
+    /// Standard protocols that have no associated type.
+    private static let withoutTypeMembers: Set<String> = [
+        "AnyObject", "Sendable", "Copyable", "Escapable", "BitwiseCopyable", "Error", "LocalizedError",
+        "Equatable", "Hashable", "Comparable", "Codable", "Encodable", "Decodable", "CodingKey",
+        "CustomStringConvertible", "CustomDebugStringConvertible", "LosslessStringConvertible",
+    ]
+
+    /// `name` and everything that it inherits from, as far as the scan shows.
+    private func ancestors(of name: String) -> Set<String> {
+        var seen: Set<String> = []
+        var pending = [name]
+        while let current = pending.popLast() {
+            if seen.insert(current).inserted { pending.append(contentsOf: clauses[current] ?? []) }
+        }
+        return seen
     }
 
     public enum Conformance {

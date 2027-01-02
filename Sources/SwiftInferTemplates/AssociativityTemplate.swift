@@ -172,7 +172,7 @@ public enum AssociativityTemplate {
     static func makeCaveats(for summary: FunctionSummary) -> [String] {
         var caveats: [String] = [
             "T must conform to Equatable for the emitted property to compile. "
-                + "This tool does not verify protocol conformance — confirm before applying.",
+                + "The scan found nothing that rules it out, and nothing that proves it — confirm before applying.",
             "If T is a class with a custom ==, the property is over value equality as T.== defines it.",
         ]
         if let fpCaveat = floatingPointAdvisory(for: summary) {

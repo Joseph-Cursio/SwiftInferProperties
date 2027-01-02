@@ -78,7 +78,7 @@ Scan a target for inferred property candidates. Read-only by default; `--interac
 | `--stats-only` | Render per-template / per-tier counts instead of full explainability blocks. |
 | `--docstring-advice` / `--no-docstring-advice` | Append a "Reference definitions from docstrings" advisory block: for a documented function whose doc states a checkable contract, it pairs that sentence with the law it defines. **On by default** (measured without `--seeds`: 8 of 10 hand-keyed kernels on the SwiftProjectLint road test, against 2 from the templates). Where it offers a runnable reference-oracle scaffold, the call is spelled the way `accept` spells it — a qualified static call, a drawn receiver for a method, `try?` / `await` / the actor hop — and a member's `<name>_reference` is declared in an `extension` of its type; where no scaffold can compile (a `private` subject, a generic one, an `inout` or closure parameter, a result with no `==` — an existential or opaque one included —, a static member of a protocol extension or of a constrained extension of a generic standard-library type, an argument no generator derives), it prints `no runnable reference oracle:` with the reason instead. A printed scaffold is meant to compile once pasted into a test file that `@testable import`s the module and imports Foundation, Testing, PropertyBased and PropertyLawKit (plus any module the subject's own file imports for a type its signature names), and its one `fatalError` line is replaced. Known exceptions, each shared with `accept`'s determinism stub: a Swift-5-language-mode package, where the kit's `Gen.frequency` and `Gen.oneOf` are unavailable; a receiver of a global-actor-isolated type built through its isolated initializer, and a `.defaultIsolation(MainActor)` target; and a parameter whose bare type name the generator resolver matches to a different scanned type of the same name (SwiftPropertyLaws#63). Pasting several scaffolds into one file can declare a comparison helper (`approximatelyEqual`, or `sameNumber`, `sameElements` and the others a result holding floating-point numbers uses) or a `Sendable` shim twice. Under `--seeds`, the documented functions the manifest does not name as functions to analyse — including one only an extractable-kernel seed names — follow in a compact second block, "Documented contracts outside the seed focus" — two lines each, no scaffold — so the focus drops none of the advice. `--no-docstring-advice`, or `[discover].docstringAdvice = false` in `config.toml`, suppresses both. Not rendered under `--stats-only`. Advice never enters accept / verify. |
 | `--interactive` | Walk surviving suggestions one at a time with Accept / Skip / Reject / B / B' prompts. Mutually exclusive with `--update-baseline`. |
-| `--update-baseline` | Snapshot visible suggestion identities to `<package-root>/.swiftinfer/baseline.json` for `swift-infer drift`. |
+| `--update-baseline` | Snapshot visible suggestion identities to `<package-root>/.swiftinfer/baseline.json` for `swift-infer drift`. From a scan of several targets, it can hold more than the list shows: see [`drift`](#drift). |
 | `--dry-run` | With `--interactive`, suppress writes (file stub + `decisions.json` update) but still print would-be paths. No-op without `--interactive`. |
 | `--output-dir <path>` | Directory that receives accepted `--interactive` writeouts — the one holding the `SwiftInfer/` and `SwiftInferRefactors/` trees. When omitted, swift-infer reads `Package.swift` and picks a declared **test target**'s directory. The run always prints the destination and whether anything builds it. |
 | `--seeds <path>` | JSON seed manifest (`swiftprojectlint … --format pbt-seeds`). Discovery still scans the whole target, but surfaced suggestions are focused to functions the manifest names — the consumer side of the `lint → infer` pipeline. A seeded pure function no template matched still earns the generic determinism law, and a seeded `pure-mutator` (a pure function that returns nothing and changes one value) earns `mutator-determinism` and the `mutator-idempotence` conjecture (the latter behind `--include-possible`), which `accept` writes over copies of the mutated value — `f(&copy)` or `copy.m()`. A seed's `requires` (the `Equatable` conformances a law waits on) leads the caveats of every law synthesized for it. Focusing is deliberately not total (see `SeedFocus`): docstring advice for a function the manifest does not name as one to analyse is listed in brief in a second block rather than dropped (see `--docstring-advice`). An **empty** manifest does not focus at all, and neither does one holding only extractable-kernel seeds. Missing or malformed file is an error. |
@@ -91,7 +91,7 @@ Scan a target for inferred property candidates. Read-only by default; `--interac
 
 ### `drift`
 
-Diff current discovery output against `<package-root>/.swiftinfer/baseline.json`; emit non-fatal warnings for new Strong-tier suggestions that lack a recorded decision.
+Diff current discovery output against `<package-root>/.swiftinfer/baseline.json`; emit non-fatal warnings for Strong-tier suggestions that are new, or weren't Strong in the baseline, and lack a recorded decision.
 
 | Flag | Description |
 |---|---|
@@ -102,11 +102,13 @@ Diff current discovery output against `<package-root>/.swiftinfer/baseline.json`
 
 **Detection rule.** A suggestion triggers a drift warning iff:
 
-1. Its identity hash is **not** in `baseline.json`.
+1. Its identity hash is **not** in `baseline.json`, or its `tier` there is below Strong.
 2. Its identity hash is **not** in `decisions.json`.
 3. It is **Strong** tier (score ≥ 75).
 
 Likely / Possible / Advisory tiers never trigger drift, even when new.
+
+A suggestion that moved up isn't new, so its warning has words of its own: `suggestion 0x… for normalize(_:) at … is now Strong, was Likely`. Updating the baseline, or recording a decision, ends it. The snapshot and `drift` grade alike, by the evidence of `verify` and of PropertyLawKit. A scan of several targets, such as all of `Sources/`, can score a suggestion lower than a scan of its target does, when another target has a type of the same name, so the snapshot takes the better tier. It can also leave a suggestion out that a scan of its target shows, as when the function calls one of another target that writes to a file. The snapshot holds such a suggestion too if it is Strong, though the list doesn't show it, unless `--seeds`, `--packs` or `--require-corroboration` narrowed the run. All this means a scan of each target too, even of an only one, which can take three times as long. If two targets share a suggestion and it is Strong in one of them, `drift` says nothing when it becomes Strong in the other. `drift-interaction` says only "new": its baseline holds no rule below Strong.
 
 **Output.** Warnings to stderr (one line each, prefixed `warning: drift:`). Summary to stdout (`N drift warnings emitted.` or `No drift detected.`). Always exits 0 — drift never fails the build (PRD §3 non-goal). To fail CI on drift, grep stderr for `warning: drift:` and exit non-zero from your CI script.
 
@@ -588,6 +590,10 @@ When TestLifter sees ≥ 3 test sites passing the same callee with concrete lite
 
 **Threshold:** Minimum 3 distinct test sites observing the same callee + parameter (`PreconditionInferrer.minimumSiteCount`).
 
+**Negative numbers:** `-5` and `-0.5` count like any other number. A range that ends below zero has its upper bound in brackets, `Gen.int(in: -5...(-1))`, as Swift reads `...-` as one operator.
+
+**Calls that are left out:** a call with any argument that isn't a literal, such as a variable, is left out whole and doesn't stop the hint. That is deliberate: otherwise one test that passes a variable would cost the type every hint. So a hint speaks only for the calls it could read, and says how many they are.
+
 **Priority (M9 OD #4):** Range patterns (`intRange`, `stringLength`, `doubleRange`) preempt sign-bound patterns when ≥ 2 distinct values are observed. So 5 sites with values `{2, 4, 6, 8, 10}` produce `.intRange(2, 10)` rather than `.positiveInt`.
 
 **Hex / scientific / underscore handling:** `0x...` literals are explicitly rejected by the integer detector (M9) and the double detector (M15) — the textual proxy is intentionally narrow to avoid surface-area bugs. Underscore-separated literals are tolerated. Non-finite doubles (`.nan`, `.infinity`) are killed by an `!isFinite` defensive check.
@@ -712,7 +718,6 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 | `.sideEffectPenalty` | (defined; not active) | Reserved |
 | `.generatorQualityPenalty` | (defined; not active) | Reserved |
 | `.asymmetricAssertion` | (defined; not active in scoring; -25 in TestLifter counter-signal) | Reserved on the score path |
-| `.partialFunction` | (defined; not active) | Reserved |
 
 **Veto signals (force `.suppressed`):**
 
@@ -720,7 +725,7 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 |---|---|
 | `.impureSubject` | A function that the suggestion rests on depends on something outside it, or changes it: see below |
 | `.nonDeterministicBody` | `FunctionSummary.bodySignals.hasNonDeterministicCall == true` (system clock, `Date()`, `random*`, network calls, etc.) — applied by all templates with body-signal access |
-| `.nonEquatableOutput` | Defined; reserved for future use (return-type non-Equatable will short-circuit when SemanticIndex lands in v1.5+) |
+| `.nonEquatableOutput` | The law compares results of a type that its target declares and no file makes `Equatable`: see below |
 
 Veto weight is `Int.min` per `Signal.vetoWeight`; any non-empty veto on a suggestion drops its tier to `.suppressed` regardless of positive contributions.
 
@@ -754,13 +759,13 @@ Score → Tier (`Sources/SwiftInferCore/Tier.swift`):
 
 ## Vetoes
 
-Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. The three veto kinds:
+Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. These three judge the code itself. Others come from elsewhere, such as a `@lint.effect non_idempotent` comment, or a protocol conformance that already covers the law.
 
 ### `.nonDeterministicBody`
 
 Fires when the function body calls a non-deterministic API. The detector is a textual heuristic (`FunctionSummary.bodySignals.nonDeterministicAPIsDetected`); recognized non-determinism sources include:
 
-- `Date()`, `Date.now`, `Date.timeIntervalSinceReferenceDate`
+- `Date()`, `Date.now`, `Date.timeIntervalSinceReferenceDate`, and any other use of `Date` or `UUID` that makes a value: see below
 - `Calendar`, `DateFormatter`, `ISO8601DateFormatter`
 - `random()`, `random(in:)`, `randomElement()`
 - `URLSession`, `URLRequest`, `URL.dataTask`, network shorthands
@@ -768,13 +773,15 @@ Fires when the function body calls a non-deterministic API. The detector is a te
 - `getenv`, `ProcessInfo.processInfo.environment`
 - Mutex / lock APIs that block on shared state
 
+**A date or a UUID that is made from a value counts too.** `Date(timeIntervalSince1970: seconds)`, `Date(timeIntervalSinceReferenceDate: seconds)`, `UUID(uuidString: text)`, `Date.distantPast` and `Date.distantFuture` give the same answer every time and read no clock, and still rule a function out. This is deliberate: it is better to leave out too much than to suggest a rule for a function that reads the clock, as `Date(timeIntervalSinceNow:)` does. So code that turns dates or identifiers into numbers or text and back gets no round trip, and nothing says so. Only the spelled-out name is looked for: a function that returns a `Date` and writes `.init(timeIntervalSince1970: seconds)` or `.distantPast` isn't ruled out.
+
 Applied by: idempotence, round-trip, commutativity, associativity, identity-element, inverse-pair, monotonicity, invariant-preservation.
 
 When fired, the rendered explainability block surfaces the API name(s) so the developer can see *why* the suggestion was vetoed (and decide whether to refactor the function for testability).
 
 ### `.impureSubject`
 
-Fires when a function the suggestion rests on is seen to depend on something outside it, or to change it. Examples are `FileManager`, `UserDefaults`, `URLSession`, `Process`, `print`, `NSLog`, `Date.now` and `Calendar.current`, a write to a static variable through `Self` or the type's name, `async`, and a call to a free function of the package that does one of these and can't throw. A possible crash (`!`, `try!`, `precondition`, `fatalError`) counts as well, because a generated test doesn't know which inputs to avoid. Running the test would run that code.
+Fires when a function the suggestion rests on is seen to depend on something outside it, or to change it. Examples are `FileManager`, `UserDefaults`, `URLSession`, `Process`, `print`, `NSLog`, `Date.now` and `Calendar.current`, a write to a static variable through `Self` or the type's name, `async`, and a call to a free function that does one of these and can't throw. That function has to be in the code that is scanned: with `--target`, one in another target isn't seen. A possible crash (`!`, `try!`, `precondition`, `fatalError`) counts as well, because a generated test doesn't know which inputs to avoid. Running the test would run that code.
 
 It makes no difference whether the function is marked `throws`. Only one thing is different there: a `try` on a call that can't be followed says nothing about what the call does, so it doesn't count.
 
@@ -784,7 +791,18 @@ A suggestion for a pair is left out if either function is ruled out. If the othe
 
 ### `.nonEquatableOutput`
 
-Defined but not currently emitted. Reserved for the v1.5+ SemanticIndex integration that can definitively answer "is type `T` Equatable?" — the v1.4 textual proxy isn't reliable enough to ship as a veto. Until then, suggestions on non-Equatable types simply fail to compile when accepted; this is a known surface where v1.4's conservative bias errs.
+Fires when the law compares results with `==` and their type has none, since `f(f(x)) == f(x)` can't be written for it. Only on proof: the type is declared in the function's own target, and nothing that `discover` reads gives the type a route to `==`. It looks for
+
+- `Equatable`, or a protocol that refines it, in the type's declaration or an extension, directly or through the project's own protocols and superclasses
+- a `==` written for the type
+- an enum whose cases carry no values, which Swift makes `Equatable` by itself
+- any of these in the test targets that test the code, and in the targets that those depend on. An Xcode project has no manifest that names them, so pass `--test-dir`. Nor does it have one that tells its targets apart, so they count as one
+
+So a type passes if `discover` can't tell: one from another module or another target of the package, one that inherits from a class or conforms to a protocol that it can't see (`NSObject`, `View`), one with a macro that may add a conformance, a method on a protocol that gives back `Self`, or a name that may mean a generic parameter or an associated type, such as `Element` in an extension of `Array` or in a type that conforms to `Collection`. `[Item]`, `Item?`, a dictionary or a tuple is judged by what it holds, but `Result<Item, Never>`, where `Result` can be a type of your own, passes.
+
+Applied by: idempotence, involution, role-closure, binary-idempotence, commutativity, associativity, identity-element, dual-style-consistency. Not by round-trip and inverse-pair, where accepting one for such a type writes no test, and says why.
+
+With `--seeds`, a function that such a law is about, each half of a pair included, gets no law of its own that needs the same `==`, and a note says so: not `f(x) == f(x)` if it gives back a value of that type, nor the two laws of a mutator if it changes one. One whose seed says what to declare `Equatable` first keeps them, with that advice. So does a function that no such law was found for, even if its own need that `==`: `negate()`, say, which isn't idempotent by its name, or a mutator whose other half calls `Int.random`. Add the conformance before you accept those.
 
 ---
 
@@ -890,7 +908,7 @@ Path: `<package-root>/.swiftinfer/baseline.json`. Committed.
 | `entries[].identityHash` | String | Same shape as `decisions.json`. |
 | `entries[].template` | String | Template name. |
 | `entries[].scoreAtSnapshot` | Int | Score at snapshot time. |
-| `entries[].tier` | String | Tier at snapshot time. |
+| `entries[].tier` | String | Tier at snapshot time. `drift` warns when it was below Strong and the suggestion is Strong now. |
 
 The baseline is the input to `swift-infer drift`. Re-run `swift-infer discover --target <name> --update-baseline` to rewrite it; mutually exclusive with `--interactive`.
 

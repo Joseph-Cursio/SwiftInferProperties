@@ -19,6 +19,7 @@ extension InferStepsTests {
                     Given the Swift file:
                       """
                       struct Path { func normalized() -> Path { self } }
+                      func == (one: Path, other: Path) -> Bool { true }
                       """
                     Then `swift-infer drift` warns:
                       """
@@ -35,6 +36,7 @@ extension InferStepsTests {
                     Given the Swift file:
                       """
                       struct Path { func normalized() -> Path { self } }
+                      func == (one: Path, other: Path) -> Bool { true }
                       """
                     And `swift-infer discover --update-baseline` has run
                     Then `swift-infer drift` warns:
@@ -52,6 +54,7 @@ extension InferStepsTests {
                     Given the Swift file:
                       """
                       struct Path { func normalized() -> Path { self } }
+                      func == (one: Path, other: Path) -> Bool { true }
                       """
                     Then `swift-infer drift` warns of nothing
 
@@ -65,6 +68,7 @@ extension InferStepsTests {
                     Given the Swift file:
                       """
                       struct Path { func normalized() -> Path { self } }
+                      func == (one: Path, other: Path) -> Bool { true }
                       """
                     And the idempotence suggestion for "normalized()" was ignored
 
@@ -78,6 +82,7 @@ extension InferStepsTests {
                     Given the Swift file:
                       """
                       struct Path { func normalized() -> Path { self } }
+                      func == (one: Path, other: Path) -> Bool { true }
                       """
                     And the idempotence suggestion for "trimmed()" was skipped
 

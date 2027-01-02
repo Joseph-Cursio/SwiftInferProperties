@@ -30,7 +30,7 @@ struct ScoreTests {
         let signals = [
             Signal(kind: .typeSymmetrySignature, weight: 30, detail: "type sym"),
             Signal(kind: .exactNameMatch, weight: 40, detail: "name"),
-            Signal(kind: .partialFunction, weight: -15, detail: "guard"),
+            Signal(kind: .sideEffectPenalty, weight: -15, detail: "effect"),
         ]
         let score = Score(signals: signals)
         #expect(score.total == 55)
@@ -56,7 +56,7 @@ struct ScoreTests {
     func vetoWeightSentinel() {
         let veto = Signal(kind: .nonEquatableOutput, weight: Signal.vetoWeight, detail: "x")
         #expect(veto.isVeto)
-        let nonVeto = Signal(kind: .partialFunction, weight: -15, detail: "x")
+        let nonVeto = Signal(kind: .sideEffectPenalty, weight: -15, detail: "x")
         #expect(!nonVeto.isVeto)
     }
 }

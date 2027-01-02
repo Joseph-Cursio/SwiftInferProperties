@@ -217,7 +217,7 @@ and `PropertyLawKit` for those imports to resolve.
 }
 ```
 
-This file is the source of truth for "which suggestions has the developer already triaged?" Future `discover` runs read it and hide the suggestions that were accepted or rejected; `swift-infer drift` reads it to decide which new Strong-tier candidates to warn on; `swift-infer metrics` reads it to compute acceptance / rejection rates.
+This file is the source of truth for "which suggestions has the developer already triaged?" Future `discover` runs read it and hide the suggestions that were accepted or rejected; `swift-infer drift` reads it to decide which Strong-tier candidates to warn on; `swift-infer metrics` reads it to compute acceptance / rejection rates.
 
 Both files are intended to be committed. The decisions.json is your project's audit log of inferred-property judgements.
 

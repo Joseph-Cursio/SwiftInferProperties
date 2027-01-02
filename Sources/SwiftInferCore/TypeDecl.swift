@@ -154,6 +154,9 @@ public struct TypeDecl: Sendable, Equatable {
     /// compiled. Empty for non-generic declarations, which is the overwhelming majority.
     public let genericParameters: [GenericParameter]
 
+    /// The names of a protocol's associated types. Empty for anything else.
+    public let associatedTypeNames: [String]
+
     /// The declaration's own access level, as `FunctionScannerVisitor.access(of:)` reads it.
     ///
     /// **`.notVisibleToTests` means `@testable import` cannot reach this type**, because
@@ -249,6 +252,7 @@ public struct TypeDecl: Sendable, Equatable {
         enumCases: [EnumCase] = [],
         qualifiedName: String? = nil,
         genericParameters: [GenericParameter] = [],
+        associatedTypeNames: [String] = [],
         isConditionalExtension: Bool = false,
         isVisibleToTestableImport: Bool = true,
         isFilePrivate: Bool = false,
@@ -263,6 +267,7 @@ public struct TypeDecl: Sendable, Equatable {
         self.qualifiedName = qualifiedName ?? name
         self.name = name
         self.genericParameters = genericParameters
+        self.associatedTypeNames = associatedTypeNames
         self.isConditionalExtension = isConditionalExtension
         self.attributeNames = attributeNames
         self.isNonisolated = isNonisolated

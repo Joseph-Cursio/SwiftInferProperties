@@ -80,10 +80,10 @@ public struct InteractionBaseline: Sendable, Equatable, Codable {
         entries.contains { $0.identityHash == identityHash }
     }
 
-    /// Look up an entry by identity hash. Reserved for future
-    /// score-tier-transition surfacing (e.g. "this suggestion was
-    /// Likely at baseline, is now Strong"); M10 doesn't yet emit
-    /// a separate warning class for promotions.
+    /// Look up an entry by identity hash. `drift-interaction` has no
+    /// warning of its own for a rule that moves up to Strong, as `drift`
+    /// has: only Strong and Verified rules are written here, so such a
+    /// rule isn't in the file, and it is warned about as new.
     public func entry(for identityHash: String) -> InteractionBaselineEntry? {
         entries.first { $0.identityHash == identityHash }
     }
