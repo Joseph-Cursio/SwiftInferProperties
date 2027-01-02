@@ -285,6 +285,12 @@ public struct FunctionSummary: Sendable, Equatable {
     /// this field can only withhold a law, never admit one.
     public let soleTrap: PurityRefutation.Partiality?
 
+    /// Whether the only thing refuting this throwing function is a `try` the analyzer can't follow —
+    /// `SoundPurity.refutedOnlyByPropagatedTry(_:)`. That names nothing the function does, so the
+    /// impure-subject veto spares it. `false`, the reading of a hand-built summary and of a copy that
+    /// drops it, keeps the veto, so losing this field can only withhold a law.
+    public let refutedOnlyByPropagatedTry: Bool
+
     /// Fingerprint of this function's BODY, for validating verify evidence against the code
     /// it was measured on. `nil` for summaries built without a body (a protocol requirement,
     /// or one of the many hand-built summaries in tests).
@@ -331,6 +337,7 @@ public struct FunctionSummary: Sendable, Equatable {
         inferredEffect: Effect? = nil,
         purityVerdict: PurityVerdict = .refuted,
         soleTrap: PurityRefutation.Partiality? = nil,
+        refutedOnlyByPropagatedTry: Bool = false,
         bodyFingerprint: String? = nil,
         globalActor: String? = nil,
         declaresNonisolated: Bool = false,
@@ -362,6 +369,7 @@ public struct FunctionSummary: Sendable, Equatable {
         self.inferredEffect = inferredEffect
         self.purityVerdict = purityVerdict
         self.soleTrap = soleTrap
+        self.refutedOnlyByPropagatedTry = refutedOnlyByPropagatedTry
         self.bodyFingerprint = bodyFingerprint
         self.globalActor = globalActor
         self.declaresNonisolated = declaresNonisolated

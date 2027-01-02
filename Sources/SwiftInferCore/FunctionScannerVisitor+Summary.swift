@@ -94,6 +94,7 @@ extension FunctionScannerVisitor {
             declaredEffect: claims.declared,
             purityVerdict: purityVerdict,
             soleTrap: purityVerdict == .refuted ? purity.soleTrap(of: node) : nil,
+            refutedOnlyByPropagatedTry: isThrows && purity.refutedOnlyByPropagatedTry(node),
             bodyFingerprint: bodyFingerprint,
             globalActor: resolvedGlobalActor(of: node),
             declaresNonisolated: Self.declaresNonisolated(node.modifiers),

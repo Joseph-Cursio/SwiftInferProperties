@@ -110,7 +110,7 @@ struct PartialPurityConsumerMeasuredTests {
     /// was added to `FunctionSummary` after this comment was written, defaulted to `[]`
     /// in the initialiser, and so was dropped here in silence — the exact failure the
     /// comment above warns about, in the helper that warns about it. It happened to be
-    /// inert: `applyImpureSubjectVeto` reads the field only through
+    /// inert: `applyImpureSubjectVeto` then read the field only through
     /// `!isThrows || calledFreeFunctionNames.contains(…)`, and this helper sets
     /// `isThrows = false`, so the first disjunct already carried the gate. **Inert by
     /// coincidence of an unrelated gate's structure is not a property to rely on**, and

@@ -2,6 +2,11 @@
 
 > **Status:** `measured` · **As of:** 2026-11-21
 
+> ⚠ **Corrected 2027-01-01 (#841).** §4 said that a throwing function was never affected because its trap made it
+> `.pureButPartial`. A trap makes it `.refuted`, like any other function. The veto passed over it because it throws.
+> Since #841 the veto reads a throwing function's witness too, so the exemption below now also covers throwing
+> parsers, and `SoundPurity.soleTrap` answers for them exactly instead of under-claiming (§2).
+
 **Verdict: shipped.** The impure-subject veto no longer withholds an `input-totality` row from a
 subject whose **only** refuter is a trap. Every other template keeps the veto on a trap. Over 22
 manifest corpora plus the 10-repo lexer corpus, the change **gains 14 `input-totality` rows, loses
@@ -47,6 +52,11 @@ order SEI checks in, and each clause closes a way a trap could hide a real effec
 
 Every clause errs toward `nil`, so the field **can only withhold a law, never admit one**. Losing
 the field (a hand-built summary, a copy that drops it) keeps the veto.
+
+**For a throwing function two clauses are asked exactly (#841, 2027-01-01).** Until then its trap withheld nothing, so
+answering `nil` too often would have taken rows away. Its default arguments are judged by SEI apart from the body, and
+the reducer question is the one its verdict already asked, which knows whether the package uses TCA. A non-throwing
+function keeps the under-claims above. A trap in a default argument still answers `nil` for both.
 
 **Scope: the discover path only.** Main's two other veto paths (#721) stay unchanged on purpose.
 TestLifter's lifted rows never carry `input-totality`. The `--seeds` fallbacks synthesize
@@ -108,8 +118,8 @@ more name an `unchecked` precondition. SwiftSoup, whose house string type is `[U
   refutes is the funnel's question, and per `template-refutation-rates.md` totality has refuted 0
   of 102.
 - **No trap is shown reachable.** "Plausibly on an input path" is a reading of the body.
-- **A function that throws was never affected.** Its trap made it `.pureButPartial`, which escaped
-  the veto's `!isThrows` clause already.
+- **Nothing here measured a function that throws.** The veto passed over every throwing subject until
+  #841, so none had lost its row. What changed for them is in `purity-veto-precision.md`, *Throwing functions*.
 
 ## 5. Reproduce
 

@@ -23,20 +23,22 @@ struct LiftedImpureSubjectVetoEndToEndTests {
         func writeDiagnostic(_: String) { /* no-op */ }
     }
 
-    private static let testSource = """
-    import XCTest
-    @testable import Foo
+    private static func testSource(throwing: Bool) -> String {
+        """
+        import XCTest
+        @testable import Foo
 
-    final class TidyTests: XCTestCase {
-        func testMatchesReference() {
-            let input = "Hello"
-            XCTAssertEqual(tidy(input), input.lowercased())
+        final class TidyTests: XCTestCase {
+            func testMatchesReference() \(throwing ? "throws " : ""){
+                let input = "Hello"
+                XCTAssertEqual(\(throwing ? "try " : "")tidy(input), input.lowercased())
+            }
         }
+        """
     }
-    """
 
-    /// A package whose `tidy(_:)` is impure (it writes to standard error) or pure.
-    private static func package(impure: Bool) throws -> URL {
+    /// A package whose `tidy(_:)` is impure (it writes to standard error) or pure, and can throw or can't.
+    private static func package(impure: Bool, throwing: Bool) throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("LiftedImpureVeto-\(UUID().uuidString)")
         let body = impure
@@ -45,8 +47,9 @@ struct LiftedImpureSubjectVetoEndToEndTests {
         let files = [
             "Package.swift": "// swift-tools-version: 5.9\nimport PackageDescription\n",
             "Sources/Foo/Tidy.swift":
-                "import Foundation\n\npublic func tidy(_ value: String) -> String {\n    \(body)\n}\n",
-            "Tests/FooTests/TidyTests.swift": testSource,
+                "import Foundation\n\npublic func tidy(_ value: String) \(throwing ? "throws " : "")-> String {"
+                + "\n    \(body)\n}\n",
+            "Tests/FooTests/TidyTests.swift": testSource(throwing: throwing),
         ]
         for (path, text) in files {
             let url = root.appendingPathComponent(path)
@@ -58,8 +61,8 @@ struct LiftedImpureSubjectVetoEndToEndTests {
         return root
     }
 
-    private static func liftedRows(impure: Bool) throws -> [Suggestion] {
-        let root = try package(impure: impure)
+    private static func liftedRows(impure: Bool, throwing: Bool) throws -> [Suggestion] {
+        let root = try package(impure: impure, throwing: throwing)
         defer { try? FileManager.default.removeItem(at: root) }
         let result = try SwiftInferCommand.Discover.collectVisibleSuggestions(
             directory: root.appendingPathComponent("Sources/Foo"),
@@ -71,13 +74,14 @@ struct LiftedImpureSubjectVetoEndToEndTests {
         }
     }
 
-    @Test("control: the lifted reference-equivalence law over a pure tidy(_:) is shown")
-    func liftedLawOverAPureSubjectIsShown() throws {
-        #expect(try Self.liftedRows(impure: false).contains { $0.templateName == "differential-equivalence" })
+    @Test("control: the lifted reference-equivalence law over a pure tidy(_:) is shown", arguments: [false, true])
+    func liftedLawOverAPureSubjectIsShown(throwing: Bool) throws {
+        let rows = try Self.liftedRows(impure: false, throwing: throwing)
+        #expect(rows.contains { $0.templateName == "differential-equivalence" })
     }
 
-    @Test("the same lifted law over an impure tidy(_:) is withheld")
-    func liftedLawOverAnImpureSubjectIsWithheld() throws {
-        #expect(try Self.liftedRows(impure: true).isEmpty)
+    @Test("the same lifted law over an impure tidy(_:) is withheld, also when it can throw", arguments: [false, true])
+    func liftedLawOverAnImpureSubjectIsWithheld(throwing: Bool) throws {
+        #expect(try Self.liftedRows(impure: true, throwing: throwing).isEmpty)
     }
 }

@@ -58,17 +58,16 @@ Feature: Functions that must never crash
         | input-totality | parseSettings(_:) |
 
     # `contentsOfFile` is the label Foundation itself uses for a file's path, but it isn't among the labels that are
-    # read as a place, such as `file` and `path`. So the test would try random text as the names of files. Should it
+    # read as a place, such as `file` and `path`. So the test would try random text as the names of files, unless the
+    # function itself is seen to read one: with `String(contentsOfFile: path)` in it, it is left out. Should the label
     # be?
     # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/856
     @undecided
     Scenario: A path labelled contentsOfFile is taken for the text to read
       Given the Swift file:
         """swift
-        import Foundation
-
-        public func parseLines(contentsOfFile path: String) throws -> [String] {
-            try String(contentsOfFile: path, encoding: .utf8).components(separatedBy: "\n")
+        public func parseLines(contentsOfFile path: String) throws -> [Substring] {
+            try Disk.text(at: path).split(separator: "\n")
         }
         """
       When I run "swift-infer discover --target Demo"
