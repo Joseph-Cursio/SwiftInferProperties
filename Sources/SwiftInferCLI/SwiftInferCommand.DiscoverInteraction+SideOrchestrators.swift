@@ -137,16 +137,19 @@ extension SwiftInferCommand.DiscoverInteraction {
     /// `warnAndResolveFlagMutex`).
     ///
     /// The baseline is written from `graded`, the suggestions with their
-    /// verify evidence applied, as `drift-interaction` reads them. Both
-    /// triages take `suggestions`, at their tier before the check.
+    /// verify evidence applied, as `drift-interaction` reads them. The
+    /// rule-by-rule triage takes `listed`, those of them that the plain
+    /// list shows (#872), and the bridges take `suggestions`, at their
+    /// tier before the check.
     static func dispatchSideOrchestrator(
         suggestions: [InteractionInvariantSuggestion],
         graded: [InteractionInvariantSuggestion],
+        listed: [InteractionInvariantSuggestion],
         inputs: SideOrchestratorInputs
     ) throws {
         if inputs.effectiveFlags.interactive {
             try runInteractiveBranch(
-                suggestions: suggestions,
+                suggestions: listed,
                 workingDirectory: inputs.workingDirectory,
                 target: inputs.target,
                 triageIO: InteractionInteractiveTriage.Inputs(

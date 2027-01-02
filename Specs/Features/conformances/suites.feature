@@ -41,8 +41,29 @@ Feature: Tests for the protocols a project's types already conform to
                     try await checkCodablePropertyLaws(
                         for: Badge.self,
                         using: zip(Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Int>.int(in: -10_000...10_000))
-                        .map { Badge(name: $0.0, level: $0.1) }
-                    )
+                        .map { Badge(name: $0.0, level: $0.1) },
+        """
+
+    # Someone who forgets `level` among the `CodingKeys` loses it, and the kit would only warn about that.
+    Scenario: The test of a Codable type fails if a property is lost, and says how to allow it
+      Given the Swift file:
+        """swift
+        public struct Badge: Codable, Equatable, Sendable {
+            public var name: String
+            public var level: Int = 0
+            public init(name: String, level: Int) { self.name = name; self.level = level }
+            enum CodingKeys: String, CodingKey { case name }
+        }
+        """
+      When I run "swift-infer scaffold-kit-suites --target Demo"
+      Then it says "options: LawCheckOptions(enforcement: .strict)"
+      And it says:
+        """
+                        // `.strict` fails this test when a value isn't the same after it is saved and loaded.
+                        // The kit's default only warns. If this type drops a property on purpose, name the
+                        // ones it keeps, in an argument before `options`:
+                        //     config: CodableLawConfig(mode: .partial(fields: [\.name, \.date])),
+                        // or delete `options` to be warned only.
         """
 
     # Money can be made only through an initializer that may give nil, so the tool can't tell which values to try.

@@ -49,6 +49,7 @@ extension SwiftInferCommand.DiscoverInteraction {
         try dispatchSideOrchestrator(
             suggestions: suggestions,
             graded: graded,
+            listed: InteractionSuggestionRenderer.filter(graded, includePossible: includePossible),
             inputs: SideOrchestratorInputs(
                 effectiveFlags: effectiveFlags,
                 workingDirectory: workingDirectory,

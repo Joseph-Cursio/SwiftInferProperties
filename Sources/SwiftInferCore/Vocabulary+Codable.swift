@@ -1,6 +1,6 @@
 extension Vocabulary: Codable {
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case inversePairs
         case idempotenceVerbs
         case commutativityVerbs
@@ -14,27 +14,11 @@ extension Vocabulary: Codable {
         case registeredGenerators
     }
 
+    /// Throws at the first entry that can't be read. `VocabularyReading` leaves it out instead.
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            inversePairs: try container.decodeIfPresent([InversePair].self, forKey: .inversePairs) ?? [],
-            idempotenceVerbs: try container.decodeIfPresent([String].self, forKey: .idempotenceVerbs) ?? [],
-            commutativityVerbs: try container.decodeIfPresent([String].self, forKey: .commutativityVerbs) ?? [],
-            antiCommutativityVerbs: try container.decodeIfPresent([String].self, forKey: .antiCommutativityVerbs) ?? [],
-            monotonicityVerbs: try container.decodeIfPresent([String].self, forKey: .monotonicityVerbs) ?? [],
-            inverseElementVerbs: try container.decodeIfPresent([String].self, forKey: .inverseElementVerbs) ?? [],
-            markerPairs: try container.decodeIfPresent([MarkerPair].self, forKey: .markerPairs) ?? [],
-            markerSets: try container.decodeIfPresent([MarkerSet].self, forKey: .markerSets) ?? [],
-            dualStyleNamePairs: try container.decodeIfPresent(
-                [DualStyleNamePair].self, forKey: .dualStyleNamePairs
-            ) ?? [],
-            compositionVerbs: try container.decodeIfPresent(
-                [String].self, forKey: .compositionVerbs
-            ) ?? [],
-            registeredGenerators: try container.decodeIfPresent(
-                [String: RegisteredGenerator].self, forKey: .registeredGenerators
-            ) ?? [:]
-        )
+        let reading = try VocabularyReading(from: decoder)
+        if let error = reading.firstError { throw error }
+        self = reading.vocabulary
     }
 
     public func encode(to encoder: any Encoder) throws {

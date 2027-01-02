@@ -45,8 +45,8 @@ struct DriftInteractionVerifyEvidenceTests {
         #expect(try updateBaseline(in: root).contains("(0 entries)."))
     }
 
-    @Test("both triages still see the rules as they were before their checks")
-    func triagesKeepTheTierBeforeTheCheck() throws {
+    @Test("the rule-by-rule triage asks about the rules as the list shows them, and the bridges don't yet")
+    func triagesAndTheCheck() throws {
         let root = try makeCheckedPackage()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -54,17 +54,15 @@ struct DriftInteractionVerifyEvidenceTests {
         try Discover.run(target: "MyApp", workingDirectory: root, output: bridges, interactiveBridges: true)
         #expect(bridges.text.contains("No bridges fire"))
 
-        let suggestions = try Discover.collectSuggestions(target: "MyApp", workingDirectory: root)
         try Discover.run(
             target: "MyApp",
             workingDirectory: root,
             output: TriageRecordingOutput(),
             interactive: true,
-            promptInput: TriageRecordingPromptInput(scriptedLines: suggestions.map { _ in "a" })
+            promptInput: TriageRecordingPromptInput(scriptedLines: ["a", "a", "a"])
         )
         let decisions = InteractionDecisionsLoader.load(startingFrom: root).decisions.records
-        #expect(decisions.count == suggestions.count)
-        #expect(decisions.allSatisfy { [.likely, .possible].contains($0.tier) })
+        #expect(decisions.map(\.tier) == [.verified, .verified, .verified])
     }
 
     // MARK: - Helpers

@@ -170,6 +170,8 @@ Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be
 
 Emit the PropertyLawKit conformance-law tests your types already owe.
 
+A `Codable` test fails when a value isn't the same after it is saved as JSON and loaded again. For a type that drops a property on purpose, a comment in the test says how to relax it: name the properties it keeps, or delete the `options` argument to be warned only. A test written by an earlier version only warns: add that argument, or run the command again.
+
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target to scan (Sources/<target>/). |
@@ -213,7 +215,7 @@ Query the SemanticIndex at `.swiftinfer/index.json` (PRD §20.1). Filter by temp
 
 ### `docc`
 
-Generate DocC docs for VERIFIED properties only (measured `bothPass` in verify-evidence). Inferred-but-unverified properties are never documented, nor are passes that left some actions untried or whose code has changed since.
+Generate DocC docs for VERIFIED properties only (measured `bothPass` in verify-evidence). Inferred-but-unverified properties are never documented, nor are passes that left some actions untried or whose code has changed since. A change in a function that the tested one calls isn't noticed: run `verify` again first.
 
 | Flag | Description |
 |---|---|
@@ -397,7 +399,7 @@ Surface candidate interaction invariants on reducer-shaped functions (PRD v2.0 �
 | `--reducer <reducer>` | Optional `<typeName>.<funcName>` (or `<funcName>`) pin selecting which reducer to analyze. When omitted, the engine runs against every detected reducer in the target. Module-prefixed pins (`MyModule.Inbox.body`) defer to M2+ when multi-module plumbing lands. |
 | `--include-possible/--no-include-possible` | Surface .possible-tier suggestions in the output stream. PRD §3.5 corollary: every new family ships at default Possible visibility through three calibration cycles — pass --include-possible to see them before calibration promotes them to .likely / .strong. (default: --no-include-possible) |
 | `--update-baseline` | Snapshot the current run's Strong-tier-or-Verified interaction-invariant suggestions to .swiftinfer/interaction-baseline.json. Used by `swift-infer drift-interaction` to compute "what's new since the last snapshot" — only Strong-tier-or-Verified suggestions added after this snapshot (and lacking a recorded decision) earn a drift warning. A rule reaches those tiers only by passing its check, so run `verify-interaction --all` first: a rule that wasn't checked since its file last changed is left out. The file is replaced, so name every target in one run. Filter is symmetric with InteractionDriftDetector + InteractionInvariantBridge — Possible / Likely / Suppressed are deliberately excluded so baseline + drift stay aligned. Honors --dry-run by skipping the write. Additive: the suggestion stream is still rendered. |
-| `--interactive` | Walk surviving suggestions one at a time, prompting [A/C/s/n/?]: Accept records `accepted` in .swiftinfer/interaction-decisions.json; Conformance records `accepted-as-conformance` (signals the invariant should be expressed as a SwiftPropertyLaws-side protocol); Skip / Reject behave as in v1 (skip re-surfaces, reject hides from future drift warnings). Mutually exclusive with --update-baseline; honors --dry-run by skipping the decisions write. (V1.98 cycle-95, PRD §9.4 per-suggestion form.) |
+| `--interactive` | Walk the suggestions that the plain list shows one at a time, but those already accepted or rejected, prompting [A/C/s/n/?]. Pass --include-possible to be asked about the Possible ones too. Accept records `accepted` in .swiftinfer/interaction-decisions.json; Conformance records `accepted-as-conformance` (signals the invariant should be expressed as a SwiftPropertyLaws-side protocol); Skip / Reject behave as in v1 (skip re-surfaces, reject hides from future --interactive runs and drift warnings). To change a decision, use `accept-interaction`; with --sources, delete its record from that file instead. Mutually exclusive with --update-baseline; honors --dry-run by skipping the decisions write. (V1.98 cycle-95, PRD §9.4 per-suggestion form.) |
 | `--interactive-bridges` | Run the M9 bridge-level N-arm interactive triage loop. Groups Strong-tier suggestions per reducer via InteractionInvariantBridge, then walks each bridge with a `[A/1/2/.../s/n/?]` prompt: A=accept all peers as kit-side conformance; numeric arms accept individual peers; n rejects all; s skips. Records decisions to .swiftinfer/interaction-decisions.json per-invariant. Mutually exclusive with --interactive and --update-baseline; warns + falls back to per-suggestion triage if --interactive is also set. Bridges only fire at Strong tier (calibration-gated), so the loop is a no-op until calibration promotes a family. (V1.109 cycle-103c, PRD §9.4 full N-arm form.) |
 | `--dry-run` | Suppress writes during --update-baseline, --interactive, or --interactive-bridges. For --update-baseline the would-be file path is reported on stdout; for the interactive triages the loop runs but the decisions JSON write is skipped. No-op without one of those flags. |
 
@@ -480,7 +482,7 @@ Each template fires under specific shape conditions and contributes signals to a
 |---|---|---|
 | `idempotence` | `f(f(x)) == f(x)` | Single-param `(T) -> T`; curated verb (normalize, canonicalize, trim, flatten, sort, deduplicate, sanitize, format) or vocabulary match |
 | `round-trip` | `g(f(x)) == x` | Function pair `(T) -> U` + `(U) -> T`; curated inverse pair or vocabulary match |
-| `inverse-pair` | `g(f(x)) == x` | Same shape as round-trip; curated inverse-element verbs (mirror, antipodal) — distinct from codec naming |
+| `inverse-pair` | `g(f(x)) == x` | Same shape as round-trip, where `T` isn't known to be `Equatable`; curated inverse pair or `inversePairs` vocabulary match |
 | `commutativity` | `f(a, b) == f(b, a)` | `(T, T) -> T`; curated verb (add, combine, merge, union, intersect) |
 | `associativity` | `f(f(a, b), c) == f(a, f(b, c))` | `(T, T) -> T`; reuses commutativity verb list; +20 when corpus uses the function as a reducer |
 | `identity-element` | `f(x, e) == x` for some `e` | `(T, T) -> T` plus a constant named `empty`, `zero`, `identity`, `none`, `default` |
@@ -690,7 +692,7 @@ Every suggestion's score is the sum of its signal weights. Signal weights are st
 
 | Kind | Default weight | Used by |
 |---|---|---|
-| `.exactNameMatch` | +40 (round-trip, idempotence, commutativity, associativity, identity-element, inverse-element); +10 (inverse-pair, monotonicity) | Curated naming or vocabulary inverse-pair / verb match |
+| `.exactNameMatch` | +40 (round-trip, idempotence, commutativity, associativity, identity-element); +10 (inverse-pair, monotonicity) | Curated naming or vocabulary inverse-pair / verb match |
 | `.typeSymmetrySignature` | +30 (most templates); +25 (inverse-pair) | Symmetric-type signature shape |
 | `.orderedCodomainSignature` | +25 | Monotonicity (Comparable codomain) |
 | `.discoverableAnnotation` | +35 (round-trip cross-pair group); +80 (invariant-preservation `@CheckProperty`) | `@Discoverable(group:)` or `@CheckProperty(.preservesInvariant(...))` |
@@ -912,13 +914,15 @@ Path: `<package-root>/.swiftinfer/vocabulary.json`. Or via `--vocabulary <path>`
 | `commutativityVerbs` | `[String]` | commutativity + associativity name signal (positive) |
 | `antiCommutativityVerbs` | `[String]` | commutativity name signal (negative; `-30`) |
 | `monotonicityVerbs` | `[String]` | monotonicity name signal |
-| `inverseElementVerbs` | `[String]` | inverse-pair name signal |
-| `markerPairs` | `[[String, String]]` | M13 two-class equivalence-class detector |
-| `markerSets` | `[{ "name": String, "values": [String] }]` | M13.2 N-class equivalence-class detector |
+| `inverseElementVerbs` | `[String]` | the inverse operation in a `Group` proposal (see [RefactorBridge](#refactorbridge-protocol-clusters)); adds to no score, so name two functions that undo each other under `inversePairs` |
+| `markerPairs` | `[[String, String]]`, each pair `[positive, negative]`; `{ "positive": String, "negative": String }` is read too | M13 two-class equivalence-class detector |
+| `markerSets` | `[{ "name": String, "values": [String] }]`; `markers` is read too, and counts where both are given | M13.2 N-class equivalence-class detector |
 
 **Curated baselines.** The curated lists (e.g., the 11 inverse pairs in `RoundTripTemplate.curatedInversePairs`) take precedence over project vocabulary — repeating a curated entry is a no-op rather than a double-fire. Project vocabulary contributes the same weights as curated entries; only the rendered detail line differs (`Project-vocabulary inverse name pair: ...` vs. `Curated inverse name pair: ...`).
 
 **Unknown keys** are silently ignored (forward compatibility).
+
+**Entries of the wrong shape** are left out, each with a warning on stderr that names it, such as `ignoring entry 2 of markerPairs, which should look like ["Pass", "Fail"]`. The others count. A file that isn't valid JSON, or isn't an object, is ignored as a whole, with a warning.
 
 ### `config.toml`
 
@@ -945,11 +949,13 @@ vocabularyPath = "path/to/vocab.json"
 - Double-quoted strings with escapes (`\\`, `\"`, `\n`, `\t`)
 - `#` line comments
 
-**Not supported** (will produce stderr warnings):
+**Not supported.** An entry that uses one of these is left out, with a stderr warning that names it, and the rest of the file counts:
 
 - Numbers, dates, arrays, inline tables
 - Dotted keys
 - Multi-line strings, literal strings (single-quote)
+
+So is the second of two entries with the same key. A section header that can't be read or comes twice, a line that is neither a header nor `key = value`, or a value with no end makes the tool ignore the whole file, with a warning.
 
 Unknown sections and keys are silently ignored.
 

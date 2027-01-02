@@ -250,7 +250,9 @@ If your project uses a different naming convention — say, your codec methods a
 }
 ```
 
-All keys are optional; missing keys default to empty arrays.
+All keys are optional; missing keys default to empty arrays. An entry of the wrong shape is left out, and a warning on stderr names it; the others count. A file that isn't valid JSON, or isn't an object, is ignored as a whole, with a warning.
+
+`inverseElementVerbs` is for functions that turn a value into its opposite, as `negate` does. Together with an operation and a neutral value they let the tool propose `Group` for a type ([RefactorBridge](#triaging-refactorbridge-protocol-conformance-proposals)). They don't add to any score: to name two functions that undo each other, use `inversePairs`.
 
 How to verify the vocabulary is being read:
 
@@ -279,7 +281,7 @@ vocabularyPath = "path/to/custom-vocab.json"
 
 Precedence is **CLI flag > config file > built-in default**. So `swift-infer discover --target Foo --no-include-possible` overrides `includePossible = true` from config.
 
-The TOML parser is intentionally minimal (PRD §16: no third-party TOML lib): supports section headers, key-value pairs, booleans, double-quoted strings, and `#` comments. Numbers, arrays, dates, dotted keys, multi-line strings, and inline tables are **not** supported and will produce a parse warning on stderr. If you need any of those, file an issue — most config keys do not need them.
+The TOML parser is intentionally minimal (PRD §16: no third-party TOML lib): supports section headers, key-value pairs, booleans, double-quoted strings, and `#` comments. Numbers, arrays, dates, dotted keys, multi-line strings, and inline tables are **not** supported: an entry that uses one is left out, a warning on stderr names it, and the rest of the file counts. A section header that can't be read or comes twice, a line that is neither a header nor `key = value`, or a value with no end makes the tool ignore the whole file, with a warning. If you need any of those, file an issue — most config keys do not need them.
 
 Walk-up resolution: discover walks up from the `Sources/Foo/` directory until it finds `Package.swift`, then looks for `<package-root>/.swiftinfer/config.toml`. To override the lookup explicitly:
 
@@ -562,7 +564,7 @@ The templates discover surfaces and what they mean:
 |---|---|
 | `idempotence` | `f(f(x)) == f(x)` |
 | `round-trip` | `g(f(x)) == x` for inverse-named pairs |
-| `inverse-pair` | Same shape as round-trip; fired by inverse-element vocabulary verbs (`mirror`, `antipodal`) rather than codec-style names |
+| `inverse-pair` | Same as round-trip, for a type that isn't known to be `Equatable`, so the tool can't check it with `==` |
 | `commutativity` | `f(a, b) == f(b, a)` |
 | `associativity` | `f(f(a, b), c) == f(a, f(b, c))` |
 | `identity-element` | `f(x, e) == x` for some `e` |

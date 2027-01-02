@@ -71,8 +71,8 @@ public enum InteractionBridgeInteractiveTriage {
     }
 
     /// V1.108 — drive a full bridge-triage session. Loads existing
-    /// decisions, walks each bridge through `readChoice`, upserts
-    /// per-invariant records, persists them at once (unless `dryRun`). Returns
+    /// decisions, walks each bridge with a rule still to decide through
+    /// `readChoice`, upserts per-invariant records, persists them at once (unless `dryRun`). Returns
     /// the updated `InteractionDecisions` for testability.
     @discardableResult
     public static func run(
@@ -96,8 +96,11 @@ public enum InteractionBridgeInteractiveTriage {
         var decisions = load.decisions
         let unread = decisions.unreadIdentities
         // An answer can be about every rule of the bridge, so one unread record leaves out the whole of it.
+        // It is asked about until every rule is accepted or rejected, as accepting one peer leaves the others.
         let pending = bridges.filter { bridge in
-            !bridge.peers.flatMap(\.invariants).contains { unread.contains($0.identity.normalized) }
+            let invariants = bridge.peers.flatMap(\.invariants)
+            return !invariants.allSatisfy(load.decisions.isSettled)
+                && !invariants.contains { unread.contains($0.identity.normalized) }
         }
         if pending.isEmpty, !bridges.isEmpty {
             inputs.output.write("No new bridges to triage.")

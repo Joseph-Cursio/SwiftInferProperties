@@ -104,11 +104,7 @@ Feature: A project's settings change what discover suggests
         | .swiftinfer/decisions.json                                     | new    |
         | Tests/DemoTests/Generated/SwiftInferRefactors/Step/Group.swift | new    |
 
-    # The reference says that these verbs also add to the score of `inverse-pair`, and uses these two names. They don't:
-    # the score is 30 without the file as well. Under `inversePairs`, the same two names add 10. Should the verbs count
-    # here, or is the reference wrong?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/847
-    @undecided
+    # The score is 30 without the file as well. Under `inversePairs`, the same two names add 10.
     Scenario: Such a verb adds nothing to the rule that two functions undo each other
       Given the file ".swiftinfer/vocabulary.json":
         """json
@@ -129,10 +125,7 @@ Feature: A project's settings change what discover suggests
         | idempotence  | antipodal(_:)             | 35    | Possible |
         | inverse-pair | mirror(_:), antipodal(_:) | 30    | Possible |
 
-    # This is the guide's example, whole. The tool can't read the last two entries as the guide writes them, and then
-    # uses none of the file: it warns that it "isn't in the correct format", without saying where, and suggests nothing.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/847
-    @wip
+    # This is the guide's example, whole.
     Scenario: The guide's example file works as it stands
       Given the file ".swiftinfer/vocabulary.json":
         """json
@@ -163,6 +156,32 @@ Feature: A project's settings change what discover suggests
       Then it suggests:
         | rule       | functions                |
         | round-trip | pickle(_:), unpickle(_:) |
+      And it doesn't say "warning"
+
+    Scenario: An entry of the wrong shape gets a warning that names it, and the others count
+      Given the file ".swiftinfer/vocabulary.json":
+        """json
+        {
+          "inversePairs": [["render"], ["pickle", "unpickle"]],
+          "idempotenceVerbs": "tidy",
+          "markerSets": [{ "name": "tristate" }]
+        }
+        """
+      And the Swift file:
+        """swift
+        public func pickle(_ text: String) -> String { text.uppercased() }
+        public func unpickle(_ text: String) -> String { text.lowercased() }
+        """
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule       | functions                |
+        | round-trip | pickle(_:), unpickle(_:) |
+      And it says:
+        """
+        warning: vocabulary at .swiftinfer/vocabulary.json: ignoring entry 1 of inversePairs, which should look like ["pickle", "unpickle"]
+        warning: vocabulary at .swiftinfer/vocabulary.json: ignoring idempotenceVerbs, which should be a list
+        warning: vocabulary at .swiftinfer/vocabulary.json: ignoring entry 1 of markerSets, which should look like { "name": "sizes", "values": ["Small", "Large"] }
+        """
 
     Scenario: A file that isn't valid JSON gets a warning, and the names the tool knows still count
       Given the file ".swiftinfer/vocabulary.json":
@@ -267,17 +286,16 @@ Feature: A project's settings change what discover suggests
         | idempotence | normalize(_:) |
       And it says "warning: config at .swiftinfer/config.toml: expected boolean for [discover].includePossible, ignoring"
 
-    # The guide says that a number gets a warning, and that a setting the tool doesn't know is ignored, so that a newer
-    # version can add some. It doesn't say that one number, even in a setting it doesn't know, loses every other setting
-    # in the file. A value of the wrong kind loses only its own. Should the rest of the file still count?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/847
-    @undecided
-    Scenario: One number in the file, and none of its settings count
+    # A newer version can add a setting, and this one must still read the others.
+    Scenario: A value it can't read, such as a number or a list, gets a warning, and the other settings count
       Given the file ".swiftinfer/config.toml":
         """toml
         [discover]
-        includePossible = true
         trials = 500
+        folders = [
+          "Sources",
+        ]
+        includePossible = true
         """
       And the Swift file:
         """swift
@@ -288,7 +306,26 @@ Feature: A project's settings change what discover suggests
       Then it suggests:
         | rule        | functions     |
         | idempotence | normalize(_:) |
-      And it says "warning: could not parse config at .swiftinfer/config.toml: TOML parse error at line 3: unsupported value '500'"
+        | idempotence | loud(_:)      |
+      And it says "warning: config at .swiftinfer/config.toml: line 2: unsupported value '500' for 'trials'"
+      And it says "warning: config at .swiftinfer/config.toml: line 3: unsupported value '[' for 'folders'"
+
+    Scenario: A file whose sections it can't make out is ignored as a whole, with a warning
+      Given the file ".swiftinfer/config.toml":
+        """toml
+        [discover
+        includePossible = true
+        """
+      And the Swift file:
+        """swift
+        public func normalize(_ line: String) -> String { line.lowercased() }
+        public func loud(_ line: String) -> String { line.uppercased() }
+        """
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule        | functions     |
+        | idempotence | normalize(_:) |
+      And it says "warning: could not parse config at .swiftinfer/config.toml: TOML parse error at line 1"
 
     Scenario: A misspelt setting is ignored without a word
       The guide says so: an older version must be able to read a newer one's settings.
