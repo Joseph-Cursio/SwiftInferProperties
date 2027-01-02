@@ -5,6 +5,9 @@ import SwiftSyntax
 /// false negatives.
 private enum NonDeterministicAPIs {
 
+    /// `Date(…)` and `UUID(…)` match whatever they are given, so `Date(timeIntervalSince1970:)` does too,
+    /// though it reads no clock. That is deliberate (#844): leaving out too much beats calling a clock
+    /// reader repeatable. SwiftEffectInference takes the same side.
     private static let exactMatches: Set<String> = [
         "Date",
         "Date.now",

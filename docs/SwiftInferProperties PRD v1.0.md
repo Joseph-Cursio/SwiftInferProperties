@@ -159,7 +159,7 @@ A suggestion's score is the sum of contributing signals (positive and negative).
 | **Counter-signal: asymmetric assertion** | -25 | TestLifter found an explicitly asymmetric assertion contradicting a candidate symmetric property in any test. |
 | **Counter-signal: anti-commutativity naming** | -30 | Function name matches a curated anti-commutativity list (`subtract`, `difference`, `divide`, `apply`, `prepend`, `append`, `concat`-family) **or** a project-vocabulary `antiCommutativityVerbs` entry (§4.5). Applies to commutativity, semilattice, and any algebraic-structure claim that requires commutativity. |
 | **Counter-signal: early return / partial function** | -15 | Function body has guard/early-return paths suggesting partiality, contradicting `T → T` totality. |
-| **Counter-signal: non-deterministic body** | -∞ | Type-flow analysis detects calls to `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, or other clock/IO/randomness APIs in the function body. Disqualifies idempotence and most algebraic claims (see Appendix B.3). |
+| **Counter-signal: non-deterministic body** | -∞ | Type-flow analysis detects calls to `Date()`, `Date.now`, `UUID()`, `Random.next()`, `URLSession`, or other clock/IO/randomness APIs in the function body. `Date(…)` and `UUID(…)` count whatever they are given, which is deliberate caution. Disqualifies idempotence and most algebraic claims (see Appendix B.3). |
 | **Counter-signal: uses non-Equatable output** | -∞ | The output type is not `Equatable` — the property is structurally untestable. Suggestion is suppressed entirely. |
 
 ### 4.2 Tier Mapping

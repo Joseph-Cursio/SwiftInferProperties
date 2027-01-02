@@ -763,13 +763,15 @@ Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight
 
 Fires when the function body calls a non-deterministic API. The detector is a textual heuristic (`FunctionSummary.bodySignals.nonDeterministicAPIsDetected`); recognized non-determinism sources include:
 
-- `Date()`, `Date.now`, `Date.timeIntervalSinceReferenceDate`
+- `Date()`, `Date.now`, `Date.timeIntervalSinceReferenceDate`, and any other use of `Date` or `UUID` that makes a value: see below
 - `Calendar`, `DateFormatter`, `ISO8601DateFormatter`
 - `random()`, `random(in:)`, `randomElement()`
 - `URLSession`, `URLRequest`, `URL.dataTask`, network shorthands
 - `FileManager`, `FileHandle.standardInput`
 - `getenv`, `ProcessInfo.processInfo.environment`
 - Mutex / lock APIs that block on shared state
+
+**A date or a UUID that is made from a value counts too.** `Date(timeIntervalSince1970: seconds)`, `Date(timeIntervalSinceReferenceDate: seconds)`, `UUID(uuidString: text)`, `Date.distantPast` and `Date.distantFuture` give the same answer every time and read no clock, and still rule a function out. This is deliberate: it is better to leave out too much than to suggest a rule for a function that reads the clock, as `Date(timeIntervalSinceNow:)` does. So code that turns dates or identifiers into numbers or text and back gets no round trip, and nothing says so. Only the spelled-out name is looked for: a function that returns a `Date` and writes `.init(timeIntervalSince1970: seconds)` or `.distantPast` isn't ruled out.
 
 Applied by: idempotence, round-trip, commutativity, associativity, identity-element, inverse-pair, monotonicity, invariant-preservation.
 
