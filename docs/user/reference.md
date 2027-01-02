@@ -759,7 +759,7 @@ Score → Tier (`Sources/SwiftInferCore/Tier.swift`):
 
 ## Vetoes
 
-Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. The three veto kinds:
+Vetoes are signals that force `Tier.suppressed` regardless of accumulated weight. These three judge the code itself. Others come from elsewhere, such as a `@lint.effect non_idempotent` comment, or a protocol conformance that already covers the law.
 
 ### `.nonDeterministicBody`
 
@@ -781,7 +781,7 @@ When fired, the rendered explainability block surfaces the API name(s) so the de
 
 ### `.impureSubject`
 
-Fires when a function the suggestion rests on is seen to depend on something outside it, or to change it. Examples are `FileManager`, `UserDefaults`, `URLSession`, `Process`, `print`, `NSLog`, `Date.now` and `Calendar.current`, a write to a static variable through `Self` or the type's name, `async`, and a call to a free function of the package that does one of these and can't throw. A possible crash (`!`, `try!`, `precondition`, `fatalError`) counts as well, because a generated test doesn't know which inputs to avoid. Running the test would run that code.
+Fires when a function the suggestion rests on is seen to depend on something outside it, or to change it. Examples are `FileManager`, `UserDefaults`, `URLSession`, `Process`, `print`, `NSLog`, `Date.now` and `Calendar.current`, a write to a static variable through `Self` or the type's name, `async`, and a call to a free function that does one of these and can't throw. That function has to be in the code that is scanned: with `--target`, one in another target isn't seen. A possible crash (`!`, `try!`, `precondition`, `fatalError`) counts as well, because a generated test doesn't know which inputs to avoid. Running the test would run that code.
 
 It makes no difference whether the function is marked `throws`. Only one thing is different there: a `try` on a call that can't be followed says nothing about what the call does, so it doesn't count.
 
