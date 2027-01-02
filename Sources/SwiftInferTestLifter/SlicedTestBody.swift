@@ -11,6 +11,19 @@ public struct ParameterizedValue {
         case string
         case boolean
         case float
+
+        /// The kind of a plain literal, or `nil` for any other expression. Swift reads `-5` as a minus sign
+        /// before the literal 5, and it is a number all the same.
+        init?(literal expression: ExprSyntax) {
+            let sign = expression.as(PrefixOperatorExprSyntax.self).flatMap { $0.operator.text == "-" ? $0 : nil }
+            switch (sign?.expression ?? expression).kind {
+            case .integerLiteralExpr: self = .integer
+            case .floatLiteralExpr: self = .float
+            case .stringLiteralExpr where sign == nil: self = .string
+            case .booleanLiteralExpr where sign == nil: self = .boolean
+            default: return nil
+            }
+        }
     }
 
     /// `nil` for inline literal expressions used directly as
@@ -18,7 +31,7 @@ public struct ParameterizedValue {
     /// `let x = 42`-shaped binding the property region uses.
     public let bindingName: String?
 
-    /// The literal's surface text (e.g. `"42"`, `"\"hello\""`).
+    /// The literal's surface text (e.g. `"42"`, `"-5"`, `"\"hello\""`).
     public let literalText: String
 
     /// The literal's type, which picks the generator shape the lifted property suggests.

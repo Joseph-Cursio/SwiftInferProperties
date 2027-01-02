@@ -111,13 +111,8 @@ struct PreconditionInferrerTests {
         #expect(hints[0].pattern == .intRange(low: 0, high: 2))
     }
 
-    @Test("All-negative single-value column → .negativeInt (defensive — scanner widening cover)")
+    @Test("All-negative single-value column → .negativeInt")
     func allNegativeSingleValue() {
-        // The current M4.1 scanner doesn't fingerprint PrefixOperatorExpr
-        // negative literals — this column wouldn't reach the inferrer
-        // through the live pipeline today. Test exercises the parse-
-        // negative path defensively (parseIntLiteral handles "-5" via
-        // Swift's Int initializer).
         let entry = Self.entry(
             shape: Self.shape([(label: "delta", kind: .integer)]),
             rows: [["-5"], ["-5"], ["-5"]]
@@ -126,6 +121,19 @@ struct PreconditionInferrerTests {
         #expect(hints.count == 1)
         #expect(hints[0].pattern == .negativeInt)
         #expect(hints[0].suggestedGenerator == "Gen.int(in: ...(-1))")
+    }
+
+    /// `-5...-1` doesn't compile: Swift reads `...-` as one operator.
+    @Test("A range that ends below zero has its upper bound in brackets")
+    func rangeBelowZeroCompiles() {
+        let ints = PreconditionInferrer.infer(from: Self.entry(
+            shape: Self.shape([(label: "delta", kind: .integer)]), rows: [["-5"], ["-1"], ["-3"]]
+        ))
+        #expect(ints.map(\.suggestedGenerator) == ["Gen.int(in: -5...(-1))"])
+        let doubles = PreconditionInferrer.infer(from: Self.entry(
+            shape: Self.shape([(label: "delta", kind: .float)]), rows: [["-1.5"], ["-0.5"], ["-1.5"]]
+        ))
+        #expect(doubles.map(\.suggestedGenerator) == ["Gen.double(in: -1.5...(-0.5))"])
     }
 
     @Test("Underscore-separator literals parse correctly")

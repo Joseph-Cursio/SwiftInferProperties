@@ -68,19 +68,25 @@ Feature: What TestLifter infers from the values tests build with
         | at       | positive     | 3     | Gen.double(in: 0.0.nextUp...) |
         | by       | 0.5 to 2.0   | 3     | Gen.double(in: 0.5...2.0)     |
 
-    # Swift reads `-5` as a minus sign and the literal 5, so the call isn't one with only literals, and the whole call is
-    # left out. The other three are then all there is. §7.8 says one outlier is enough to give no hint. Should `-5` be
-    # read, or should a call that can't be read stop the hint?
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/820
-    @undecided
-    Scenario: A negative number is left out, not counted against the rest
+    Scenario: A negative number counts like any other
       Given the test file:
         """swift
         @Test func offsets() { check(Offset(by: 5), Offset(by: 5), Offset(by: 5), Offset(by: -5)) }
         """
       Then TestLifter infers these preconditions of Offset:
         | argument | precondition | sites | suggested generator |
-        | by       | positive     | 3     | Gen.int(in: 1...)   |
+        | by       | -5 to 5      | 4     | Gen.int(in: -5...5) |
+
+    Scenario: Numbers that are all below zero
+      Given the test file:
+        """swift
+        @Test func steps() { check(Step(-5, by: -0.5, at: -2), Step(-5, by: -1.5, at: -3), Step(-5, by: -0.5, at: -2)) }
+        """
+      Then TestLifter infers these preconditions of Step:
+        | argument | precondition | sites | suggested generator          |
+        | 0        | negative     | 3     | Gen.int(in: ...(-1))         |
+        | at       | -3 to -2     | 3     | Gen.int(in: -3...(-2))       |
+        | by       | -1.5 to -0.5 | 3     | Gen.double(in: -1.5...(-0.5)) |
 
   Rule: Strings give a range of lengths, or that none is empty
 
@@ -111,6 +117,19 @@ Feature: What TestLifter infers from the values tests build with
       Then TestLifter infers these preconditions of Flag:
         | argument | precondition | sites | suggested generator                                                     |
         | on       | always true  | 3     | Gen.always(true)  // observed only true — opposite case may be untested |
+
+  Rule: A call with anything but literals in it is left out
+
+    # It may hold the one value that the precondition is wrong about. If it stopped the precondition, though, one test
+    # that passes a variable would cost the type all of them.
+    Scenario: A call that passes a variable says nothing, either way
+      Given the test file:
+        """swift
+        @Test func offsets() { check(Offset(by: 5), Offset(by: 5), Offset(by: 5), Offset(by: step)) }
+        """
+      Then TestLifter infers these preconditions of Offset:
+        | argument | precondition | sites | suggested generator |
+        | by       | positive     | 3     | Gen.int(in: 1...)   |
 
   Rule: One literal that can't be read for certain leaves its argument with none
 

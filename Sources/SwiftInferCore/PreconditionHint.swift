@@ -20,7 +20,8 @@ public enum PreconditionPattern: Sendable, Equatable {
     /// Every observed Int literal falls within `[low, high]` where
     /// the range is narrower than the type's natural range and at
     /// least 2 distinct values were observed. Suggested generator:
-    /// `Gen.int(in: low...high)`. Most-specific pattern; preempts
+    /// `Gen.int(in: low...high)`, with a negative `high` in brackets.
+    /// Most-specific pattern; preempts
     /// `positiveInt` / `nonNegativeInt` when both apply.
     case intRange(low: Int, high: Int)
 
@@ -43,11 +44,6 @@ public enum PreconditionPattern: Sendable, Equatable {
 
     /// TestLifter M15 — every observed `Float`/`Double` literal is
     /// `> 0` (and finite). Suggested generator: `Gen.double(in: 0.0.nextUp...)`.
-    /// Defensive against future scanner widening; the M4.1
-    /// `SetupRegionConstructionScanner` doesn't yet admit negative
-    /// `FloatLiteralExpr`s (they parse as `PrefixOperatorExpr` and
-    /// fall to `.other` kind), so today's columns can't fire
-    /// `negativeDouble` either.
     case positiveDouble
 
     /// Every observed `Float`/`Double` literal is `>= 0` (and finite).
@@ -56,12 +52,12 @@ public enum PreconditionPattern: Sendable, Equatable {
 
     /// Every observed `Float`/`Double` literal is `< 0` (and finite).
     /// Suggested generator: `Gen.double(in: ...0.0.nextDown)`.
-    /// Defensive — see `positiveDouble`.
     case negativeDouble
 
     /// Every observed `Float`/`Double` literal falls within `[low, high]`
     /// where the range is bounded and at least 2 distinct values were
-    /// observed. Suggested generator: `Gen.double(in: low...high)`.
+    /// observed. Suggested generator: `Gen.double(in: low...high)`, with
+    /// a negative `high` in brackets.
     /// Most-specific pattern; preempts `positiveDouble` /
     /// `nonNegativeDouble` when both apply (mirrors M9 plan OD #4 for
     /// `intRange`).

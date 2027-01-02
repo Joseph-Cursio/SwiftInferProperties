@@ -9,7 +9,7 @@ struct SetupRegionConstructionScannerTests {
 
     /// Parse `source` (one or more test methods) into TestMethodSummary
     /// records and run the scanner.
-    private static func record(_ sources: [String]) -> ConstructionRecord {
+    static func record(_ sources: [String]) -> ConstructionRecord {
         var methods: [TestMethodSummary] = []
         for (index, source) in sources.enumerated() {
             methods.append(contentsOf: TestSuiteParser.scan(

@@ -363,7 +363,7 @@ public enum Slicer {
                let firstBinding = varDecl.bindings.first,
                let identifierPattern = firstBinding.pattern.as(IdentifierPatternSyntax.self),
                let initializerExpr = firstBinding.initializer?.value,
-               let kind = literalKind(of: initializerExpr) {
+               let kind = ParameterizedValue.Kind(literal: initializerExpr) {
                 results.append(ParameterizedValue(
                     bindingName: identifierPattern.identifier.text,
                     literalText: initializerExpr.trimmedDescription,
@@ -377,21 +377,5 @@ public enum Slicer {
             // bound literals only.
         }
         return results
-    }
-
-    private static func literalKind(of expression: ExprSyntax) -> ParameterizedValue.Kind? {
-        if expression.is(IntegerLiteralExprSyntax.self) {
-            return .integer
-        }
-        if expression.is(StringLiteralExprSyntax.self) {
-            return .string
-        }
-        if expression.is(BooleanLiteralExprSyntax.self) {
-            return .boolean
-        }
-        if expression.is(FloatLiteralExprSyntax.self) {
-            return .float
-        }
-        return nil
     }
 }

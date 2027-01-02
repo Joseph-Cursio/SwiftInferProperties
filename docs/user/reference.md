@@ -588,6 +588,10 @@ When TestLifter sees ≥ 3 test sites passing the same callee with concrete lite
 
 **Threshold:** Minimum 3 distinct test sites observing the same callee + parameter (`PreconditionInferrer.minimumSiteCount`).
 
+**Negative numbers:** `-5` and `-0.5` count like any other number. A range that ends below zero has its upper bound in brackets, `Gen.int(in: -5...(-1))`, as Swift reads `...-` as one operator.
+
+**Calls that are left out:** a call with any argument that isn't a literal, such as a variable, is left out whole and doesn't stop the hint. That is deliberate: otherwise one test that passes a variable would cost the type every hint. So a hint speaks only for the calls it could read, and says how many they are.
+
 **Priority (M9 OD #4):** Range patterns (`intRange`, `stringLength`, `doubleRange`) preempt sign-bound patterns when ≥ 2 distinct values are observed. So 5 sites with values `{2, 4, 6, 8, 10}` produce `.intRange(2, 10)` rather than `.positiveInt`.
 
 **Hex / scientific / underscore handling:** `0x...` literals are explicitly rejected by the integer detector (M9) and the double detector (M15) — the textual proxy is intentionally narrow to avoid surface-area bugs. Underscore-separated literals are tolerated. Non-finite doubles (`.nan`, `.infinity`) are killed by an `!isFinite` defensive check.
