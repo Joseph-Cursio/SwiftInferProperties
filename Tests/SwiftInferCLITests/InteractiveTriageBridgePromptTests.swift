@@ -9,73 +9,83 @@ struct InteractiveTriageBridgePromptTests {
 
     @Test("Prompt collapses to [A/s/n/?] when no proposal is attached")
     func promptOmitsBWhenNoProposal() {
-        let line = InteractiveTriage.promptLine(position: 1, total: 1, primaryAvailable: false)
+        let line = InteractiveTriage.promptLine(position: 1, total: 1)
         #expect(line == "[1/1] Accept (A) / Skip (s) / Reject (n) / Help (?)")
     }
 
     @Test("Prompt extends to [A/B/s/n/?] when proposal is attached")
     func promptIncludesBWhenProposalAttached() {
-        let line = InteractiveTriage.promptLine(position: 2, total: 5, primaryAvailable: true)
-        #expect(line == "[2/5] Accept (A) / Conformance (B) / Skip (s) / Reject (n) / Help (?)")
+        let line = InteractiveTriage.promptLine(position: 2, total: 5, protocols: ["Semigroup"])
+        #expect(line == "[2/5] Accept (A) / B (Semigroup) / Skip (s) / Reject (n) / Help (?)")
     }
 
-    @Test("Help text mentions B only when proposal is attached")
+    @Test("Help text mentions B only when proposal is attached, and names its protocol")
     func helpTextConditional() {
-        let withB = InteractiveTriage.helpText(primaryAvailable: true)
-        let withoutB = InteractiveTriage.helpText(primaryAvailable: false)
-        #expect(withB.contains("B — accept Option B (RefactorBridge"))
+        let withB = InteractiveTriage.helpText(generatedFolder: "Tests/DemoTests/Generated", protocols: ["Semigroup"])
+        let withoutB = InteractiveTriage.helpText(generatedFolder: "Tests/DemoTests/Generated")
+        #expect(withB.contains("B — accept Option B (RefactorBridge conformance to Semigroup)"))
+        #expect(withB.contains(" Tests/DemoTests/Generated/SwiftInferRefactors/<TypeName>/Semigroup.swift."))
         #expect(withoutB.contains("B —") == false)
+    }
+
+    @Test("Help text names the folder that the files of this run go to")
+    func helpTextNamesTheFolder() {
+        let help = InteractiveTriage.helpText(generatedFolder: "Tests/DemoTests/Generated")
+        #expect(help.contains(" Tests/DemoTests/Generated/SwiftInfer/<TemplateName>/<Suite>.swift"))
+        #expect(!help.contains(" Tests/Generated"))
+    }
+
+    @Test("discover --help doesn't name a folder that no test target builds")
+    func commandHelp() {
+        let help = SwiftInferCommand.Discover.helpMessage(columns: 10_000)
+        #expect(help.contains("SwiftInfer/<TemplateName>/<Suite>.swift in the folder that --output-dir tells of"))
+        #expect(!help.contains("Tests/Generated/SwiftInfer"))
+    }
+
+    @Test("The help of a run names the folder from the package's root")
+    func helpOfARun() throws {
+        let root = FileManager.default.temporaryDirectory
+        let output = TriageRecordingOutput()
+        _ = try InteractiveTriage.run(
+            suggestions: [makeIdempotentSuggestion(funcName: "normalize", typeName: "String")],
+            existingDecisions: .empty,
+            context: InteractiveTriage.Context(
+                prompt: TriageRecordingPromptInput(scriptedLines: ["?", "s"]), output: output,
+                diagnostics: TriageRecordingDiagnosticOutput(), outputDirectory: root, dryRun: false,
+                generatedRoot: root.appendingPathComponent("Tests/DemoTests/Generated")
+            )
+        )
+        #expect(output.lines.contains { $0.contains(" Tests/DemoTests/Generated/SwiftInfer/<TemplateName>") })
     }
 
     // MARK: - M8.4.b.1 — extended [A/B/B'/s/n/?] prompt
 
     @Test("Prompt extends to [A/B/B'/s/n/?] when secondary proposal is attached")
     func promptExtendsWithSecondary() {
-        let line = InteractiveTriage.promptLine(
-            position: 1,
-            total: 1,
-            primaryAvailable: true,
-            secondaryAvailable: true
+        let line = InteractiveTriage.promptLine(position: 1, total: 1, protocols: ["Semilattice", "SetAlgebra"])
+        #expect(
+            line == "[1/1] Accept (A) / B (Semilattice) / B' (SetAlgebra) / Skip (s) / Reject (n) / Help (?)"
         )
-        #expect(line.contains("Conformance' (B')"))
     }
 
-    @Test("Prompt only shows B' when both primary AND secondary are available")
-    func promptDoesNotShowBPrimeWithoutPrimary() {
-        // Defensive: if only secondary is true (impossible by current
-        // dispatch but worth pinning), prompt doesn't surface B'.
-        let lineSecondaryOnly = InteractiveTriage.promptLine(
-            position: 1,
-            total: 1,
-            primaryAvailable: false,
-            secondaryAvailable: true
-        )
-        #expect(lineSecondaryOnly.contains("Conformance' (B')") == false)
-    }
-
-    @Test("Help text mentions B' only when secondaryAvailable is true")
+    @Test("Help text mentions B' only when there is a secondary proposal")
     func helpTextMentionsBPrimeOnlyWhenSecondaryAvailable() {
-        let withBPrime = InteractiveTriage.helpText(
-            primaryAvailable: true,
-            secondaryAvailable: true
-        )
-        let withoutBPrime = InteractiveTriage.helpText(
-            primaryAvailable: true,
-            secondaryAvailable: false
-        )
+        let withBPrime = InteractiveTriage.helpText(generatedFolder: "G", protocols: ["Semilattice", "SetAlgebra"])
+        let withoutBPrime = InteractiveTriage.helpText(generatedFolder: "G", protocols: ["Semilattice"])
         #expect(withBPrime.contains("B' — accept the secondary"))
+        #expect(withBPrime.contains("to SetAlgebra."))
         #expect(withoutBPrime.contains("B' —") == false)
     }
 
-    @Test("`b'` and `c` both return .conformancePrime when secondaryAvailable is true")
+    @Test("`b'` and `c` both return .conformancePrime when there is a secondary proposal")
     func bPrimeAndCAreEquivalent() {
         let outputBPrime = TriageRecordingOutput()
         let promptBPrime = TriageRecordingPromptInput(scriptedLines: ["b'"])
         let choiceBPrime = InteractiveTriage.readChoice(
             prompt: promptBPrime,
             output: outputBPrime,
-            primaryAvailable: true,
-            secondaryAvailable: true
+            generatedFolder: "G",
+            protocols: ["Semilattice", "SetAlgebra"]
         )
         switch choiceBPrime {
         case .conformancePrime: break
@@ -87,8 +97,8 @@ struct InteractiveTriageBridgePromptTests {
         let choiceC = InteractiveTriage.readChoice(
             prompt: promptC,
             output: outputC,
-            primaryAvailable: true,
-            secondaryAvailable: true
+            generatedFolder: "G",
+            protocols: ["Semilattice", "SetAlgebra"]
         )
         switch choiceC {
         case .conformancePrime: break
@@ -96,15 +106,15 @@ struct InteractiveTriageBridgePromptTests {
         }
     }
 
-    @Test("`b'` is rejected when secondaryAvailable is false")
+    @Test("`b'` is rejected when there is no secondary proposal")
     func bPrimeRequiresSecondaryAvailable() {
         let output = TriageRecordingOutput()
         let prompt = TriageRecordingPromptInput(scriptedLines: ["b'", "s"])
         let choice = InteractiveTriage.readChoice(
             prompt: prompt,
             output: output,
-            primaryAvailable: true,
-            secondaryAvailable: false
+            generatedFolder: "G",
+            protocols: ["Semilattice"]
         )
         switch choice {
         case .skip: break
@@ -113,14 +123,15 @@ struct InteractiveTriageBridgePromptTests {
         #expect(output.lines.contains { $0.contains("Unrecognized input 'b''") })
     }
 
-    @Test("`b` is recognized only when primaryAvailable is true")
+    @Test("`b` is recognized only when there is a proposal")
     func bRequiresProposalAvailable() {
         let outputWithProposal = TriageRecordingOutput()
         let promptWithProposal = TriageRecordingPromptInput(scriptedLines: ["b"])
         let choiceWith = InteractiveTriage.readChoice(
             prompt: promptWithProposal,
             output: outputWithProposal,
-            primaryAvailable: true
+            generatedFolder: "G",
+            protocols: ["Semilattice"]
         )
         switch choiceWith {
         case .conformance: break
@@ -132,7 +143,7 @@ struct InteractiveTriageBridgePromptTests {
         let choiceWithout = InteractiveTriage.readChoice(
             prompt: promptWithout,
             output: outputWithout,
-            primaryAvailable: false
+            generatedFolder: "G"
         )
         switch choiceWithout {
         case .skip: break

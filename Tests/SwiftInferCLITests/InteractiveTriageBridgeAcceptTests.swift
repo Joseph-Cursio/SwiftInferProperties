@@ -132,8 +132,8 @@ struct InteractiveTriageBridgeAcceptTests {
         )
         let promptLines = output.lines.filter { $0.contains("/2]") }
         #expect(promptLines.count == 2)
-        #expect(promptLines[0].contains("Conformance (B)"))
-        #expect(promptLines[1].contains("Conformance (B)") == false)
+        #expect(promptLines[0].contains("B (Monoid)"))
+        #expect(promptLines[1].contains("/ B (") == false)
     }
 
     @Test("Suggestion whose identity is NOT in relatedIdentities sees only [A/s/n/?]")
@@ -162,7 +162,7 @@ struct InteractiveTriageBridgeAcceptTests {
             )
         )
         let promptLines = output.lines.filter { $0.contains("/1]") }
-        #expect(promptLines.first?.contains("Conformance (B)") == false)
+        #expect(promptLines.first?.contains("/ B (") == false)
     }
 
     @Test("B accept under --dry-run logs the would-be path but writes no file")

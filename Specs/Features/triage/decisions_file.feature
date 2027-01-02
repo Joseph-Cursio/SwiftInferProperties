@@ -64,6 +64,43 @@ Feature: The file that remembers decisions
         | rule        | decision |
         | idempotence | accepted |
 
+    Scenario: Of two records for the same suggestion, the newest counts
+      Somebody skipped it on one branch and rejected it on another, and the merge kept both.
+
+      Given the Swift file:
+        """swift
+        func normalize(_ text: String) -> String { text.lowercased() }
+        """
+      And the file ".swiftinfer/decisions.json":
+        """json
+        {
+          "schemaVersion": 2,
+          "records": [
+            {
+              "identityHash": "429B009882E39F40",
+              "template": "idempotence",
+              "scoreAtDecision": 70,
+              "tier": "likely",
+              "decision": "skipped",
+              "timestamp": "2026-05-01T10:30:00Z",
+              "signalWeights": []
+            },
+            {
+              "identityHash": "429B009882E39F40",
+              "template": "idempotence",
+              "scoreAtDecision": 70,
+              "tier": "likely",
+              "decision": "rejected",
+              "timestamp": "2026-06-01T10:30:00Z",
+              "signalWeights": []
+            }
+          ]
+        }
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "s"
+      Then it says "No new suggestions to triage."
+      And it changes no file
+
   Rule: A file that can't be read is reported, and the decisions in it are not lost
 
     Scenario: `drift` says that it can't read the file, and warns as if nothing had been decided
@@ -102,12 +139,9 @@ Feature: The file that remembers decisions
       And it exits with 0
       And it changes no file
 
-    # Today there is one warning, above the first question. Every suggestion is then asked about again, and the new
-    # answers replace the whole file: the earlier ones are gone, unless the file was committed. The guide calls it the
-    # audit log of every decision, and invites people to edit it by hand, so a slip is likely.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/833
-    @wip
-    Scenario: An interactive run doesn't write over a file it can't read
+    Scenario: An interactive run stops before the first question, and leaves the file as it is
+      The new answers would take the place of everything in it.
+
       Given the Swift file:
         """swift
         struct Path: Equatable {
@@ -136,10 +170,41 @@ Feature: The file that remembers decisions
         }
         """
       When I run "swift-infer discover --target Demo --interactive" and answer "s"
-      Then the file ".swiftinfer/decisions.json" has:
+      Then it fails
+      And it says "could not parse decisions at .swiftinfer/decisions.json"
+      And it says "The file is left as it is, and nothing was added to it."
+      And it doesn't say "[1/1]"
+      And it changes no file
+
+    Scenario: A slip in one record leaves the others standing, and its suggestion isn't asked about
+      `reject` should be `rejected`. An answer, or Enter, would take the place of what somebody decided.
+
+      Given the Swift file:
+        """swift
+        func normalize(_ text: String) -> String { text.lowercased() }
         """
-        "decision": "rejected"
+      And the file ".swiftinfer/decisions.json":
+        """json
+        {
+          "schemaVersion": 2,
+          "records": [
+            {
+              "identityHash": "429B009882E39F40",
+              "template": "idempotence",
+              "scoreAtDecision": 70,
+              "tier": "likely",
+              "decision": "reject",
+              "timestamp": "2026-05-07T10:30:00Z",
+              "signalWeights": []
+            }
+          ]
+        }
         """
+      When I run "swift-infer discover --target Demo --interactive" and answer "s"
+      Then it says "the record of 429B009882E39F40 is passed over, and kept in the file, as it can't be read"
+      And it says "Cannot initialize Decision from invalid String value reject"
+      And it says "No new suggestions to triage."
+      And it changes no file
 
   Rule: A file from a newer version of the tool is read as far as this version understands it
 
@@ -170,12 +235,9 @@ Feature: The file that remembers decisions
       And it says "No new suggestions to triage."
       And it changes no file
 
-    # The guide says that the records this version recognizes still load. Today one decision it doesn't know, such as
-    # the made-up "postponed", makes the whole file unreadable. The run then replaces it, as above, so somebody on an
-    # older version can wipe the team's decisions.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/833
-    @wip
-    Scenario: One decision this version doesn't know leaves the others standing
+    Scenario: One decision this version doesn't know leaves the others standing, and is written back
+      The made-up "postponed" stands for a decision of a later version.
+
       Given the Swift file:
         """swift
         func normalize(_ text: String) -> String { text.lowercased() }
@@ -211,3 +273,8 @@ Feature: The file that remembers decisions
       Then it suggests:
         | rule        | functions   |
         | idempotence | flatten(_:) |
+      And the decisions in ".swiftinfer/decisions.json" are:
+        | rule        | decision  |
+        | idempotence | rejected  |
+        | idempotence | accepted  |
+        | idempotence | postponed |

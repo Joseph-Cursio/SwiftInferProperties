@@ -46,10 +46,10 @@ struct GeneratorSelectionTests {
         #expect(confidence == nil)
     }
 
-    // MARK: apply — passthrough fast paths
+    // MARK: apply — what it leaves alone
 
     @Test
-    func emptyShapesIndexIsAFastPath() {
+    func aTypeThatNobodyKnowsIsLeftAloneWithoutShapes() {
         let suggestion = makePlaceholderSuggestion()
         let result = GeneratorSelection.apply(
             to: [suggestion],
@@ -134,8 +134,7 @@ struct GeneratorSelectionTests {
 
     // MARK: apply — composite fallback for stdlib / collection carriers (road-test Fix 1)
 
-    /// A non-empty corpus so the `shapesByName.isEmpty` early return doesn't fire,
-    /// while the carrier under test is NOT a corpus type.
+    /// A corpus with a type of its own, while the carrier under test is NOT a corpus type.
     private func dummyCorpus() -> [String: TypeShape] {
         [
             "Widget": TypeShape(
@@ -143,6 +142,16 @@ struct GeneratorSelectionTests {
             hasUserGen: false, storedMembers: [], hasUserInit: false
             ),
         ]
+    }
+
+    @Test("a standard type needs no type of the target's own", arguments: ["String", "[String]"])
+    func apply_derivesStdlibCarrierInATargetWithoutTypes(typeName: String) {
+        let suggestion = makePlaceholderSuggestion(typeText: typeName)
+        let result = GeneratorSelection.apply(
+            to: [suggestion], generatorTypeByIdentity: [suggestion.identity: typeName], shapesByName: [:]
+        )
+        #expect(result.first?.generator.source == .derivedComposite)
+        #expect(result.first?.generator.confidence == .high)
     }
 
     @Test("apply derives a stdlib collection carrier ([String]) as .derivedComposite")

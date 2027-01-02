@@ -103,7 +103,7 @@ enum VerifyEvidenceRecorder {
     /// Upsert one record into the store at `packageRoot`. Best-effort:
     /// read warnings and any write failure are returned for the caller
     /// to surface on stderr; the verify command never fails on a
-    /// persistence error.
+    /// persistence error. A file that can't be read is left alone.
     ///
     /// Re-invocation with the same evidence produces no additional observable
     /// effect: `VerifyEvidenceLog.upserting` replaces by `identityHash`, so the
@@ -115,17 +115,7 @@ enum VerifyEvidenceRecorder {
         _ evidence: VerifyEvidence,
         packageRoot: URL
     ) -> [String] {
-        let existing = VerifyEvidenceStore.load(startingFrom: packageRoot)
-        var warnings = existing.warnings
-        let path = VerifyEvidenceStore.defaultPath(for: packageRoot)
-        do {
-            try VerifyEvidenceStore.write(existing.log.upserting(evidence), to: path)
-        } catch {
-            warnings.append(
-                "could not write verify-evidence to \(path.path): \(error.localizedDescription)"
-            )
-        }
-        return warnings
+        recordBatch([evidence], packageRoot: packageRoot)
     }
 
     /// Upsert a batch of records into the store at `packageRoot` (survey
@@ -137,15 +127,15 @@ enum VerifyEvidenceRecorder {
         packageRoot: URL
     ) -> [String] {
         guard !batch.isEmpty else { return [] }
-        let existing = VerifyEvidenceStore.load(startingFrom: packageRoot)
-        var warnings = existing.warnings
-        var log = existing.log
-        for evidence in batch {
-            log = log.upserting(evidence)
-        }
+        var warnings = VerifyEvidenceStore.load(startingFrom: packageRoot).warnings
         let path = VerifyEvidenceStore.defaultPath(for: packageRoot)
         do {
-            try VerifyEvidenceStore.write(log, to: path)
+            try VerifyEvidenceStore.update(at: path) { log in
+                batch.reduce(log) { $0.upserting($1) }
+            }
+        } catch let error as UnreadableFileError {
+            // It says what the load's warning says, and that the file is left alone.
+            warnings = [error.description]
         } catch {
             warnings.append(
                 "could not write verify-evidence to \(path.path): \(error.localizedDescription)"

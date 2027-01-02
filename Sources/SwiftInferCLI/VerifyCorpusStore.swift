@@ -56,7 +56,7 @@ public enum VerifyCorpusStore {
 
     /// Accumulate `entry` into the corpus at `packageRoot` (load → add → write).
     /// Best-effort: a write failure returns a warning rather than throwing into
-    /// the verify gesture. Returns any load + write warnings.
+    /// the verify gesture. Returns any load + write warnings. A file that can't be read is left alone.
     ///
     /// Re-invocation with the same entry adds nothing: `VerifyCorpus.adding`
     /// guards on `dedupKey`, so the second call writes byte-identical content.
@@ -73,12 +73,14 @@ public enum VerifyCorpusStore {
     /// the parallel loop would race. Empty batch is a no-op.
     public static func recordBatch(_ entries: [VerifyCorpusEntry], packageRoot: URL) -> [String] {
         guard entries.isEmpty == false else { return [] }
-        let (existing, warnings) = load(packageRoot: packageRoot)
-        var result = warnings
-        let corpus = entries.reduce(existing) { $0.adding($1) }
+        var result = load(packageRoot: packageRoot).warnings
         let path = defaultPath(for: packageRoot)
         do {
-            try write(corpus, to: path)
+            try JSONArtifactStore<VerifyCorpus>.update(at: path) { corpus in
+                entries.reduce(corpus) { $0.adding($1) }
+            }
+        } catch let error as UnreadableFileError {
+            result = [error.description]
         } catch {
             result.append("could not write verify-corpus to \(path.path): \(error.localizedDescription)")
         }

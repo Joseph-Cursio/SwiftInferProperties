@@ -91,7 +91,7 @@ extension TemplateRegistry {
     ) {
         for summary in summaries {
             if let suggestion = DiffDisjointnessTemplate.suggest(for: summary, shapesByName: shapesByName) {
-                collector.record(suggestion, generatorType: summary.parameters.first?.typeText)
+                collector.record(suggestion, generatorType: generatorType(for: summary))
             }
         }
     }

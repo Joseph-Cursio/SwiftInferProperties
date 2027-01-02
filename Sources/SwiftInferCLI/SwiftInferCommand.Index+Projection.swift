@@ -56,9 +56,7 @@ extension SwiftInferCommand.Index {
     private static func interactionDecisionsByHash(
         from decisions: InteractionDecisions
     ) -> [String: InteractionDecisionRecord] {
-        Dictionary(
-            uniqueKeysWithValues: decisions.records.map { ($0.identityHash, $0) }
-        )
+        Dictionary(decisions.records.map { ($0.identityHash, $0) }) { $1.timestamp >= $0.timestamp ? $1 : $0 }
     }
 
     /// Project an `InteractionInvariantSuggestion` (+ any recorded triage

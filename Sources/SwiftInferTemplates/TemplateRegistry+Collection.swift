@@ -364,16 +364,20 @@ extension TemplateRegistry {
 
     /// Generator-relevant `T` for a single-summary template
     /// (idempotence's `T -> T`, commutativity / associativity /
-    /// identity-element's `(T, T) -> T`).
+    /// identity-element's `(T, T) -> T`). For a method that takes nothing,
+    /// such as `func normalized() -> Path`, it is the type the method is on, by its full name: another
+    /// type can have the same last name.
     static func generatorType(for summary: FunctionSummary) -> String? {
-        summary.parameters.first?.typeText
+        FunctionPairing.transformationDomain(summary).map { domain in
+            summary.parameters.isEmpty ? summary.qualifiedContainingTypeName ?? domain : domain
+        }
     }
 
     /// Generator-relevant `T` for the round-trip template. Picks the
     /// forward half's parameter type — the test sampled from `T` then
     /// asserts `g(f(t)) == t`.
     static func generatorType(for pair: FunctionPair) -> String? {
-        pair.forward.parameters.first?.typeText
+        generatorType(for: pair.forward)
     }
 
     /// PRD §5.6 #3 — domain and codomain on both halves of the

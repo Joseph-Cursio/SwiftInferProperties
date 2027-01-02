@@ -135,17 +135,15 @@ struct BridgeTriageTests {
             makePeer(family: .cardinality, predicate: "p1"),
             makePeer(family: .biconditional, predicate: "p2"),
         ])
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, message) = InteractionBridgeInteractiveTriage.applyChoice(
             .acceptAll,
             bridge: bridge,
             decisions: .empty,
-            output: output,
             now: now
         )
         #expect(result.records.count == 2)
         #expect(result.records.allSatisfy { $0.decision == .acceptedAsConformance })
-        #expect(output.text.contains("Recorded acceptedAsConformance for all 2 peers"))
+        #expect(message.contains("Recorded acceptedAsConformance for all 2 peers"))
     }
 
     @Test func rejectRecordsRejectedForAllPeerInvariants() {
@@ -154,17 +152,15 @@ struct BridgeTriageTests {
             makePeer(family: .biconditional, predicate: "p2"),
             makePeer(family: .conservation, predicate: "p3"),
         ])
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, message) = InteractionBridgeInteractiveTriage.applyChoice(
             .reject,
             bridge: bridge,
             decisions: .empty,
-            output: output,
             now: now
         )
         #expect(result.records.count == 3)
         #expect(result.records.allSatisfy { $0.decision == .rejected })
-        #expect(output.text.contains("Recorded rejected for all 3 peers"))
+        #expect(message.contains("Recorded rejected for all 3 peers"))
     }
 
     @Test func acceptPeerRecordsOnlyThatPeersInvariants() {
@@ -172,18 +168,16 @@ struct BridgeTriageTests {
         let biconditional = makePeer(family: .biconditional, predicate: "p2")
         let conservation = makePeer(family: .conservation, predicate: "p3")
         let bridge = makeBridge(peers: [cardinality, biconditional, conservation])
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, message) = InteractionBridgeInteractiveTriage.applyChoice(
             .acceptPeer(index: 2),
             bridge: bridge,
             decisions: .empty,
-            output: output,
             now: now
         )
         #expect(result.records.count == 1)
         #expect(result.records[0].family == .biconditional)
         #expect(result.records[0].decision == .acceptedAsConformance)
-        #expect(output.text.contains("peer #2"))
+        #expect(message.contains("peer #2"))
     }
 
     @Test func skipLeavesDecisionsUnchanged() {
@@ -192,32 +186,28 @@ struct BridgeTriageTests {
             makePeer(family: .biconditional, predicate: "p2"),
         ])
         let initialDecisions = InteractionDecisions.empty
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, message) = InteractionBridgeInteractiveTriage.applyChoice(
             .skip,
             bridge: bridge,
             decisions: initialDecisions,
-            output: output,
             now: now
         )
         #expect(result == initialDecisions)
-        #expect(output.text.contains("Skipped"))
+        #expect(message.contains("Skipped"))
     }
 
     @Test func acceptPeerOutOfRangeIsNoOp() {
         let bridge = makeBridge(peers: [
             makePeer(family: .cardinality, predicate: "p1")
         ])
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, message) = InteractionBridgeInteractiveTriage.applyChoice(
             .acceptPeer(index: 99),
             bridge: bridge,
             decisions: .empty,
-            output: output,
             now: now
         )
         #expect(result == .empty)
-        #expect(output.text.contains("invalid peer index"))
+        #expect(message.contains("invalid peer index"))
     }
 
     // MARK: - Multi-invariant peer
@@ -232,12 +222,10 @@ struct BridgeTriageTests {
             ]
         )
         let bridge = makeBridge(peers: [multiInvariantPeer])
-        let output = TriageRecordingOutput()
-        let result = InteractionBridgeInteractiveTriage.applyChoice(
+        let (result, _) = InteractionBridgeInteractiveTriage.applyChoice(
             .acceptPeer(index: 1),
             bridge: bridge,
             decisions: .empty,
-            output: output,
             now: now
         )
         // Both invariants in the single peer should land in the decisions log.

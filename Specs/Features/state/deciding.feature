@@ -72,11 +72,9 @@ Feature: Deciding on the rules suggested about an app's state
       And it says "Valid: accepted, accepted-as-conformance, rejected, skipped."
       And it changes no file
 
-    # Today there is a warning that the file couldn't be parsed, and then a new file takes its place. It holds only the
-    # new decision, and the rejected one is lost. A merge conflict leaves a file like this one.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/833
-    @wip
     Scenario: A decisions file that can't be read is left as it is, so no decision is lost
+      A merge conflict leaves a file like this one.
+
       Given the Swift file:
         """swift
         struct Playlist: Equatable { var tracks: [String] = [] }
@@ -103,7 +101,9 @@ Feature: Deciding on the rules suggested about an app's state
         }
         """
       When I run "swift-infer accept-interaction --target Demo --identity 458CE3CB615CCD5D --decision accepted"
-      Then it changes no file
+      Then it exits with 1
+      And it says "could not parse interaction-decisions at .swiftinfer/interaction-decisions.json"
+      And it changes no file
 
   Rule: With --interactive, it asks about one rule after another
 

@@ -86,6 +86,24 @@ struct KitEvidenceMergeTests {
         }
     }
 
+    @Test("a file that can't be read isn't replaced by the new results")
+    func unreadableFile() async throws {
+        try await Self.withRoot { root in
+            let url = root.appendingPathComponent(KitEvidenceStore.conventionalRelativePath)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            let conflict = Data("<<<<<<< HEAD\n".utf8)
+            try conflict.write(to: url)
+            #expect(throws: (any Error).self) {
+                try KitEvidenceRecorder.record(
+                    [KitEvidenceRecorderTests.passing("Equatable.symmetry")], for: "Money", packageRoot: root
+                )
+            }
+            #expect(try Data(contentsOf: url) == conflict)
+        }
+    }
+
     /// An Xcode project has no `Package.swift`, and no `.swiftinfer` before its first recording.
     @Test("evidence of a package further up is not copied into a project's own file")
     func evidenceFurtherUp() async throws {
