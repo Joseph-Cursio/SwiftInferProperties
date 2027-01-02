@@ -148,17 +148,14 @@ Feature: Functions that depend on the world outside aren't suggested
         | does what           | code       |
         | counts with `calls` | calls += 1 |
 
-    # Without `throws`, such functions are left out, as shown above. With it, only a few calls are still looked for,
-    # such as `Date()` and `Int.random`. These two are suggested as Strong. An accepted `input-totality` test, which tries
-    # random input to see that nothing crashes, does run such a function.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/841
-    @wip
     Scenario Outline: A function that <does what> is left out when it can throw, too
       Given the Swift file:
         """swift
         import Foundation
 
         public enum Text {
+            nonisolated(unsafe) static var calls = 0
+
             public static func normalize(_ text: String) throws -> String {
                 <code>
                 return text.lowercased()
@@ -172,9 +169,49 @@ Feature: Functions that depend on the world outside aren't suggested
         | idempotence | trimmed(_:) |
 
       Examples:
-        | does what                       | code                                             |
-        | deletes a file                  | try FileManager.default.removeItem(atPath: text) |
-        | reads the clock with `Date.now` | if Date.now > .distantFuture { return text }     |
+        | does what                       | code                                                           |
+        | deletes a file                  | try FileManager.default.removeItem(atPath: text)               |
+        | writes to standard error        | FileHandle.standardError.write(Data(text.utf8))                |
+        | reads a file                    | _ = try String(contentsOf: URL(filePath: text))                |
+        | saves a setting                 | UserDefaults.standard.set(text, forKey: "last")                |
+        | opens a web page                | URLSession.shared.dataTask(with: URL(filePath: text)).resume() |
+        | prints                          | print(text)                                                    |
+        | writes to the log               | NSLog(text)                                                    |
+        | reads the clock with `Date.now` | if Date.now > .distantFuture { return text }                   |
+        | reads the user's calendar       | if Calendar.current.firstWeekday == 1 { return text }          |
+        | counts with `Self.calls`        | Self.calls += 1                                                |
+
+    # The calls of `check` can't be followed, and say nothing about what it does. Leaving such functions out would cost
+    # every `encode(to:)` its round trip, and nearly all code that throws has such a call.
+    Scenario: A function that only passes on an error from code that can't be followed is suggested
+      Given the Swift file:
+        """swift
+        public enum Text {
+            public static func normalize(_ text: String) throws -> String { try Rules.check(text).lowercased() }
+        }
+        """
+      When I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule        | functions     |
+        | idempotence | normalize(_:) |
+
+    # An accepted `input-totality` test tries random input to see that nothing crashes, so it would run such a function.
+    Scenario: Code that reads text and deletes a file isn't tried with random text, though it can throw
+      Given the Swift file:
+        """swift
+        import Foundation
+
+        public func parse(_ text: String) throws -> Int {
+            try FileManager.default.removeItem(atPath: text)
+            return text.count
+        }
+
+        public func parseAge(_ text: String) throws -> Int { try Ages.check(Int(text)!) }
+        """
+      When I run "swift-infer discover --target Demo --include-possible"
+      Then it suggests:
+        | rule           | functions    |
+        | input-totality | parseAge(_:) |
 
   Rule: `--effect-annotations` lists the functions that touch nothing outside, for you to mark as pure
 

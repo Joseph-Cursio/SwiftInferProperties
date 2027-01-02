@@ -28,6 +28,7 @@ struct ImpureSeedDeterminismTests {
         verdict: PurityVerdict,
         line: Int = 4,
         isThrows: Bool = false,
+        onlyPropagatesTry: Bool = false,
         isAsync: Bool = false,
         isClockDeterministic: Bool = false
     ) -> FunctionSummary {
@@ -45,16 +46,17 @@ struct ImpureSeedDeterminismTests {
             isInferredPure: verdict == .pure,
             isClockDeterministic: isClockDeterministic,
             purityVerdict: verdict,
+            refutedOnlyByPropagatedTry: onlyPropagatesTry,
             bodyFingerprint: "FEEDFACE"
         )
     }
 
-    private static func mutator(verdict: PurityVerdict) -> FunctionSummary {
+    private static func mutator(verdict: PurityVerdict, isThrows: Bool = false) -> FunctionSummary {
         FunctionSummary(
             name: "record",
             parameters: [Parameter(label: nil, internalName: "event", typeText: "Event", isInout: false)],
             returnTypeText: nil,
-            isThrows: false,
+            isThrows: isThrows,
             isAsync: false,
             isMutating: true,
             isStatic: false,
@@ -152,8 +154,17 @@ struct ImpureSeedDeterminismTests {
 
     @Test("control: a throwing seed refuted only by its propagated try still earns the law")
     func ignoranceOnlyRefutationEarnsTheLaw() {
-        let laws = Self.synthesize([Self.summary(verdict: .refuted, isThrows: true)], diagnostics: Recorded())
+        let propagates = Self.summary(verdict: .refuted, isThrows: true, onlyPropagatesTry: true)
+        let laws = Self.synthesize([propagates], diagnostics: Recorded())
         #expect(laws.map(\.templateName) == ["determinism"])
+    }
+
+    @Test("a throwing seed refuted by anything but its propagated try is withheld, and the reader is told why")
+    func throwingWitnessRefutedSeedIsWithheld() {
+        let diagnostics = Recorded()
+        let laws = Self.synthesize([Self.summary(verdict: .refuted, isThrows: true)], diagnostics: diagnostics)
+        #expect(laws.isEmpty)
+        #expect(diagnostics.withheldNotes.count == 1)
     }
 
     @Test("control: an async @ClockDeterministic seed, refuted by its signature, keeps its law")
@@ -169,12 +180,15 @@ struct ImpureSeedDeterminismTests {
 
     // MARK: - mutator laws
 
-    @Test("a witness-refuted seeded mutator gets neither mutator law, and the reader is told why")
-    func witnessRefutedMutatorIsWithheld() {
+    @Test(
+        "a witness-refuted seeded mutator gets neither mutator law, and the reader is told why",
+        arguments: [false, true]
+    )
+    func witnessRefutedMutatorIsWithheld(isThrows: Bool) {
         let diagnostics = Recorded()
         let laws = SwiftInferCommand.Discover.synthesizeMutatorLaws(
             for: Self.mutatorManifest,
-            summaries: [Self.mutator(verdict: .refuted)],
+            summaries: [Self.mutator(verdict: .refuted, isThrows: isThrows)],
             covered: [],
             diagnostics: diagnostics
         )

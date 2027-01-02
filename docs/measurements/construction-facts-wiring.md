@@ -382,6 +382,9 @@ command now runs on `LargeStackExecutor`, whose threads have 16 MB stacks.)
   whatever the manifest corpora hold of the same shape — not counted here) carries a witness they
   cannot see.
   Carrying SEI's witness on `FunctionSummary` would retract more rows — another A/B.
+  **Since 2027-01-01 this holds for the join only (#841).** The veto now reads whether a `try` is all
+  that refutes a throwing subject, so a construction witness withholds its rows
+  (`purity-veto-precision.md`, *Throwing functions*).
 - **No Xcode-root fallback.** A scan whose directory has no `Package.swift` ancestor is its own
   universe; an Xcode app's sibling folders are not read (`swiftlint-rule-studio / UI`). An Xcode
   project BESIDE a root manifest takes every nested package (amendment G), and nothing more: the

@@ -72,6 +72,9 @@ only to the seed: skipping it there was the census's 61% defect.
 **Anything else stays out:** a call on a local or a parameter (`scanner.run()`, `generator.run(using:)`), and a call
 on an expression.
 
+> **Since 2027-01-01 (#841)** the veto withholds a throwing subject for any refutation but a `try` it can't follow, so
+> the next paragraph's reason for its clause is narrower than when this was written.
+
 **The veto follows the join.** `TemplateRegistry.isImpureWithWitness` lets a throwing `.refuted` subject through
 unless it calls a refuting free-function name. It gains the same clause for member keys, so a throwing subject the
 join retracted through a member call is withheld just like one retracted through a free name. Without it, J1 and J2
