@@ -1,6 +1,3 @@
-import SwiftInferCore
-import SwiftInferTestLifter
-
 /// The names the scanned declarations give their types, read the way Swift reads them, and what each type
 /// conforms to under its full name.
 ///
@@ -10,10 +7,10 @@ import SwiftInferTestLifter
 /// written in.
 ///
 /// Not read: a type inherited from a superclass, a generic alias, and a clause that spells its own module.
-struct ScannedTypeNames {
+public struct ScannedTypeNames: Sendable {
 
     /// Where a name is written.
-    struct Scope {
+    public struct Scope {
         /// What `Self` means, or `nil` at file scope.
         let owner: String?
         /// The types whose members can be named bare, innermost first.
@@ -25,7 +22,7 @@ struct ScannedTypeNames {
 
         /// - Parameter extended: the type of the enclosing `extension`. `extension A.B` sees the members of
         ///   `A.B` and not those of `A`, unlike a declaration inside `A`.
-        init(owner: String?, extended: String? = nil, shadowed: Set<String> = [], file: String? = nil) {
+        public init(owner: String?, extended: String? = nil, shadowed: Set<String> = [], file: String? = nil) {
             var types: [String] = []
             var path = (owner ?? "").split(separator: ".").map(String.init)
             while !path.isEmpty {
@@ -39,7 +36,7 @@ struct ScannedTypeNames {
             self.file = file
         }
 
-        init(of evidence: Evidence) {
+        public init(of evidence: Evidence) {
             self.init(
                 owner: evidence.qualifiedTypeName, extended: evidence.extendedTypeName,
                 shadowed: Set(evidence.genericParameters.map(\.name)), file: evidence.location.file
@@ -52,7 +49,7 @@ struct ScannedTypeNames {
     /// The files that can see a type, for a type that is private wherever it is declared.
     private var filesSeeing: [String: Set<String>] = [:]
     /// Full names only, so `Theme.Duration` doesn't change what `Duration` means at file scope.
-    private(set) var aliases: [String: String] = [:]
+    public private(set) var aliases: [String: String] = [:]
     private var genericParameters: [String: Set<String>] = [:]
     private var protocols: Set<String> = []
     /// The scanned modules, whose names can stand in front of a type's.
@@ -60,7 +57,7 @@ struct ScannedTypeNames {
     /// What the declaration and the extensions of each type list after the colon.
     private var clauses: [String: Set<String>] = [:]
 
-    init() {
+    public init() {
         // Nothing scanned: every name keeps its spelling.
         modules = []
     }
@@ -68,7 +65,7 @@ struct ScannedTypeNames {
     /// - Parameters:
     ///   - aliases: `ScannedCorpus.qualifiedAliases`.
     ///   - modules: the modules that the declarations are in. `Vendor.Item` is not the scan's own `Item`.
-    init(typeDecls everyDecl: [TypeDecl], aliases: [String: String] = [:], modules: Set<String> = []) {
+    public init(typeDecls everyDecl: [TypeDecl], aliases: [String: String] = [:], modules: Set<String> = []) {
         self.aliases = aliases
         self.modules = modules
         // `Feed.Entry`, declared in an accessor of `Feed`, would stand for a type that doesn't exist.
@@ -98,13 +95,13 @@ struct ScannedTypeNames {
 
     /// Whether the scan read the declaration of `name`. A type that it only saw extended may conform to
     /// anything.
-    func isDeclared(_ name: String) -> Bool {
+    public func isDeclared(_ name: String) -> Bool {
         declared.contains(name)
     }
 
     /// Whether a test file can write `name` in front of a static member. A protocol has none to offer, and the
     /// arguments of a generic type, or of one around it, can't be told from the member.
-    func canStandBeforeMember(_ name: String) -> Bool {
+    public func canStandBeforeMember(_ name: String) -> Bool {
         guard declared.contains(name), !protocols.contains(name) else { return false }
         return sequence(first: name, next: Self.parent).allSatisfy { genericParameters[$0]?.isEmpty != false }
     }
@@ -115,7 +112,7 @@ struct ScannedTypeNames {
         return files.contains(file)
     }
 
-    enum Conformance {
+    public enum Conformance {
         case conforms
         case doesNot
         /// A clause names something the scan did not read, such as a protocol of another module, or there may be
@@ -132,7 +129,7 @@ struct ScannedTypeNames {
     ///   - unrelated: protocols that the scan did not read, known not to lead to `protocols`.
     ///   - unclear: names, as written, whose clauses don't tell everything. A type is as unclear as anything that
     ///     it inherits from.
-    func conformance(
+    public func conformance(
         of name: String, to protocols: Set<String>, unrelated: Set<String>, unclear: Set<String> = []
     ) -> Conformance {
         let unclearNames = Set(unclear.map { canonical($0) })
@@ -156,13 +153,13 @@ struct ScannedTypeNames {
     /// `text` with every type that it names spelled in full, and `Self` as the type it stands for.
     ///
     /// A tuple's label is not a type, and neither is an attribute.
-    func spelled(_ text: String, in scope: Scope) -> String {
+    public func spelled(_ text: String, in scope: Scope) -> String {
         spelled(text, in: scope, depth: 0)
     }
 
     /// `text` with every type named in full, and by its own name where an alias or a module's name is written.
     /// For telling whether two texts mean one type; a test file can do with less.
-    func fullName(of text: String, in scope: Scope) -> String {
+    public func fullName(of text: String, in scope: Scope) -> String {
         var result = ""
         var rest = spelled(text, in: scope)[...]
         while let character = rest.first {
@@ -255,19 +252,5 @@ struct ScannedTypeNames {
             let last = part.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? String(part)
             return last.hasPrefix("Swift.") ? String(last.dropFirst("Swift.".count)) : last
         }
-    }
-}
-
-extension ScannedCallees.Types {
-
-    init(_ names: ScannedTypeNames) {
-        self.init(
-            fullName: { text, function in
-                let scope = function.map { ScannedTypeNames.Scope(of: $0.inferenceEvidence) }
-                return names.fullName(of: text, in: scope ?? ScannedTypeNames.Scope(owner: nil))
-            },
-            isDeclared: { names.isDeclared($0) },
-            inherits: { names.conformance(of: $0, to: [$1], unrelated: []) == .conforms }
-        )
     }
 }

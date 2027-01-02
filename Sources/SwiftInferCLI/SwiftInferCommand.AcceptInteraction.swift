@@ -160,6 +160,9 @@ public extension SwiftInferCommand {
                 startingFrom: directory,
                 explicitPath: request.explicitDecisionsPath
             )
+            let path = request.explicitDecisionsPath
+                ?? InteractionDecisionsLoader.defaultPath(for: decisionsResult.packageRoot ?? directory)
+            try InteractionDecisionsLoader.requireReadable(at: path)
             for warning in decisionsResult.warnings {
                 diagnostics.writeDiagnostic("warning: \(warning)")
             }
@@ -172,11 +175,7 @@ public extension SwiftInferCommand {
                 decision: parsedDecision,
                 timestamp: now
             )
-            let updated = decisionsResult.decisions.upserting(record)
-            let packageRoot = decisionsResult.packageRoot ?? directory
-            let path = request.explicitDecisionsPath
-                ?? InteractionDecisionsLoader.defaultPath(for: packageRoot)
-            try InteractionDecisionsLoader.write(updated, to: path)
+            try InteractionDecisionsLoader.record([record], at: path)
             output.write(
                 "Recorded \(parsedDecision.rawValue) for \(matched.family.rawValue) invariant "
                     + "0x\(matched.identity.normalized) on \(matched.reducerQualifiedName)."

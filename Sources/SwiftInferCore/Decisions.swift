@@ -38,6 +38,9 @@ public enum Decision: String, Sendable, Equatable, Codable, CaseIterable {
     case acceptedAsConformance
     case rejected
     case skipped
+
+    /// Whether it answers the question for good. A skip only means "not now".
+    public var isSettled: Bool { self != .skipped }
 }
 
 /// Per-signal weight snapshot recorded at decision time. PRD §17.1
@@ -147,9 +150,47 @@ public struct Decisions: Sendable, Equatable, Codable {
     public let schemaVersion: Int
     public let records: [DecisionRecord]
 
-    public init(schemaVersion: Int = Self.currentSchemaVersion, records: [DecisionRecord] = []) {
+    /// Records of the file that this version can't read. They are written back as they are.
+    public let unreadRecords: [UnreadRecord]
+
+    public init(
+        schemaVersion: Int = Self.currentSchemaVersion,
+        records: [DecisionRecord] = [],
+        unreadRecords: [UnreadRecord] = []
+    ) {
         self.schemaVersion = schemaVersion
         self.records = records
+        self.unreadRecords = unreadRecords
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case records
+    }
+
+    /// Reads the records one by one, so that one this version doesn't know leaves the others standing.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let found = try UnreadRecord.split(
+            container.decode([UnreadRecord.Element<DecisionRecord>].self, forKey: .records)
+        )
+        try self.init(
+            schemaVersion: container.decode(Int.self, forKey: .schemaVersion),
+            records: found.records,
+            unreadRecords: found.unread
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        var list = container.nestedUnkeyedContainer(forKey: .records)
+        for record in records {
+            try list.encode(record)
+        }
+        for record in unreadRecords {
+            try list.encode(record)
+        }
     }
 
     /// The empty value — schema version present, no records yet.
@@ -158,9 +199,15 @@ public struct Decisions: Sendable, Equatable, Codable {
 
     /// Look up a decision by suggestion-identity hash. Used by the
     /// `--interactive` flow ("has this been triaged?") and `drift`
-    /// ("does this new suggestion already have a decision?").
+    /// ("does this new suggestion already have a decision?"). A file can hold two, as after a merge that
+    /// kept both sides: the newest counts, and of two of the same time the later one in the file.
     public func record(for identityHash: String) -> DecisionRecord? {
-        records.first { $0.identityHash == identityHash }
+        records.reversed().filter { $0.identityHash == identityHash }.max { $0.timestamp < $1.timestamp }
+    }
+
+    /// Whether `suggestion` was accepted or rejected, rather than skipped or never asked about.
+    public func isSettled(_ suggestion: Suggestion) -> Bool {
+        record(for: suggestion.identity.normalized)?.decision.isSettled == true
     }
 
     /// Append-or-overwrite by identity (open decision #7). Returns a
@@ -171,7 +218,11 @@ public struct Decisions: Sendable, Equatable, Codable {
     /// records in place.
     public func upserting(_ record: DecisionRecord) -> Self {
         let withoutPrior = records.filter { $0.identityHash != record.identityHash }
-        return Self(schemaVersion: schemaVersion, records: withoutPrior + [record])
+        return Self(
+            schemaVersion: schemaVersion,
+            records: withoutPrior + [record],
+            unreadRecords: unreadRecords.filter { $0.identityHash != record.identityHash }
+        )
     }
 
     /// Fold another `Decisions` into this one (V1.4.1). Used by
@@ -191,7 +242,8 @@ public struct Decisions: Sendable, Equatable, Codable {
                 secondary: other.records,
                 identity: \.identityHash,
                 timestamp: \.timestamp
-            )
+            ),
+            unreadRecords: UnreadRecord.merged(unreadRecords, other.unreadRecords)
         )
     }
 }

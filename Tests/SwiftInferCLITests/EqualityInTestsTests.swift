@@ -1,5 +1,6 @@
 import Foundation
 @testable import SwiftInferCLI
+import SwiftInferCore
 import Testing
 
 @Suite("The `==` that an accepted test can use is looked for where the test is written")

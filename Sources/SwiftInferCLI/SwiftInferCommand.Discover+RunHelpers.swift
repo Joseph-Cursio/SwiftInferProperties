@@ -41,28 +41,40 @@ extension SwiftInferCommand.Discover {
         output.write("Wrote baseline to \(path.path) (\(suggestions.count) entries).")
     }
 
+    /// The decisions that the plain list is made without. A file that can't be read gives a warning and
+    /// hides nothing.
+    static func loadDecisions(for packageRoot: URL, diagnostics: any DiagnosticOutput) -> Decisions {
+        let loaded = DecisionsLoader.load(startingFrom: packageRoot)
+        for warning in loaded.warnings {
+            diagnostics.writeDiagnostic("warning: \(warning)")
+        }
+        return loaded.decisions
+    }
+
     /// Drive the M6.4 `--interactive` triage session: load the
     /// existing decisions, walk surviving suggestions through the
-    /// `[A/s/n/?]` prompt loop, persist the updated decisions
-    /// (unless `--dry-run`).
+    /// `[A/s/n/?]` prompt loop, persist each decision as it is made
+    /// (unless `--dry-run`). A decisions file that can't be read stops it before the first
+    /// question, as the answers would take the place of everything in it.
     static func runInteractive(
         suggestions: [Suggestion],
         packageRoot: URL,
         context: InteractiveTriage.Context
     ) throws {
         let decisionsResult = DecisionsLoader.load(startingFrom: packageRoot)
+        let path = DecisionsLoader.defaultPath(for: decisionsResult.packageRoot ?? packageRoot)
+        if !context.dryRun {
+            try DecisionsLoader.requireReadable(at: path)
+        }
         for warning in decisionsResult.warnings {
             context.diagnostics.writeDiagnostic("warning: \(warning)")
         }
-        let outcome = try InteractiveTriage.run(
+        _ = try InteractiveTriage.run(
             suggestions: suggestions,
             existingDecisions: decisionsResult.decisions,
             context: context
-        )
-        if !context.dryRun, outcome.updatedDecisions != decisionsResult.decisions {
-            let path = decisionsResult.packageRoot.map(DecisionsLoader.defaultPath(for:))
-                ?? DecisionsLoader.defaultPath(for: packageRoot)
-            try DecisionsLoader.write(outcome.updatedDecisions, to: path)
+        ) { record in
+            try DecisionsLoader.record([record], at: path)
         }
     }
 

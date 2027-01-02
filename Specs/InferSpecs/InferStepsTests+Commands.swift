@@ -366,9 +366,7 @@ extension InferStepsTests {
                       | rule | decision |
                       | idempotence | rejected |
                     When I run "swift-infer discover --target Demo"
-                    Then it suggests:
-                      | rule | functions |
-                      | idempotence | normalize(_:) |
+                    Then it suggests nothing
                     And it changes no file
                     And running it again prints the same
                     When I run "swift-infer discover --target Nowhere"

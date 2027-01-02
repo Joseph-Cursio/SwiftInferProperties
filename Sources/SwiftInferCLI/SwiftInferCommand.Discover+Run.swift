@@ -156,6 +156,7 @@ extension SwiftInferCommand.Discover {
                 pipeline: pipeline,
                 evidence: evidence,
                 seedManifest: seedManifest,
+                decisions: loadDecisions(for: pipeline.packageRoot ?? directory, diagnostics: diagnostics),
                 statsOnly: statsOnly,
                 effectAnnotations: effectAnnotations
             ),
@@ -174,6 +175,8 @@ extension SwiftInferCommand.Discover {
         let pipeline: PipelineResult
         let evidence: DiscoverEvidenceInputs
         let seedManifest: SeedManifest?
+        /// What was decided with `--interactive`: the list leaves out what was accepted or rejected.
+        let decisions: Decisions
         let statsOnly: Bool
         let effectAnnotations: Bool
     }
@@ -190,6 +193,8 @@ extension SwiftInferCommand.Discover {
         output: any DiscoverOutput
     ) {
         let pipeline = context.pipeline
+        // Hidden here, and not in the pipeline, because drift, the index and the baseline need them all.
+        let undecided = visible.filter { !context.decisions.isSettled($0) }
         // Only the evidence that is actually about the code being rendered. The RAW map here
         // was a real defect: `render` derives the displayed tier via
         // `promoted(byVerifyOutcome:)`, so a row whose `+50` the staleness gate had correctly
@@ -198,17 +203,18 @@ extension SwiftInferCommand.Discover {
         // gate shipped. Scoring and rendering must not be able to disagree, so both go
         // through `VerifyEvidenceScoring`.
         let applicableEvidence = VerifyEvidenceScoring.applicable(
-            to: visible,
+            to: undecided,
             evidenceByIdentity: context.evidence.verifyByIdentity,
             currentFingerprintByIdentity: fingerprintsByIdentity(
-                for: visible, summaries: pipeline.summaries
+                for: undecided, summaries: pipeline.summaries
             )
         )
         renderAndWrite(
-            visible: visible,
+            visible: undecided,
             statsOnly: context.statsOnly,
             evidenceByIdentity: applicableEvidence,
             output: output,
+            decidedCount: visible.count - undecided.count,
             effectAnnotations: context.effectAnnotations
                 ? EffectAnnotationAdvice.adviceList(from: pipeline.summaries) : [],
             docstringAdvice: docstringAdviceIfEnabled(

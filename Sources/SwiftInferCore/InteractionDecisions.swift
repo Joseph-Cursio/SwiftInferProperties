@@ -100,12 +100,47 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
     public let schemaVersion: Int
     public let records: [InteractionDecisionRecord]
 
+    /// Records of the file that this version can't read. They are written back as they are.
+    public let unreadRecords: [UnreadRecord]
+
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
-        records: [InteractionDecisionRecord] = []
+        records: [InteractionDecisionRecord] = [],
+        unreadRecords: [UnreadRecord] = []
     ) {
         self.schemaVersion = schemaVersion
         self.records = records
+        self.unreadRecords = unreadRecords
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case records
+    }
+
+    /// Reads the records one by one, so that one this version doesn't know leaves the others standing.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let found = try UnreadRecord.split(
+            container.decode([UnreadRecord.Element<InteractionDecisionRecord>].self, forKey: .records)
+        )
+        try self.init(
+            schemaVersion: container.decode(Int.self, forKey: .schemaVersion),
+            records: found.records,
+            unreadRecords: found.unread
+        )
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        var list = container.nestedUnkeyedContainer(forKey: .records)
+        for record in records {
+            try list.encode(record)
+        }
+        for record in unreadRecords {
+            try list.encode(record)
+        }
     }
 
     /// The empty value. `InteractionDecisionsLoader.load` returns
@@ -115,9 +150,9 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
     /// Look up a decision by suggestion-identity hash. Used by the
     /// drift detector ("does this suggestion already have a
     /// recorded decision?") and the accept-check rerun ("which
-    /// records are `accepted` / `acceptedAsConformance`?").
+    /// records are `accepted` / `acceptedAsConformance`?"). Of two, the newest counts, as in `Decisions`.
     public func record(for identityHash: String) -> InteractionDecisionRecord? {
-        records.first { $0.identityHash == identityHash }
+        records.reversed().filter { $0.identityHash == identityHash }.max { $0.timestamp < $1.timestamp }
     }
 
     /// Append-or-overwrite by identity. Mirrors v1's upserting
@@ -128,7 +163,8 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
         let withoutPrior = records.filter { $0.identityHash != record.identityHash }
         return Self(
             schemaVersion: schemaVersion,
-            records: withoutPrior + [record]
+            records: withoutPrior + [record],
+            unreadRecords: unreadRecords.filter { $0.identityHash != record.identityHash }
         )
     }
 
@@ -148,7 +184,8 @@ public struct InteractionDecisions: Sendable, Equatable, Codable {
                 secondary: other.records,
                 identity: \.identityHash,
                 timestamp: \.timestamp
-            )
+            ),
+            unreadRecords: UnreadRecord.merged(unreadRecords, other.unreadRecords)
         )
     }
 }

@@ -10,7 +10,7 @@ import SwiftInferCore
 /// - `A` — accept Option A. For `idempotence` / `round-trip` /
 ///   `monotonicity` / `invariant-preservation` suggestions, emit a
 ///   peer `@Test func` via `LiftedTestEmitter` (M6.3 + M7.3) and
-///   write it to `Tests/Generated/SwiftInfer/<TemplateName>/<Suite>.swift`, the file named for
+///   write it to `<generatedRoot>/SwiftInfer/<TemplateName>/<Suite>.swift`, the file named for
 ///   the suite it declares (`stubFileName(for:)`).
 ///   In every case the suggestion's identity-derived seed (M4.3,
 ///   widened to 256 bits in M5.2.a) is used so re-running the
@@ -20,18 +20,17 @@ import SwiftInferCore
 ///   for the suggestion's type AND the suggestion contributed signals
 ///   to it (its identity is in `proposal.relatedIdentities`). Emits a
 ///   conformance extension via `LiftedConformanceEmitter` (M7.4) and
-///   writes to `Tests/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`.
+///   writes to `<generatedRoot>/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift`.
 ///   Per the M7 plan's per-type aggregation rule, once the user picks
 ///   `B` for type `T`, subsequent suggestions on `T` collapse back to
 ///   `[A/s/n/?]` — the conformance is written, the type is "decided."
-/// - `s` — skip. Record `Decision.skipped`. `drift` (M6.5) will not
+/// - `s` — skip. Record `Decision.skipped`. The next run asks again. `drift` (M6.5) will not
 ///   warn on skipped suggestions.
 /// - `n` — reject. Record `Decision.rejected`. Future runs hide the
 ///   suggestion entirely.
 /// - `?` — help. Show the legend, re-prompt without advancing.
 ///
-/// Suggestions whose identity already has a recorded decision are
-/// skipped silently. Per the M6 plan, M5.5's `--dry-run` flag flips
+/// Suggestions already accepted or rejected are left out silently. Per the M6 plan, M5.5's `--dry-run` flag flips
 /// meaningful here: when set, `A` shows the would-be file path on
 /// stdout but skips both the file write and the decisions update.
 public enum InteractiveTriage {
@@ -61,14 +60,20 @@ public enum InteractiveTriage {
         var conformanceWrittenForTypes: Set<String>
     }
 
-    /// Prompts for each suggestion with no decision yet; returns the updated decisions and files written.
+    /// Prompts for each suggestion with no decision yet, or only skipped. Returns the updated decisions and
+    /// the files written.
+    ///
+    /// `save` gets each record as soon as its question is answered, so that stopping part way, or an
+    /// error at a later one, doesn't lose it. It isn't called in a dry run.
     public static func run(
         suggestions: [Suggestion],
         existingDecisions: Decisions,
-        context: Context
+        context: Context,
+        save: (DecisionRecord) throws -> Void = { _ in /* the caller only wants the result */ }
     ) throws -> Result {
+        let unread = existingDecisions.unreadIdentities
         let pending = suggestions.filter { suggestion in
-            existingDecisions.record(for: suggestion.identity.normalized) == nil
+            !existingDecisions.isSettled(suggestion) && !unread.contains(suggestion.identity.normalized)
         }
         if pending.isEmpty {
             context.output.write("No new suggestions to triage.")
@@ -85,13 +90,17 @@ public enum InteractiveTriage {
             conformanceWrittenForTypes: []
         )
         for (index, suggestion) in pending.enumerated() {
-            try processOne(
+            let record = try processOne(
                 suggestion: suggestion,
                 position: index + 1,
                 total: pending.count,
                 state: &state,
                 context: context
             )
+            if !context.dryRun {
+                state.decisions = state.decisions.upserting(record)
+                try save(record)
+            }
         }
         return Result(updatedDecisions: state.decisions, writtenFiles: state.writtenFiles)
     }
@@ -102,7 +111,7 @@ public enum InteractiveTriage {
         total: Int,
         state: inout State,
         context: Context
-    ) throws {
+    ) throws -> DecisionRecord {
         context.output.write(SuggestionRenderer.render(suggestion))
         let activeProposals = activeRefactorBridgeProposals(
             for: suggestion,
@@ -112,14 +121,13 @@ public enum InteractiveTriage {
         context.output.write(promptLine(
             position: position,
             total: total,
-            primaryAvailable: !activeProposals.isEmpty,
-            secondaryAvailable: activeProposals.count >= 2
+            protocols: activeProposals.map(\.protocolName)
         ))
         let choice = readChoice(
             prompt: context.prompt,
             output: context.output,
-            primaryAvailable: !activeProposals.isEmpty,
-            secondaryAvailable: activeProposals.count >= 2
+            generatedFolder: displayPath(context.generatedRoot.path, packageRoot: context.outputDirectory),
+            protocols: activeProposals.map(\.protocolName)
         )
         let decision = try resolveChoice(
             choice: choice,
@@ -128,15 +136,13 @@ public enum InteractiveTriage {
             state: &state,
             context: context
         )
-        if !context.dryRun {
-            state.decisions = state.decisions.upserting(makeRecord(
-                for: suggestion,
-                decision: decision,
-                timestamp: context.clock(),
-                verifyOutcome: context
-                    .verifyEvidenceByIdentity[suggestion.identity.normalized]?.outcome
-            ))
-        }
+        return makeRecord(
+            for: suggestion,
+            decision: decision,
+            timestamp: context.clock(),
+            verifyOutcome: context
+                .verifyEvidenceByIdentity[suggestion.identity.normalized]?.outcome
+        )
     }
 
     /// Convert a parsed `Choice` into a `Decision`, side-effecting on

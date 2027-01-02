@@ -87,7 +87,7 @@ Scan a target for inferred property candidates. Read-only by default; `--interac
 
 **Precedence** (most → least specific): CLI flag > `config.toml` > built-in default.
 
-**Output.** `discover` writes to stdout (the rendered suggestion stream) and stderr (warnings: vocabulary load failures, config parse warnings, missing test directory, etc.). Stdout is byte-stable as a function of (target sources, vocabulary, config) per PRD §16 #6.
+**Output.** `discover` writes to stdout (the rendered suggestion stream) and stderr (warnings: vocabulary load failures, config parse warnings, missing test directory, etc.). A suggestion accepted or rejected in `.swiftinfer/decisions.json` is left out, and a line says how many are; `--update-baseline` still records them all. Stdout is byte-stable as a function of (target sources, vocabulary, config, decisions) per PRD §16 #6.
 
 ### `drift`
 
@@ -330,7 +330,7 @@ Compile and run a candidate property test (PRD §20.2 follow-up). Opt-in; nothin
 | `--template <template>` | Optional template-name filter for --all-from-index. Entries whose `templateName` doesn't match are skipped silently. Examples: round-trip, idempotence, commutativity, associativity, idempotence-lifted, dual-style-consistency, monotonicity. |
 | `--target <target>` | SwiftPM target containing the suggestion's source. The verifier path-depends on that package and @testable-imports the module, which is what lets a law reach carriers and functions you defined. When omitted, it is derived from the entry's own source path (Sources/<target>/…). Pass it explicitly for a layout that derivation declines — a module inside a nested package, or sources outside Sources/. It also picks the row when more than one target states the law. |
 | `--budget <budget>` | Trial budget for the property check. `standard` (N=1000) is the default since 2026-08-22. `small` (N=100) was, and was measured to miss real defects: it let a false law pass (`removingLastComponent` idempotence, which fails at 250) and let a planted defect through (a NUL-guard mutant, killed at 500). Raising it is close to free — a stub costs ~3.56s to BUILD and ~0.022s to run 100 trials, so N=1000 adds ~5ms, about 0.14% of the per-row cost. `small` remains available for a deliberately cheap sweep. Unknown values warn and fall back to `standard`. (default: standard) |
-| `--index-path <index-path>` | Path to a specific index file. When omitted, swift-infer walks up to find Package.swift and reads `<package-root>/.swiftinfer/index.json` — reindexing it on demand from a whole-`Sources/` discover pass if it's missing or stale (V1.42.C.5). An explicit `--index-path` is used as-is and never auto-rebuilt. |
+| `--index-path <index-path>` | Path to a specific index file. When omitted, swift-infer walks up to find Package.swift and reads `<package-root>/.swiftinfer/index.json` — reindexing it on demand from a whole-`Sources/` discover pass if it's missing or stale (V1.42.C.5). An index that can't be read stops the run and is left as it is: delete it to have it built anew, which loses when each suggestion was first seen. An explicit `--index-path` is used as-is and never auto-rebuilt. |
 | `--corpus-module <corpus-module>` | For `--all-from-index` over a CURATED corpus: the corpus's module name — the verifier path-depends on the working-dir package + imports it so the corpus's own types resolve as carriers. Omit for library-carrier surveys (e.g. cycle27-surface). |
 | `--emit-regression/--no-emit-regression` | Auto-generate a focused regression test from the minimal counterexample when verify finds one. Written to Tests/Generated/SwiftInfer/<template>/. Default: on for --suggestion, off for --all-from-index. |
 | `--replay-only` | Re-check every recorded counterexample in .swiftinfer/verify-corpus.json (regression gate). Exits non-zero if any still fail. |
@@ -790,15 +790,13 @@ When discover detects multiple template suggestions on the same type that togeth
 | `associativity` + `commutativity` + `idempotence` (± `identity-element`) | `Semilattice` | `combine`, `identity` |
 | Semilattice + set-named op (`union`, `intersect`, `subtract`) | `SetAlgebra` (secondary) | set ops |
 | Per-op: associativity + identity (additive AND multiplicative) | `Numeric` / `Ring` (secondary) | additive + multiplicative ops |
-| Standard equality patterns | `Equatable` | `==` |
-| Standard ordering patterns | `Comparable` | `<` |
 
 **Writeout path:** `Tests/Generated/SwiftInferRefactors/<TypeName>/<ProtocolName>.swift` (PRD §16 #1).
 
 **Primary vs. secondary arm.** The interactive prompt renders position 0 in the proposal list as `B` and position 1+ as `B'` (alias `c`). Order:
 
 - Single proposal → `[A/B/s/n/?]`
-- Two proposals (peer / incomparable arms, e.g. `Equatable` + `SetAlgebra`) → `[A/B/B'/s/n/?]`
+- Two proposals (peer / incomparable arms, e.g. `CommutativeMonoid` + `Group`) → `[A/B/B'/s/n/?]`
 - More than two → only the first two are exposed as arms; the rest re-surface on subsequent runs after one is accepted.
 
 **One-conformance-per-type-per-run.** Once a `B` (or `B'`) is accepted for a type during a single `--interactive` walk, subsequent suggestions on that type collapse back to `[A/s/n/?]`. RefactorBridge intentionally does not let a single run write conflicting conformances (e.g. `B` Semigroup and `B'` Monoid on the same type).
@@ -853,7 +851,7 @@ Path: `<package-root>/.swiftinfer/decisions.json`. Committed; hand-editable.
 **Schema migration:**
 
 - v1 → v2: `Decision.acceptedAsConformance` added in M7.5. v1 readers fail on v2 records with the new value.
-- Beyond v2: loader warns on `schemaVersion > 2` but still reads recognized records with default-fallback for unknown fields.
+- Beyond v2: loader warns on `schemaVersion > 2` but still reads recognized records with default-fallback for unknown fields. A record it can't read is named in a warning, and written back as it was.
 
 ### `baseline.json`
 
@@ -1017,7 +1015,7 @@ declaring type (if any), the function and the template in UpperCamelCase, then `
     │   ├── Semigroup.swift
     │   └── Monoid.swift
     └── BitSet/
-        ├── Equatable.swift
+        ├── Semilattice.swift
         └── SetAlgebra.swift
 ```
 
@@ -1038,7 +1036,7 @@ declaring type (if any), the function and the template in UpperCamelCase, then `
 **Header comments.** Every emitted file has a leading comment block that names the template, the suggestion's identity, and (for advisory shapes) the inferred provenance:
 
 ```swift
-// Auto-generated by swift-infer discover — do not edit by hand.
+// Written by `swift-infer discover --interactive`; yours to edit.
 // Template: round-trip
 // Identity: AB12CD34EF567890
 // Inferred domain: corpus uses encode(_:) output as decode(_:) input across 7 sites.

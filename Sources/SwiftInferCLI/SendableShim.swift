@@ -173,7 +173,9 @@ extension InteractiveTriage {
         }
         guard !shimmable.isEmpty else { return }
         let url = SendableShim.fileURL(generatedRoot: context.generatedRoot)
-        let existing = try? String(contentsOf: url, encoding: .utf8)
+        // One that is there and can't be read is not replaced: the types in it would lose their conformances.
+        let existing = FileManager.default.fileExists(atPath: url.path)
+            ? try String(contentsOf: url, encoding: .utf8) : nil
         // Each type's DECLARING module, as the stubs resolve theirs, then the run's module.
         let modules = Set(shimmable.compactMap { name in
             context.sourceFileByTypeName[name].flatMap(context.sourceModules.module(forSourceFile:))

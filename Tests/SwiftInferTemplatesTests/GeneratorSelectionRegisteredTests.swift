@@ -76,8 +76,7 @@ struct GeneratorSelectionRegisteredTests {
 
     // MARK: - Helpers
 
-    /// A non-empty corpus so the `shapesByName.isEmpty` early return doesn't
-    /// fire, while the carrier under test is NOT a corpus type.
+    /// A corpus with a type of its own, while the carrier under test is NOT a corpus type.
     private func dummyCorpus() -> [String: TypeShape] {
         [
             "Widget": TypeShape(

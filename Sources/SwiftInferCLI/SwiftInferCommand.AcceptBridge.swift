@@ -224,12 +224,14 @@ public extension SwiftInferCommand {
                 startingFrom: directory,
                 explicitPath: request.explicitDecisionsPath
             )
+            let path = request.explicitDecisionsPath
+                ?? InteractionDecisionsLoader.defaultPath(for: decisionsResult.packageRoot ?? directory)
+            try InteractionDecisionsLoader.requireReadable(at: path)
             for warning in decisionsResult.warnings {
                 diagnostics.writeDiagnostic("warning: \(warning)")
             }
-            var updated = decisionsResult.decisions
-            for invariant in invariantsToRecord {
-                updated = updated.upserting(InteractionDecisionRecord(
+            let records = invariantsToRecord.map { invariant in
+                InteractionDecisionRecord(
                     identityHash: invariant.identity.normalized,
                     family: invariant.family,
                     scoreAtDecision: invariant.score,
@@ -237,12 +239,9 @@ public extension SwiftInferCommand {
                     reducerQualifiedName: invariant.reducerQualifiedName,
                     decision: parsedDecision,
                     timestamp: now
-                ))
+                )
             }
-            let packageRoot = decisionsResult.packageRoot ?? directory
-            let path = request.explicitDecisionsPath
-                ?? InteractionDecisionsLoader.defaultPath(for: packageRoot)
-            try InteractionDecisionsLoader.write(updated, to: path)
+            try InteractionDecisionsLoader.record(records, at: path)
             output.write(renderSummary(
                 decision: parsedDecision,
                 bridge: matched,

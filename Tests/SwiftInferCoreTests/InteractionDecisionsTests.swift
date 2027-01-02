@@ -49,6 +49,15 @@ struct InteractionDecisionsTests {
         #expect(decisions.record(for: "00000000DEADBEEF") == nil)
     }
 
+    @Test("record(for:) takes the newest of two, and the later one in the file of two of the same time")
+    func recordLookupOfTwo() {
+        let (old, new) = (record(decision: .skipped), record(decision: .rejected, timestamp: later))
+        #expect(InteractionDecisions(records: [old, new]).record(for: old.identityHash) == new)
+        #expect(InteractionDecisions(records: [new, old]).record(for: old.identityHash) == new)
+        let sameTime = record(decision: .accepted, timestamp: later)
+        #expect(InteractionDecisions(records: [new, sameTime]).record(for: old.identityHash) == sameTime)
+    }
+
     // MARK: - Upsert semantics
 
     @Test("upserting a record with a known identity replaces the prior one")

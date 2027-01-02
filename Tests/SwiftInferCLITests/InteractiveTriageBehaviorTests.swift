@@ -6,7 +6,7 @@ import Testing
 // MARK: - Shared helpers
 
 func makeTriageContext(
-    prompt: TriageRecordingPromptInput,
+    prompt: any PromptInput,
     output: TriageRecordingOutput = TriageRecordingOutput(),
     diagnostics: TriageRecordingDiagnosticOutput = TriageRecordingDiagnosticOutput(),
     outputDirectory: URL = FileManager.default.temporaryDirectory,

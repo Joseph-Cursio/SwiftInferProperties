@@ -68,6 +68,144 @@ struct TemplateRegistryCrossValidationTests {
 @Suite("TemplateRegistry — GeneratorSelection (M4.2)")
 struct TemplateRegistryGeneratorTests {
 
+    @Test("a method that takes nothing gets a generator of the type it is on")
+    func methodThatTakesNothing() {
+        let corpus = FunctionScanner.scanCorpus(source: """
+        struct Path: Equatable {
+            var text: String
+            func normalized() -> Path { Path(text: text.lowercased()) }
+            func encoded() -> [UInt8] { Array(text.utf8) }
+            static func decoded(_ bytes: [UInt8]) -> Path { Path(text: String(decoding: bytes, as: UTF8.self)) }
+        }
+        """, file: "Path.swift")
+        let suggestions = TemplateRegistry.discover(in: corpus.summaries, typeDecls: corpus.typeDecls)
+        let sources = suggestions.reduce(into: [String: GeneratorMetadata.Source]()) {
+            $0[$1.templateName] = $1.generator.source
+        }
+        #expect(sources["idempotence"] == .derivedMemberwise)
+        #expect(sources["round-trip"] == .derivedMemberwise)
+    }
+
+    /// The generator source of each idempotence suggestion, by the function's name.
+    private func idempotenceSources(_ source: String) -> [String: GeneratorMetadata.Source] {
+        let corpus = FunctionScanner.scanCorpus(source: source, file: "Library.swift")
+        let suggestions = TemplateRegistry.discover(
+            in: corpus.summaries, typeDecls: corpus.typeDecls,
+            typeAliases: corpus.typeAliases, qualifiedAliases: corpus.qualifiedAliases
+        )
+        return suggestions.filter { $0.templateName == "idempotence" }
+            .reduce(into: [:]) { $0[$1.evidence[0].displayName] = $1.generator.source }
+    }
+
+    @Test("a nested type is found by its last name, or as Self, as the accepted test finds it")
+    func nestedType() {
+        let sources = idempotenceSources("""
+        struct Library {
+            struct Title: Equatable {
+                var text: String
+                func normalized() -> Title { Title(text: text.lowercased()) }
+                static func normalize(_ title: Title) -> Title { title }
+                static func canonicalize(_ title: Self) -> Self { title }
+            }
+            static func sanitize(_ titles: [Title]) -> [Title] { titles }
+        }
+        """)
+        #expect(sources == [
+            "normalized()": .derivedMemberwise, "normalize(_:)": .derivedMemberwise,
+            "canonicalize(_:)": .derivedMemberwise, "sanitize(_:)": .derivedComposite,
+        ])
+    }
+
+    @Test("another type with the same last name doesn't lend a nested type its generator")
+    func sameLastName() {
+        let sources = idempotenceSources("""
+        struct Title: Codable, Equatable { var text: String }
+        struct Library {
+            final class Title: Equatable {
+                private let token: AnyObject
+                private init(token: AnyObject) { self.token = token }
+                static func == (lhs: Title, rhs: Title) -> Bool { lhs.token === rhs.token }
+                func normalized() -> Title { self }
+                static func normalize(_ title: Title) -> Title { title }
+            }
+        }
+        """)
+        #expect(sources == ["normalized()": .todo, "normalize(_:)": .notYetComputed])
+    }
+
+    @Test("an extension of a nested type doesn't see the types beside it, as in Swift and the accepted test")
+    func extensionOfNestedType() {
+        let opaque = """
+        final class Item: Equatable {
+            private let token: AnyObject
+            private init(token: AnyObject) { self.token = token }
+            static func == (lhs: Item, rhs: Item) -> Bool { lhs.token === rhs.token }
+        }
+        """
+        let plain = "struct Item: Equatable { var number: Int }"
+        func source(_ outer: String, _ nested: String) -> GeneratorMetadata.Source? {
+            idempotenceSources("""
+            \(outer)
+            enum Shop { \(nested); struct Page {} }
+            extension Shop.Page { static func normalize(_ item: Item) -> Item { item } }
+            """)["normalize(_:)"]
+        }
+        #expect(source(opaque, plain) == .todo)
+        #expect(source(plain, opaque) == .derivedMemberwise)
+    }
+
+    @Test("a type is found however the signature spells it", arguments: [
+        ("[Self]", .derivedComposite), ("Self?", .derivedComposite), ("Shelf.Book", .derivedMemberwise),
+        ("Name", .derivedComposite), ("Volume", .derivedMemberwise), ("Shelf.Label", .derivedMemberwise),
+    ] as [(String, GeneratorMetadata.Source)])
+    func spellings(spelling: String, expected: GeneratorMetadata.Source) {
+        let sources = idempotenceSources("""
+        typealias Name = String
+        typealias Volume = Library.Shelf.Book
+        struct Library: Equatable {
+            typealias Code = Int
+            struct Shelf {
+                struct Book: Equatable { var title: String }
+                struct Label: Equatable { var code: Code }
+            }
+            var number: Int
+            static func normalize(_ value: \(spelling)) -> \(spelling) { value }
+        }
+        """)
+        #expect(sources == ["normalize(_:)": expected])
+    }
+
+    /// The source decides what the accepted test has, so each keeps the one it had.
+    @Test("only a function that takes a nested Codable type gets the JSON scaffold when nothing derives")
+    func nestedCodableType() {
+        let sources = idempotenceSources("""
+        struct Library {
+            final class Title: Codable, Equatable {
+                private let token: Token
+                private init(token: Token) { self.token = token }
+                static func == (lhs: Title, rhs: Title) -> Bool { true }
+                func normalized() -> Title { self }
+                static func normalize(_ title: Title) -> Title { title }
+                static func canonicalize(_ title: Self) -> Self { title }
+            }
+        }
+        """)
+        #expect(sources == [
+            "normalized()": .todo, "normalize(_:)": .derivedCodableRoundTrip, "canonicalize(_:)": .todo,
+        ])
+    }
+
+    @Test("a type declared elsewhere and Codable here gets the JSON scaffold, also where a method takes nothing")
+    func codableTypeDeclaredElsewhere() {
+        let sources = idempotenceSources("""
+        extension Title: Codable {
+            func normalized() -> Title { self }
+            static func normalize(_ title: Title) -> Title { title }
+        }
+        """)
+        #expect(sources == ["normalized()": .derivedCodableRoundTrip, "normalize(_:)": .derivedCodableRoundTrip])
+    }
+
     @Test("GeneratorSelection populates derivedMemberwise from corpus TypeShapes")
     func generatorSelectionPopulatesDerivedMemberwise() throws {
         // End-to-end: discover sees a Money struct with stdlib members

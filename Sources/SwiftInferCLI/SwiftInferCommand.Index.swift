@@ -208,7 +208,7 @@ public extension SwiftInferCommand {
             let indexPath = inputs.seedManifestPath == nil
                 ? IndexStore.defaultPath(for: packageRoot)
                 : IndexStore.seedFocusedPath(for: packageRoot)
-            let indexLoad = IndexStore.load(from: indexPath, nowTimestamp: now)
+            let indexLoad = try loadIndex(from: indexPath, now: now, toReplace: !inputs.dryRun)
             let decisionsLoad = DecisionsLoader.load(startingFrom: inputs.scanDirectory)
             replayWarnings(indexLoad.warnings + decisionsLoad.warnings, to: diagnostics)
             let context = SurfaceContext(
@@ -245,6 +245,18 @@ public extension SwiftInferCommand {
             return IndexPass(index: merged.index, summary: summary, found: algebraic.freshEntries)
         }
 
+        /// The index to add to. One that can't be read stops a run that would replace it: it also holds the
+        /// rows of other targets, and when each rule was first seen.
+        private static func loadIndex(
+            from path: URL, now: String, toReplace: Bool
+        ) throws -> IndexStore.LoadResult {
+            let loaded = IndexStore.load(from: path, nowTimestamp: now)
+            if toReplace, loaded.isUnreadable {
+                throw UnreadableFileError(problem: loaded.warnings.joined(separator: "\n"))
+            }
+            return loaded
+        }
+
         // MARK: - V1.43 cleanup helpers — split out of `run()` to
         // keep the body within SwiftLint's function_body_length cap.
 
@@ -260,10 +272,9 @@ public extension SwiftInferCommand {
             }
         }
 
+        /// Of two records for one suggestion, as after a merge that kept both sides, the newest counts.
         private static func decisionsByHash(from decisions: Decisions) -> [String: DecisionRecord] {
-            Dictionary(
-                uniqueKeysWithValues: decisions.records.map { ($0.identityHash, $0) }
-            )
+            Dictionary(decisions.records.map { ($0.identityHash, $0) }) { $1.timestamp >= $0.timestamp ? $1 : $0 }
         }
 
         private static func isoTimestampNow(_ now: Date = Date()) -> String {

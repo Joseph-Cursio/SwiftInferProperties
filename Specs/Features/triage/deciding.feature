@@ -74,6 +74,29 @@ Feature: Deciding on suggestions one by one
         | commutativity | rejected |
         | associativity | skipped  |
 
+    Scenario: An error at one answer doesn't lose the answers before it
+      Each answer is saved before the next question, so stopping with Ctrl+C keeps them too. Here the accepted test
+      can't be written, because a plain file is in the way of its folder.
+
+      Given the Swift file:
+        """swift
+        struct Tally: Equatable {
+          var votes: Int
+          static func merge(_ first: Tally, _ second: Tally) -> Tally {
+            Tally(votes: first.votes + second.votes)
+          }
+        }
+        """
+      And the file "Tests/DemoTests/Generated":
+        """
+        A note, not a folder.
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "n, a"
+      Then it fails
+      And the decisions in ".swiftinfer/decisions.json" are:
+        | rule          | decision |
+        | commutativity | rejected |
+
     # The question says that it stands for two functions, but not that only the first gets a test. The other is never
     # asked about. Should each have a question of its own?
     # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/900
@@ -118,18 +141,18 @@ Feature: Deciding on suggestions one by one
         | rule        | decision |
         | idempotence | rejected |
 
-    # The help still names Tests/Generated, a folder that no test target builds. Tests stopped going there when the tool
-    # began to read Package.swift: see written_test.feature. The space in front matters below: the right folder,
-    # Tests/DemoTests/Generated/SwiftInfer, ends in the same words.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/837
-    @wip
-    Scenario: The help doesn't send you to a folder where the test won't be
+    Scenario: The help names the folder that the test then goes to
       Given the Swift file:
         """swift
         func normalize(_ text: String) -> String { text.lowercased() }
         """
       When I run "swift-infer discover --target Demo --interactive" and answer "?, a"
-      Then it doesn't say " Tests/Generated/SwiftInfer"
+      Then it says " Tests/DemoTests/Generated/SwiftInfer/<TemplateName>/<Suite>.swift"
+      And it doesn't say " Tests/Generated/SwiftInfer"
+      And it changes these files:
+        | file                                                                             | change |
+        | .swiftinfer/decisions.json                                                       | new    |
+        | Tests/DemoTests/Generated/SwiftInfer/idempotence/NormalizeIdempotenceTests.swift | new    |
 
     Scenario: A word that isn't an answer
       Given the Swift file:
@@ -226,11 +249,6 @@ Feature: Deciding on suggestions one by one
         | rule        | functions     |
         | idempotence | normalize(_:) |
 
-    # The guide, the tutorial and the prompt's own help all say that a skipped suggestion comes back. Today it says "No
-    # new suggestions to triage.", for ever: `--interactive` leaves out every suggestion with a record, whatever the
-    # record says. Pressing Enter to move on, or input that ends early, does the same.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/835
-    @wip
     Scenario: The next interactive run asks about a skipped suggestion again
       Given the Swift file:
         """swift
@@ -244,11 +262,8 @@ Feature: Deciding on suggestions one by one
 
   Rule: Plain `discover` lists only what nobody has accepted or rejected
 
-    # The tutorial's last step shows "0 suggestions." after accepting, and the guide says that rejecting hides a
-    # suggestion from future runs. Today plain `discover` never reads the decisions, so both are listed for ever.
-    # https://github.com/Joseph-Cursio/SwiftInferProperties/issues/835
-    @wip
-    Scenario Outline: A suggestion answered with "<answer>" is no longer listed
+    # Otherwise an empty list could be taken for "nothing found".
+    Scenario Outline: A suggestion answered with "<answer>" is no longer listed, but it says that one is hidden
       Given the Swift file:
         """swift
         func normalize(_ text: String) -> String { text.lowercased() }
@@ -256,8 +271,28 @@ Feature: Deciding on suggestions one by one
       When I run "swift-infer discover --target Demo --interactive" and answer "<answer>"
       And I run "swift-infer discover --target Demo"
       Then it suggests nothing
+      And it says "1 suggestion is hidden, as already accepted or rejected in .swiftinfer/decisions.json."
 
       Examples:
         | answer |
         | a      |
         | n      |
+
+    Scenario: The others are still listed
+      Given the Swift file:
+        """swift
+        struct Tally: Equatable {
+          var votes: Int
+          static let empty: Tally = Tally(votes: 0)
+          static func merge(_ first: Tally, _ second: Tally) -> Tally {
+            Tally(votes: first.votes + second.votes)
+          }
+        }
+        """
+      When I run "swift-infer discover --target Demo --interactive" and answer "a, n, s"
+      And I run "swift-infer discover --target Demo"
+      Then it suggests:
+        | rule          | functions   |
+        | associativity | merge(_:_:) |
+      And it says "2 suggestions are hidden, as already accepted or rejected in .swiftinfer/decisions.json."
+      And it changes no file
