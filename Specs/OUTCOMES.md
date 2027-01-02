@@ -97,7 +97,6 @@ After these, the biggest question is whether the suggestions are worth reading. 
   - a function that deletes files is still suggested if it can throw, and running its test [deletes them](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/841).
   - tests for existing protocols need [a module that the documented version doesn't have](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/848), and nothing says where it comes from.
   - `scaffold-kit-suites` passes over `CaseIterable`, `Identifiable` and `RawRepresentable`, which the reference says it writes tests for, [without a word](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/901).
-- **Not met:** a Codable type that loses a property [passes its test with only a warning](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/897).
 - **Open question:** should an accepted suggestion that gets [no test](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/838) be recorded as accepted?
 - **Also open:** tests that lose [half their useful values](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/768), and an enum that is [slow to compile](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/761).
 - **Gap:** no scenario builds an accepted test. The scenarios show its text only.
@@ -137,7 +136,7 @@ After these, the biggest question is whether the suggestions are worth reading. 
   - a reducer or view model that isn't public [isn't tested](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/873), though the reason is given, and neither can be tested in a package with [no library product](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/879).
   - a broken rule is reported [without the actions that broke it](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/874). Showing them won't be enough for a view model: the tool shortens the list of actions, and what is left can [break the rule for another reason](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/751).
   - some of the rules offered are [guesses from names](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/871) that don't belong together: 2 of 14 in the trial app, and more where the state has several flags and optionals.
-- **Open questions:** whether to ask about [rules already decided, or hidden](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/872), and whether an accepted rule [should get a test](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/838).
+- **Open question:** whether an accepted rule [should get a test](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/838).
 - **Gap:** no scenario checks a reducer written with the Composable Architecture.
 - **Met when:** the author of a real app runs it on their own view models, unchanged, and gets an answer for each rule. Not measured.
 
@@ -155,24 +154,22 @@ After these, the biggest question is whether the suggestions are worth reading. 
 ## 10. It learns my project's words, and doesn't ask me twice
 
 - **Features:** [settings and names](Features/discover/settings.feature), [comments that hide a suggestion](Features/discover/skip_comments.feature), [answering the questions](Features/triage/deciding.feature) and [the file of decisions](Features/triage/decisions_file.feature).
-- **Works:** a suggestion keeps its number when the function moves or its body changes, so decisions last. Each answer is saved before the next question, and a decisions file that can't be read is left as it is. What was accepted or rejected is no longer listed, and a line says how many are hidden. What was skipped is asked about again.
+- **Works:** a suggestion keeps its number when the function moves or its body changes, so decisions last. Each answer is saved before the next question, and a decisions file that can't be read is left as it is. What was accepted or rejected is no longer listed, and a line says how many are hidden. What was skipped is asked about again. One entry of a settings file that can't be read is left out and named in a warning, and the rest counts.
 - **Mismatches:**
   - a comment that hides a suggestion [does nothing](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/846) in the tests (unless the suggestion was read from one), in another target, after code, with a capital letter, or with a comma after the number.
-  - the guide's example of a file of names [is refused whole](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/847).
   - functions in two nested types of the same name, such as `Page.Title` and `Author.Title`, [share one answer](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/900), one comment and one test.
 - **Met when:** someone decides on every suggestion, comes back a month later, and sees only what is new.
 
 ## 11. I can see, and publish, which rules my project keeps
 
 - **Features:** [the index and its queries](Features/project/index_and_query.feature), [the report](Features/project/report.feature), [pages for DocC](Features/project/docc.feature), [types that could share code](Features/project/shared_shapes.feature) and [which kinds of rule prove useful](Features/project/metrics.feature).
-- **Works:** `docc` publishes only rules that passed, and leaves one out once its function's own code has changed.
+- **Works:** `docc` publishes only rules that passed, and leaves one out once its function's own code has changed. It doesn't notice a change in a function that it calls: each page says so, and says to run `verify` again first.
 - **Mismatches:**
   - `docc` [replaces a page that someone wrote](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/840), and the page of a nested type [isn't published](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/884).
   - a rule that `verify` proved [isn't counted as Verified](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/885).
   - `metrics` [succeeds with a file that isn't there](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/886).
 - **Not met:**
   - the report still counts rules of [functions that have changed or gone](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/885).
-  - `docc` still publishes a rule when [a function that its function calls](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/902) has changed.
   - a mistyped path or tier [reads as "no rules"](https://github.com/Joseph-Cursio/SwiftInferProperties/issues/886).
 - **Met when:** a colleague reads the report or the pages, and each rule in them is true of today's code.
 
