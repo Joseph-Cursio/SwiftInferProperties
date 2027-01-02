@@ -334,8 +334,8 @@ public enum KitSuiteEmitter {
                             using: \(placedUnderUsing(generator))\(options(conformance))
                         )
                     }
-                    // Strict-tier only, matching `EnforcementMode.default` — which the kit
-                    // already enforces by throwing. A blanket `allSatisfy { .passed }` is
+                    // Strict-tier only, matching `EnforcementMode.default`. The kit has already
+                    // thrown for whatever is to fail this test. A blanket `allSatisfy { .passed }` is
                     // STRICTER THAN THE KIT INTENDS: it also fails on advisory findings, such as
                     // `Hashable.distribution` (Heuristic).
                     #expect(results.allSatisfy { $0.tier != .strict || $0.outcome == .passed })
@@ -358,7 +358,8 @@ public enum KitSuiteEmitter {
         let recipe = propertyLawCollectionsRecipe(for: carrierName)
         let calls = suites.map { conformance in
             "    //     _ = try await check\(conformance)PropertyLaws("
-                + "for: \(carrierName).self, using: \(recipe ?? "\(carrierName).gen()"))"
+                + "for: \(carrierName).self, using: \(recipe ?? "\(carrierName).gen()")"
+                + (conformance == "Codable" ? ", \(strictCodableOptions))" : ")")
         }
         .joined(separator: "\n")
         let hint = recipe.map {

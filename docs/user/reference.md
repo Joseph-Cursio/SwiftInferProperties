@@ -170,6 +170,8 @@ Emit best-effort gen() stubs (with <#...#> placeholders) for types that can't be
 
 Emit the PropertyLawKit conformance-law tests your types already owe.
 
+A `Codable` test fails when a value isn't the same after it is saved as JSON and loaded again. For a type that drops a property on purpose, a comment in the test says how to relax it: name the properties it keeps, or delete the `options` argument to be warned only. A test written by an earlier version only warns: add that argument, or run the command again.
+
 | Flag | Description |
 |---|---|
 | `--target <target>` | Name of the SwiftPM target to scan (Sources/<target>/). |

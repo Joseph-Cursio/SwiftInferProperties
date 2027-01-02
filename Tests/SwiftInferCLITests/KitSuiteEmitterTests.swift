@@ -87,6 +87,47 @@ struct KitSuiteEmitterTests {
         #expect(!emission.source.contains("results.allSatisfy { $0.outcome == .passed }"))
     }
 
+    /// #897: the kit only warns when a value is lost on the way through JSON, so the emitted test asks it to
+    /// fail. No other protocol's check does, for the reason above.
+    @Test("a Codable test fails on a value that isn't the same after saving and loading, and no other is stricter")
+    func codableIsStrict() {
+        let strict = "options: LawCheckOptions(enforcement: .strict)"
+        let carrier = TypeShape(
+            name: "Badge", kind: .struct, inheritedTypes: ["Codable", "Hashable"], hasUserGen: false,
+            storedMembers: [StoredMember(name: "level", typeName: "Int")]
+        )
+        let source = KitSuiteEmitter.emit(
+            findings: [finding("Badge", conformances: ["Codable", "Comparable", "Hashable"])],
+            shapes: ["Badge": carrier],
+            moduleName: "M"
+        ).source
+        let tests = source.components(separatedBy: "@Test(").dropFirst()
+        #expect(tests.count == 3)
+        #expect(tests.filter { $0.contains(strict) }.map { $0.prefix(23) } == ["\"Badge — Codable laws\")"])
+        #expect(source.contains("If this type drops a property on purpose"))
+    }
+
+    /// Uncommented as it stands, the call must do the same.
+    @Test("so does a Codable test that is commented out")
+    func blockedCodableIsStrict() {
+        let opaque = TypeShape(
+            name: "Opaque", kind: .struct, inheritedTypes: ["Codable", "Equatable"], hasUserGen: false,
+            storedMembers: [StoredMember(name: "inner", typeName: "SomeUnknownType")]
+        )
+        let source = KitSuiteEmitter.emit(
+            findings: [finding("Opaque", conformances: ["Codable", "Equatable"])],
+            shapes: ["Opaque": opaque],
+            moduleName: "M"
+        ).source
+        #expect(source.contains(
+            "//     _ = try await checkCodablePropertyLaws(for: Opaque.self, using: Opaque.gen(), "
+                + "options: LawCheckOptions(enforcement: .strict))"
+        ))
+        #expect(source.contains(
+            "//     _ = try await checkEquatablePropertyLaws(for: Opaque.self, using: Opaque.gen())"
+        ))
+    }
+
     /// **Defect 2 — `Hashable.distribution` failed for every small enum.** The kit counted hashes
     /// against trials, so 25 cases over 1000 trials failed, and the emitted suite skipped the law.
     /// Since kit 4.16.0 it counts them against the different values drawn. A small enum passes, and
